@@ -1,7 +1,8 @@
 //! `Parse/ParseController.cs` (`GET /parse`), plus minimal versions of
 //! `GET /release` (interactive search is not available yet: always an empty
 //! list), `GET /manualimport` (the video files of a folder with their
-//! parse results; no import decisions) and `GET /rename` (no previews yet).
+//! parse results; no import decisions). `GET /rename` is in the library
+//! controllers.
 
 use axum::extract::State;
 use axum::routing::get;
@@ -16,8 +17,7 @@ use crate::json::ApiJson;
 use crate::query::QueryParams;
 use crate::resources::mappers;
 use crate::resources::{
-    ManualImportResource, ParseResource, ParsedEpisodeInfoResource, RenameEpisodeResource,
-    SeriesTitleInfo,
+    ManualImportResource, ParseResource, ParsedEpisodeInfoResource, SeriesTitleInfo,
 };
 use crate::state::AppState;
 
@@ -26,7 +26,6 @@ pub fn routes() -> Router<AppState> {
         .route("/parse", get(parse_title))
         .route("/release", get(releases))
         .route("/manualimport", get(manual_import))
-        .route("/rename", get(rename))
 }
 
 /// `ParsedEpisodeInfo` as the API writes it.
@@ -145,8 +144,4 @@ async fn manual_import(
         })
         .collect();
     Ok(ApiJson::ok(resources))
-}
-
-async fn rename() -> ApiJson<Vec<RenameEpisodeResource>> {
-    ApiJson::ok(Vec::new())
 }

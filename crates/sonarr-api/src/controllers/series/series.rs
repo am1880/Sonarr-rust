@@ -54,6 +54,7 @@ pub fn publish(state: &AppState, action: ResourceAction, resource: &SeriesResour
 }
 
 fn service(state: &AppState) -> ApiResult<SeriesService> {
+    super::install_hooks(state);
     Ok(SeriesService::new(state.core()?))
 }
 

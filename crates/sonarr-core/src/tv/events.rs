@@ -13,7 +13,10 @@ pub enum SeriesScanSkippedReason {
     RescanAfterManualRefreshOnly,
 }
 
-/// Events published by the series services.
+/// Events published by the series services. Variants carry whole series
+/// (like upstream's event objects); events are rare, so size is not a
+/// concern.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq)]
 pub enum TvEvent {
     /// `SeriesAddedEvent`.

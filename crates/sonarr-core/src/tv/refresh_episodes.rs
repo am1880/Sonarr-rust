@@ -290,7 +290,7 @@ pub fn map_absolute_episode_numbers(episodes: Vec<IncomingEpisode>) -> Vec<Incom
         .partition(|e| e.episode.absolute_episode_number.is_some());
 
     // Stable sort, descending season.
-    with_abs.sort_by(|a, b| b.episode.season_number.cmp(&a.episode.season_number));
+    with_abs.sort_by_key(|e| std::cmp::Reverse(e.episode.season_number));
 
     let mut seen = HashSet::new();
     with_abs

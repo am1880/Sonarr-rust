@@ -1,0 +1,36 @@
+{
+  "config": {
+    "misc": {
+      "complete_dir": "/downloads/complete",
+      "download_dir": "/downloads/incomplete",
+      "enable_tv_sorting": 0,
+      "tv_categories": ["tv"],
+      "enable_movie_sorting": 0,
+      "movie_categories": ["movies"],
+      "enable_date_sorting": 0,
+      "date_categories": "tv",
+      "pre_check": 0,
+      "history_retention": "",
+      "history_retention_option": "all",
+      "history_retention_number": 1
+    },
+    "categories": [
+      { "name": "*", "order": 0, "pp": "3", "script": "None", "dir": "", "newzbin": "", "priority": 0 },
+      { "name": "tv", "order": 1, "pp": "", "script": "Default", "dir": "tv", "newzbin": "", "priority": -100 },
+      { "name": "movies", "order": 2, "pp": "", "script": "Default", "dir": "movies*", "newzbin": "", "priority": -100 }
+    ],
+    "servers": [],
+    "sorters": [
+      {
+        "name": "Series Sorting",
+        "order": 0,
+        "min_size": "50M",
+        "multipart_label": "",
+        "sort_string": "%sn/Season %s/%sn - %sx%0e - %en.%ext",
+        "sort_cats": ["sonarr-tv"],
+        "sort_type": [1],
+        "is_active": 1
+      }
+    ]
+  }
+}

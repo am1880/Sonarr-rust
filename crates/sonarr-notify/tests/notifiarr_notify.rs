@@ -2,7 +2,8 @@
 
 use chrono::{TimeZone, Utc};
 use serde_json::json;
-use sonarr_notify::notifiarr::{payload, Notifiarr, NotifiarrSettings, WebhookContext};
+use sonarr_notify::notifiarr::{Notifiarr, NotifiarrSettings};
+use sonarr_notify::webhook::WebhookPayloadBuilder;
 use sonarr_notify::{
     ApplicationUpdateMessage, CustomFormatInfo, DownloadClientSummary, DownloadMessage,
     EpisodeFileInfo, EpisodeInfo, GrabMessage, GrabbedReleaseSummary, HealthCheck,
@@ -16,11 +17,14 @@ fn client() -> reqwest::Client {
     reqwest::Client::builder().no_proxy().build().unwrap()
 }
 
-fn context() -> WebhookContext {
-    WebhookContext {
-        instance_name: "Sonarr".into(),
-        application_url: Some("https://sonarr.example".into()),
-    }
+fn context() -> WebhookPayloadBuilder {
+    WebhookPayloadBuilder::new("Sonarr", "https://sonarr.example")
+}
+
+/// Notifiarr payloads are the webhook payloads (upstream `Notifiarr :
+/// WebhookBase`).
+fn to_json<T: serde::Serialize>(payload: T) -> serde_json::Value {
+    serde_json::to_value(payload).unwrap()
 }
 
 fn notifiarr(server: &MockServer) -> Notifiarr {
@@ -126,7 +130,7 @@ fn grab_payload_matches_upstream_shape() {
         download_id: Some("abc".into()),
     };
     assert_eq!(
-        payload::grab(&message, &context()),
+        to_json(context().grab(&message)),
         json!({
             "eventType": "Grab",
             "instanceName": "Sonarr",
@@ -184,7 +188,7 @@ fn download_payload_with_upgrade() {
         }),
         ..Default::default()
     };
-    let p = payload::download(&message, &context());
+    let p = to_json(context().download(&message));
     assert_eq!(p["eventType"], "Download");
     assert_eq!(p["isUpgrade"], true);
     assert_eq!(
@@ -216,7 +220,7 @@ fn health_and_update_payloads() {
         wiki_url: Some("https://wiki.servarr.com/sonarr/system#indexers".into()),
     };
     assert_eq!(
-        payload::health(&check, &context()),
+        to_json(context().health(&check)),
         json!({
             "eventType": "Health", "instanceName": "Sonarr", "level": "warning",
             "message": "Indexers unavailable", "type": "IndexerStatusCheck",
@@ -224,7 +228,7 @@ fn health_and_update_payloads() {
         })
     );
     assert_eq!(
-        payload::health_restored(&check, &context())["eventType"],
+        to_json(context().health_restored(&check))["eventType"],
         "HealthRestored"
     );
     let update = ApplicationUpdateMessage {
@@ -233,7 +237,7 @@ fn health_and_update_payloads() {
         new_version: "4.0.1".into(),
     };
     assert_eq!(
-        payload::application_update(&update, &context()),
+        to_json(context().application_update(&update)),
         json!({
             "eventType": "ApplicationUpdate", "instanceName": "Sonarr",
             "message": "Sonarr updated", "previousVersion": "4.0.0", "newVersion": "4.0.1"
@@ -248,7 +252,7 @@ async fn sends_payload_with_api_key() {
         .and(path("/api/v1/notification/sonarr"))
         .and(header("X-API-Key", "notifiarr-key"))
         .and(header("accept", "application/json"))
-        .and(body_json(payload::test(&context())))
+        .and(body_json(to_json(context().test())))
         .respond_with(ResponseTemplate::new(200))
         .expect(1)
         .mount(&server)
@@ -259,7 +263,7 @@ async fn sends_payload_with_api_key() {
 #[test]
 fn test_payload_matches_upstream() {
     assert_eq!(
-        payload::test(&context()),
+        to_json(context().test()),
         json!({
             "eventType": "Test", "instanceName": "Sonarr", "applicationUrl": "https://sonarr.example",
             "series": {"id": 1, "title": "Test Title", "path": "C:\\testpath", "tvdbId": 1234,

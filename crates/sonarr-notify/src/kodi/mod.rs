@@ -9,8 +9,8 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::plex::update_queue::MediaServerUpdateQueue;
-use crate::plex::util::{
+use crate::common::update_queue::MediaServerUpdateQueue;
+use crate::common::{
     build_base_url, error_message, health_restored_message, is_blank, is_connect_error,
     is_valid_host, is_valid_url_base, null_default, send, titles, to_url_host, Validation,
 };

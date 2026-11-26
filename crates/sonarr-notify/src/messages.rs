@@ -45,8 +45,27 @@ pub struct ImageInfo {
     pub remote_url: Option<String>,
 }
 
+/// A language (upstream `Language`: id and name, as serialised by
+/// webhooks). Build from the upstream id with [`LanguageInfo::from_id`] or
+/// from a name with [`LanguageInfo::from_name`].
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LanguageInfo {
+    pub id: i32,
+    pub name: String,
+}
+
+/// Series ratings (upstream `Ratings`).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RatingsInfo {
+    pub votes: i32,
+    /// Upstream `decimal`.
+    pub value: f64,
+}
+
 /// Series summary (`WebhookSeries` plus fields other notifiers use).
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SeriesInfo {
     pub id: i32,
@@ -56,6 +75,8 @@ pub struct SeriesInfo {
     pub tvdb_id: i32,
     pub tv_maze_id: i32,
     pub tmdb_id: i32,
+    /// Upstream `TvRageId` (Emby / Jellyfin provider id matching).
+    pub tv_rage_id: i32,
     pub imdb_id: Option<String>,
     pub mal_ids: Vec<i32>,
     pub ani_list_ids: Vec<i32>,
@@ -67,8 +88,16 @@ pub struct SeriesInfo {
     pub images: Vec<ImageInfo>,
     /// Tag labels (not ids).
     pub tags: Vec<String>,
-    pub original_language: Option<String>,
+    pub original_language: Option<LanguageInfo>,
     pub original_country: Option<String>,
+    /// Upstream `Ratings` (Discord "Rating" field).
+    pub ratings: RatingsInfo,
+    /// The root folder the series lives in, as upstream
+    /// `RootFolderService.GetBestRootFolderPath(series.Path)` resolves it
+    /// (the configured root folder containing the path, falling back to
+    /// the parent directory). Used for Plex partial scans; when `None` the
+    /// parent directory of [`SeriesInfo::path`] is used.
+    pub root_folder_path: Option<String>,
 }
 
 /// Episode summary (`WebhookEpisode`).
@@ -136,9 +165,14 @@ pub struct EpisodeFileInfo {
     /// Bytes.
     pub size: i64,
     pub date_added: Option<DateTime<Utc>>,
-    /// Language names.
-    pub languages: Vec<String>,
+    pub languages: Vec<LanguageInfo>,
     pub media_info: Option<MediaInfoSummary>,
+    /// Upstream `EpisodeFile.IndexerFlags` names, e.g. `["Freeleech"]`.
+    pub indexer_flags: Vec<String>,
+    /// Upstream `EpisodeFile.ReleaseType` name, camelCase
+    /// (`"singleEpisode"`, `"multiEpisode"`, `"seasonPack"`; `None` =
+    /// `"unknown"`).
+    pub release_type: Option<String>,
     /// Path the file was imported from, when known.
     pub source_path: Option<String>,
     /// Where a deleted file went, when the recycle bin is used.
@@ -157,10 +191,12 @@ pub struct ReleaseSummary {
     pub release_group: Option<String>,
     pub custom_formats: Vec<CustomFormatInfo>,
     pub custom_format_score: i32,
-    /// Language names.
-    pub languages: Vec<String>,
+    pub languages: Vec<LanguageInfo>,
     /// Upstream `IndexerFlags` names, e.g. `["Freeleech"]`.
     pub indexer_flags: Vec<String>,
+    /// Parsed `ReleaseType` name, camelCase (`"singleEpisode"`,
+    /// `"multiEpisode"`, `"seasonPack"`; `None` = `"unknown"`).
+    pub release_type: Option<String>,
     pub info_url: Option<String>,
     pub publish_date: Option<DateTime<Utc>>,
     /// Torrent seeders, when known.
@@ -290,7 +326,7 @@ pub struct EpisodeDeleteMessage {
 }
 
 /// `SeriesAddMessage`.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SeriesAddMessage {
     pub message: String,
@@ -298,7 +334,7 @@ pub struct SeriesAddMessage {
 }
 
 /// `SeriesDeleteMessage`.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SeriesDeleteMessage {
     pub message: String,
@@ -365,7 +401,13 @@ pub struct ManualInteractionRequiredMessage {
     /// Size of the item in the download client, in bytes.
     pub download_size: i64,
     pub indexer: Option<String>,
-    /// Tracked download status (`"ok"`, `"warning"`, `"error"`).
+    /// Release group parsed from the download title
+    /// (`RemoteEpisode.ParsedEpisodeInfo.ReleaseGroup`).
+    pub release_group: Option<String>,
+    /// Tracked download status (upstream `TrackedDownloadStatus`) as its
+    /// camelCase name: `"ok"`, `"warning"` or `"error"`. Providers that
+    /// print it (webhook, Discord, custom script) convert it to upstream's
+    /// PascalCase `ToString()` themselves.
     pub download_status: String,
     pub download_status_messages: Vec<DownloadStatusMessage>,
     pub custom_formats: Vec<CustomFormatInfo>,

@@ -7,9 +7,9 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::plex::os_path::map_path;
-use crate::plex::update_queue::MediaServerUpdateQueue;
-use crate::plex::util::{
+use crate::common::os_path::map_path;
+use crate::common::update_queue::MediaServerUpdateQueue;
+use crate::common::{
     error_message, health_restored_message, is_blank, is_valid_host, is_valid_url_base,
     null_default, send, status_of, titles, to_url_host, Validation,
 };
@@ -146,7 +146,10 @@ fn match_quality(item: &Value, series: &SeriesInfo) -> MatchQuality {
         if tmdb != 0 && tmdb == i64::from(series.tmdb_id) {
             return MatchQuality::Id;
         }
-        // TvRage ids are not part of `SeriesInfo`.
+        let tvrage = as_int(get(ids, "TvRage"));
+        if tvrage != 0 && tvrage == i64::from(series.tv_rage_id) {
+            return MatchQuality::Id;
+        }
     }
     if get(item, "Name").and_then(Value::as_str) == Some(series.title.as_str()) {
         return MatchQuality::Name;

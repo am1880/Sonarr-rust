@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::common;
 use crate::messages::*;
-use crate::webhook::dotnet::{self, format_season_numbers, round_trip_date};
-use crate::webhook::{post_json, validate_url};
+use crate::common::dotnet::{self, format_season_numbers, round_trip_date};
+use crate::common::{post_json, validate_url};
 use crate::{Notification, NotifyError};
 
 const ICON_URL: &str = "https://raw.githubusercontent.com/Sonarr/Sonarr/develop/Logo/256.png";
@@ -390,6 +390,11 @@ pub fn embed_title(series: &SeriesInfo, episodes: &[EpisodeInfo]) -> String {
     }
 }
 
+/// `series.Ratings.Value.ToString(CultureInfo.InvariantCulture)`.
+fn rating(series: &SeriesInfo) -> String {
+    dotnet::decimal_string(series.ratings.value)
+}
+
 fn push_field(fields: &mut Vec<DiscordField>, name: &str, value: Option<String>, inline: bool) {
     if let Some(value) = value {
         if not_blank_str(name) && not_blank_str(&value) {
@@ -511,8 +516,12 @@ impl Discord {
                         false,
                     );
                 }
-                // Series ratings are not carried by `SeriesInfo`.
-                Some(F::Rating) => {}
+                Some(F::Rating) => push_field(
+                    &mut fields,
+                    "Rating",
+                    Some(rating(series)),
+                    false,
+                ),
                 Some(F::Genres) => push_field(
                     &mut fields,
                     "Genres",
@@ -633,7 +642,12 @@ impl Discord {
                         false,
                     );
                 }
-                Some(F::Rating) => {}
+                Some(F::Rating) => push_field(
+                    &mut fields,
+                    "Rating",
+                    Some(rating(series)),
+                    false,
+                ),
                 Some(F::Genres) => push_field(
                     &mut fields,
                     "Genres",
@@ -982,6 +996,7 @@ impl Discord {
                         false,
                     );
                 }
+                Some(F::Rating) => push_field(&mut fields, "Rating", series.map(rating), false),
                 Some(F::Genres) => push_field(
                     &mut fields,
                     "Genres",
@@ -1001,8 +1016,12 @@ impl Discord {
                     message.quality.as_ref().map(|q| q.name.clone()),
                     true,
                 ),
-                // The parsed release group is not carried by the message.
-                Some(F::Group) => {}
+                Some(F::Group) => push_field(
+                    &mut fields,
+                    "Group",
+                    message.release_group.clone(),
+                    false,
+                ),
                 Some(F::Size) => push_field(
                     &mut fields,
                     "Size",

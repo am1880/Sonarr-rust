@@ -343,7 +343,7 @@ async fn test_validates_settings() {
     let p = PlexServer::with_client(PlexServerSettings::default(), "id", client());
     assert!(matches!(
         p.test().await.unwrap_err(),
-        NotifyError::InvalidConfig(_)
+        NotifyError::Validation(ref f) if f.iter().any(|f| f.property_name == "Host")
     ));
 }
 

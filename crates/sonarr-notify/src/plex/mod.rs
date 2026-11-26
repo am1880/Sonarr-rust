@@ -10,10 +10,7 @@
 //! processes the queue, so events arriving while a refresh is running are
 //! folded into the next refresh.
 
-pub(crate) mod os_path;
 mod proxy;
-pub(crate) mod update_queue;
-pub(crate) mod util;
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex, PoisonError};
@@ -22,10 +19,10 @@ use std::time::{Duration, Instant};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
-use self::os_path::{map_path, parent_dir, relative_path, OsPath};
+use crate::common::os_path::{map_path, parent_dir, relative_path, OsPath};
 use self::proxy::{PlexFailure, PlexSection, PlexSectionLocation, PlexServerProxy};
-use self::update_queue::MediaServerUpdateQueue;
-use self::util::{is_blank, is_valid_host, null_default, Validation};
+use crate::common::update_queue::MediaServerUpdateQueue;
+use crate::common::{is_blank, is_valid_host, null_default, Validation};
 use crate::{
     DownloadMessage, EpisodeDeleteMessage, ImportCompleteMessage, Notification, NotificationEvent,
     NotifyError, RenameMessage, SeriesAddMessage, SeriesDeleteMessage, SeriesInfo,
@@ -268,9 +265,13 @@ impl PlexServer {
         series: &SeriesInfo,
         sections: &[PlexSection],
     ) -> Result<(), PlexFailure> {
-        // The series' root folder is not part of `SeriesInfo`; upstream's
-        // `GetBestRootFolderPath` falls back to the parent directory.
-        let root_folder_path = parent_dir(&series.path);
+        // Upstream `GetBestRootFolderPath`: the configured root folder, else
+        // the parent directory.
+        let root_folder_path = series
+            .root_folder_path
+            .clone()
+            .filter(|p| !is_blank(p))
+            .unwrap_or_else(|| parent_dir(&series.path));
         let series_relative_path = relative_path(&root_folder_path, &series.path);
 
         let mapped_path = if is_blank(&self.settings.map_to) {

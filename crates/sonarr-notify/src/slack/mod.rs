@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::common;
 use crate::messages::*;
-use crate::webhook::dotnet::{self, format_season_numbers};
-use crate::webhook::{post_json, validate_url};
+use crate::common::dotnet::{self, format_season_numbers};
+use crate::common::{post_json, validate_url};
 use crate::{Notification, NotifyError};
 
 /// `SlackSettings`, as stored in the `Notifications.Settings` column.

@@ -2,14 +2,13 @@
 //! `NzbDrone.Core/Notifications/Webhook`. Its payload shapes
 //! ([`payload`]) are also reused by Notifiarr.
 
-pub(crate) mod dotnet;
 pub mod payload;
 
 use async_trait::async_trait;
 use reqwest::header::{HeaderName, HeaderValue, ACCEPT, CONTENT_TYPE};
 use serde::{Deserialize, Serialize};
 
-use crate::common;
+use crate::common::{self, check_status, not_blank, validate_url};
 use crate::messages::*;
 use crate::{Notification, NotifyError};
 
@@ -88,52 +87,6 @@ impl WebhookSettings {
         }
         Ok(())
     }
-}
-
-/// `IsValidUrl()`: an absolute http(s) URL.
-pub(crate) fn validate_url(url: &str, field: &str) -> Result<(), NotifyError> {
-    match url::Url::parse(url) {
-        Ok(u) if u.scheme() == "http" || u.scheme() == "https" => Ok(()),
-        _ => Err(NotifyError::InvalidConfig(format!("{field}: Invalid Url"))),
-    }
-}
-
-fn not_blank(value: &Option<String>) -> bool {
-    value.as_deref().is_some_and(|v| !v.trim().is_empty())
-}
-
-/// Posts a JSON body and maps non-success statuses to
-/// [`NotifyError::HttpStatus`].
-pub(crate) async fn post_json<T: Serialize + ?Sized>(
-    client: &reqwest::Client,
-    url: &str,
-    body: &T,
-) -> Result<reqwest::Response, NotifyError> {
-    let body = serde_json::to_vec(body).map_err(|e| NotifyError::Other(e.to_string()))?;
-    let response = client
-        .post(url)
-        .header(ACCEPT, "application/json")
-        .header(CONTENT_TYPE, "application/json")
-        .body(body)
-        .send()
-        .await
-        .map_err(|e| NotifyError::Http(e.without_url()))?;
-    check_status(response).await
-}
-
-/// Turns a non-2xx response into [`NotifyError::HttpStatus`].
-pub(crate) async fn check_status(
-    response: reqwest::Response,
-) -> Result<reqwest::Response, NotifyError> {
-    let status = response.status();
-    if status.is_success() {
-        return Ok(response);
-    }
-    let message = response.text().await.unwrap_or_default();
-    Err(NotifyError::HttpStatus {
-        status: status.as_u16(),
-        message,
-    })
 }
 
 /// The webhook notification.

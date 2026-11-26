@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 
-use super::util::transport;
+use crate::common::transport;
 use super::PlexServerSettings;
 use crate::NotifyError;
 
@@ -189,7 +189,7 @@ impl PlexServerProxy {
         let scheme = if settings.use_ssl { "https" } else { "http" };
         let url = format!(
             "{scheme}://{}:{}{}/{}",
-            super::util::to_url_host(&settings.host),
+            crate::common::to_url_host(&settings.host),
             settings.port,
             settings.url_base.trim_end_matches('/'),
             resource

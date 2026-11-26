@@ -1,6 +1,6 @@
 //! Helpers that reproduce how upstream (.NET / Newtonsoft.Json) formats
-//! values, shared by the webhook, Discord, Slack, Telegram, email and
-//! custom-script notifications.
+//! values: dates, HTML encoding, enum names, paths, season lists and
+//! indexer flags.
 
 use chrono::{DateTime, Datelike, Local, TimeZone, Timelike, Utc};
 use serde::Serializer;
@@ -67,86 +67,6 @@ pub(crate) fn serialize_date_or_min<S: Serializer>(
         Some(dt) => serializer.serialize_str(&newtonsoft_date(dt)),
         None => serializer.serialize_str("0001-01-01T00:00:00Z"),
     }
-}
-
-/// Upstream languages (`Language.cs`) with their ISO 639-2 codes
-/// (`IsoLanguages.cs`): `(id, name, three-letter code)`.
-const LANGUAGES: &[(i32, &str, &str)] = &[
-    (-2, "Original", ""),
-    (0, "Unknown", ""),
-    (1, "English", "eng"),
-    (2, "French", "fra"),
-    (3, "Spanish", "spa"),
-    (4, "German", "deu"),
-    (5, "Italian", "ita"),
-    (6, "Danish", "dan"),
-    (7, "Dutch", "nld"),
-    (8, "Japanese", "jpn"),
-    (9, "Icelandic", "isl"),
-    (10, "Chinese", "zho"),
-    (11, "Russian", "rus"),
-    (12, "Polish", "pol"),
-    (13, "Vietnamese", "vie"),
-    (14, "Swedish", "swe"),
-    (15, "Norwegian", "nor"),
-    (16, "Finnish", "fin"),
-    (17, "Turkish", "tur"),
-    (18, "Portuguese", "por"),
-    (19, "Flemish", "nld"),
-    (20, "Greek", "ell"),
-    (21, "Korean", "kor"),
-    (22, "Hungarian", "hun"),
-    (23, "Hebrew", "heb"),
-    (24, "Lithuanian", "lit"),
-    (25, "Czech", "ces"),
-    (26, "Arabic", "ara"),
-    (27, "Hindi", "hin"),
-    (28, "Bulgarian", "bul"),
-    (29, "Malayalam", "mal"),
-    (30, "Ukrainian", "ukr"),
-    (31, "Slovak", "slk"),
-    (32, "Thai", "tha"),
-    (33, "Portuguese (Brazil)", "por"),
-    (34, "Spanish (Latino)", "spa"),
-    (35, "Romanian", "ron"),
-    (36, "Latvian", "lav"),
-    (37, "Persian", "fas"),
-    (38, "Catalan", "cat"),
-    (39, "Croatian", "hrv"),
-    (40, "Serbian", "srp"),
-    (41, "Bosnian", "bos"),
-    (42, "Estonian", "est"),
-    (43, "Tamil", "tam"),
-    (44, "Indonesian", "ind"),
-    (45, "Macedonian", "mkd"),
-    (46, "Slovenian", "slv"),
-    (47, "Azerbaijani", "aze"),
-    (48, "Uzbek", "uzb"),
-    (49, "Malay", "msa"),
-    (50, "Urdu", "urd"),
-    (51, "Romansh", "roh"),
-    (52, "Georgian", "kat"),
-    (53, "Irish", "gle"),
-];
-
-fn find_language(name: &str) -> Option<&'static (i32, &'static str, &'static str)> {
-    LANGUAGES
-        .iter()
-        .find(|(_, n, _)| n.eq_ignore_ascii_case(name))
-}
-
-/// Upstream language id for a language name (`0`, Unknown, when not
-/// recognised).
-pub(crate) fn language_id(name: &str) -> i32 {
-    find_language(name).map_or(0, |(id, _, _)| *id)
-}
-
-/// ISO 639-2 code for a language name (`IsoLanguages.Get(language)
-/// .ThreeLetterCode`), if upstream knows one.
-pub(crate) fn language_three_letter_code(name: &str) -> Option<&'static str> {
-    find_language(name)
-        .map(|(_, _, code)| *code)
-        .filter(|c| !c.is_empty())
 }
 
 /// `System.Web.HttpUtility.HtmlEncode`: escapes `<`, `>`, `&`, `"`, `'` and
@@ -318,11 +238,7 @@ mod tests {
     }
 
     #[test]
-    fn languages_and_flags() {
-        assert_eq!(language_id("English"), 1);
-        assert_eq!(language_id("Portuguese (Brazil)"), 33);
-        assert_eq!(language_id("Klingon"), 0);
-        assert_eq!(language_three_letter_code("German"), Some("deu"));
+    fn flags_and_decimals() {
         assert_eq!(indexer_flags_string(&[]), "0");
         assert_eq!(
             indexer_flags_string(&["Halfleech".into(), "Freeleech".into()]),

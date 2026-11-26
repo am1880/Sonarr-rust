@@ -7,94 +7,23 @@ use serde::{Deserialize, Serialize};
 
 use crate::common;
 use crate::messages::*;
-use crate::webhook::dotnet::html_encode;
+use crate::common::dotnet::html_encode;
 use crate::{Notification, NotificationEvent, NotifyError};
 
 const API_URL: &str = "https://api.telegram.org";
 
-const EPISODE_GRABBED_TITLE: &str = "Episode Grabbed";
-const EPISODE_DOWNLOADED_TITLE: &str = "Episode Downloaded";
-const EPISODE_DELETED_TITLE: &str = "Episode Deleted";
-const SERIES_ADDED_TITLE: &str = "Series Added";
-const SERIES_DELETED_TITLE: &str = "Series Deleted";
-const HEALTH_ISSUE_TITLE: &str = "Health Check Failure";
-const HEALTH_RESTORED_TITLE: &str = "Health Check Restored";
-const APPLICATION_UPDATE_TITLE: &str = "Application Updated";
-const MANUAL_INTERACTION_REQUIRED_TITLE: &str = "Manual Interaction";
-
-/// Upstream `MetadataLinkType` (stored as integers).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MetadataLinkType {
-    Imdb = 0,
-    Tvdb = 1,
-    Tvmaze = 2,
-    Trakt = 3,
-}
-
-impl MetadataLinkType {
-    pub fn from_i32(v: i32) -> Option<Self> {
-        match v {
-            0 => Some(Self::Imdb),
-            1 => Some(Self::Tvdb),
-            2 => Some(Self::Tvmaze),
-            3 => Some(Self::Trakt),
-            _ => None,
-        }
-    }
-}
+use crate::common::titles::{
+    APPLICATION_UPDATE as APPLICATION_UPDATE_TITLE, EPISODE_DELETED as EPISODE_DELETED_TITLE,
+    EPISODE_DOWNLOADED as EPISODE_DOWNLOADED_TITLE, EPISODE_GRABBED as EPISODE_GRABBED_TITLE,
+    HEALTH_ISSUE as HEALTH_ISSUE_TITLE, HEALTH_RESTORED as HEALTH_RESTORED_TITLE,
+    MANUAL_INTERACTION_REQUIRED as MANUAL_INTERACTION_REQUIRED_TITLE,
+    SERIES_ADDED as SERIES_ADDED_TITLE, SERIES_DELETED as SERIES_DELETED_TITLE,
+};
+pub use crate::common::links::{generate_links, MetadataLink, MetadataLinkType};
 
 /// Upstream `MetadataLinkPreviewType`: `-1` (None) or a
 /// [`MetadataLinkType`] value other than TVDb.
 pub const LINK_PREVIEW_NONE: i32 = -1;
-
-/// A link appended to the message (upstream `NotificationMetadataLink`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MetadataLink {
-    pub kind: Option<MetadataLinkType>,
-    pub label: String,
-    pub link: String,
-}
-
-/// Upstream `NotificationMetadataLinkGenerator.GenerateLinks`.
-pub fn generate_links(series: Option<&SeriesInfo>, metadata_links: &[i32]) -> Vec<MetadataLink> {
-    let mut links = Vec::new();
-    let Some(series) = series else {
-        return links;
-    };
-    for link in metadata_links {
-        match MetadataLinkType::from_i32(*link) {
-            Some(MetadataLinkType::Imdb) => {
-                if let Some(imdb) = series.imdb_id.as_deref().filter(|i| !i.trim().is_empty()) {
-                    links.push(MetadataLink {
-                        kind: Some(MetadataLinkType::Imdb),
-                        label: "IMDb".into(),
-                        link: format!("https://www.imdb.com/title/{imdb}"),
-                    });
-                }
-            }
-            Some(MetadataLinkType::Tvdb) if series.tvdb_id > 0 => links.push(MetadataLink {
-                kind: Some(MetadataLinkType::Tvdb),
-                label: "TVDb".into(),
-                link: format!("http://www.thetvdb.com/?tab=series&id={}", series.tvdb_id),
-            }),
-            Some(MetadataLinkType::Trakt) if series.tvdb_id > 0 => links.push(MetadataLink {
-                kind: Some(MetadataLinkType::Trakt),
-                label: "Trakt".into(),
-                link: format!(
-                    "http://trakt.tv/search/tvdb/{}?id_type=show",
-                    series.tvdb_id
-                ),
-            }),
-            Some(MetadataLinkType::Tvmaze) if series.tv_maze_id > 0 => links.push(MetadataLink {
-                kind: Some(MetadataLinkType::Tvmaze),
-                label: "TVMaze".into(),
-                link: format!("http://www.tvmaze.com/shows/{}/_", series.tv_maze_id),
-            }),
-            _ => {}
-        }
-    }
-    links
-}
 
 /// `TelegramSettings`, as stored in the `Notifications.Settings` column.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -4,7 +4,7 @@
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
-use crate::plex::util::{
+use crate::common::{
     error_message, health_restored_message, is_blank, is_valid_url, null_default, send, status_of,
     titles, Validation,
 };
@@ -26,26 +26,7 @@ pub enum GotifyPriority {
     High = 8,
 }
 
-/// Metadata link kinds (upstream `MetadataLinkType`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MetadataLinkType {
-    Imdb = 0,
-    Tvdb = 1,
-    Tvmaze = 2,
-    Trakt = 3,
-}
-
-impl MetadataLinkType {
-    pub fn from_i32(value: i32) -> Option<Self> {
-        Some(match value {
-            0 => Self::Imdb,
-            1 => Self::Tvdb,
-            2 => Self::Tvmaze,
-            3 => Self::Trakt,
-            _ => return None,
-        })
-    }
-}
+pub use crate::common::links::MetadataLinkType;
 
 /// Settings of a Gotify connection (upstream `GotifySettings`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -324,30 +305,9 @@ impl Gotify {
 /// Link text and URL for a metadata link type (unknown types and missing
 /// ids give empty strings, as upstream).
 fn metadata_link(link: i32, series: &SeriesInfo) -> (String, String) {
-    match MetadataLinkType::from_i32(link) {
-        Some(MetadataLinkType::Imdb) => match series.imdb_id.as_deref() {
-            Some(imdb) if !is_blank(imdb) => {
-                ("IMDb".into(), format!("https://www.imdb.com/title/{imdb}"))
-            }
-            _ => (String::new(), String::new()),
-        },
-        Some(MetadataLinkType::Tvdb) if series.tvdb_id > 0 => (
-            "TVDb".into(),
-            format!("http://www.thetvdb.com/?tab=series&id={}", series.tvdb_id),
-        ),
-        Some(MetadataLinkType::Trakt) if series.tvdb_id > 0 => (
-            "Trakt".into(),
-            format!(
-                "http://trakt.tv/search/tvdb/{}?id_type=show",
-                series.tvdb_id
-            ),
-        ),
-        Some(MetadataLinkType::Tvmaze) if series.tv_maze_id > 0 => (
-            "TVMaze".into(),
-            format!("http://www.tvmaze.com/shows/{}/_", series.tv_maze_id),
-        ),
-        _ => (String::new(), String::new()),
-    }
+    MetadataLinkType::from_i32(link)
+        .and_then(|kind| crate::common::metadata_link(kind, series))
+        .map_or_else(Default::default, |l| (l.label, l.link))
 }
 
 #[async_trait]

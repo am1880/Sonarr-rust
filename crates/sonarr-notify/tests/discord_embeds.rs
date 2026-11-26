@@ -72,6 +72,7 @@ fn grab_embed() {
                 "image": { "url": "https://artworks.thetvdb.com/fanart.jpg" },
                 "fields": [
                     { "name": "Overview", "value": "Overview 1", "inline": false },
+                    { "name": "Rating", "value": "8.6", "inline": false },
                     { "name": "Genres", "value": "Comedy, Sitcom", "inline": false },
                     { "name": "Quality", "value": "WEBDL-1080p", "inline": true },
                     { "name": "Group", "value": "GRP", "inline": false },
@@ -124,6 +125,7 @@ fn download_and_upgrade_embeds() {
         embed["fields"],
         json!([
             { "name": "Overview", "value": "Overview 1", "inline": false },
+            { "name": "Rating", "value": "8.6", "inline": false },
             { "name": "Genres", "value": "Comedy, Sitcom", "inline": false },
             { "name": "Quality", "value": "WEBDL-1080p", "inline": true },
             { "name": "Codecs", "value": "h264 / EAC3 5.1", "inline": true },
@@ -262,7 +264,7 @@ fn manual_interaction_embed() {
         .collect();
     assert_eq!(
         names,
-        ["Overview", "Genres", "Quality", "Size", "Links", "Download"]
+        ["Overview", "Rating", "Genres", "Quality", "Group", "Size", "Links", "Download"]
     );
 
     let mut message = fixtures::manual_interaction();

@@ -38,6 +38,12 @@ pub fn series() -> SeriesInfo {
         tags: vec!["zeta".into(), " ".into(), "alpha".into()],
         original_language: Some("English".into()),
         original_country: Some("us".into()),
+        tv_rage_id: 6061,
+        ratings: RatingsInfo {
+            votes: 1000,
+            value: 8.6,
+        },
+        root_folder_path: Some("/tv".into()),
     }
 }
 
@@ -93,6 +99,7 @@ pub fn grab() -> GrabMessage {
             custom_format_score: 10,
             languages: vec!["English".into()],
             indexer_flags: vec!["Halfleech".into(), "Freeleech".into()],
+            release_type: Some("singleEpisode".into()),
             info_url: None,
             publish_date: None,
             seeders: None,
@@ -128,6 +135,8 @@ pub fn episode_file() -> EpisodeFileInfo {
         }),
         source_path: None,
         recycle_bin_path: None,
+        indexer_flags: vec!["Freeleech".into()],
+        release_type: Some("singleEpisode".into()),
     }
 }
 
@@ -270,6 +279,7 @@ pub fn manual_interaction() -> ManualInteractionRequiredMessage {
         download_title: "The.Office.US.S02E01.1080p.WEB-DL.PROPER-GRP".into(),
         download_size: 1_610_612_736,
         indexer: Some("NZBgeek".into()),
+        release_group: Some("GRP".into()),
         download_status: "warning".into(),
         download_status_messages: vec![DownloadStatusMessage {
             title: "file.mkv".into(),

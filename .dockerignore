@@ -1,0 +1,15 @@
+# Keep the build context small: only Cargo files, crates/, migrations/ and docker/ matter.
+.git
+.github
+.claude
+.idea
+.vscode
+.env
+**/target
+**/*.rs.bk
+*.pending-snap
+*.snap.new
+frontend/node_modules
+docker-compose.yml
+Dockerfile
+.dockerignore

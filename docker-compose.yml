@@ -1,0 +1,24 @@
+---
+# Sample compose file. It mirrors the linuxserver/sonarr example: coming from
+# lscr.io/linuxserver/sonarr, ghcr.io/hotio/sonarr or the official image, only
+# the `image:` line changes. Existing /config data (config.xml, sonarr.db,
+# logs.db) is used as-is and the API key stays the same.
+services:
+  sonarr:
+    image: ghcr.io/am1880/sonarr:latest
+    container_name: sonarr
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=Etc/UTC
+      # - UMASK=022
+      # Optional upstream-style overrides of config.xml settings:
+      # - SONARR__SERVER__URLBASE=/sonarr
+      # - SONARR__AUTH__APIKEY=0123456789abcdef0123456789abcdef
+    volumes:
+      - /path/to/sonarr/data:/config
+      - /path/to/tvseries:/tv #optional
+      - /path/to/downloadclient-downloads:/downloads #optional
+    ports:
+      - 8989:8989
+    restart: unless-stopped

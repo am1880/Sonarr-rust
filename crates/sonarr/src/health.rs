@@ -126,7 +126,11 @@ fn api_key_validation(i: &HealthInputs) -> Option<HealthCheck> {
 /// addresses, de-duplicate.
 pub fn parse_allowed_hosts(value: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    for host in value.split([',', ';']).map(str::trim).filter(|h| !h.is_empty()) {
+    for host in value
+        .split([',', ';'])
+        .map(str::trim)
+        .filter(|h| !h.is_empty())
+    {
         let host = match host.parse::<IpAddr>() {
             Ok(IpAddr::V6(v6)) => format!("[{v6}]"),
             _ => host.to_string(),
@@ -162,24 +166,26 @@ fn password_reset_token(i: &HealthInputs) -> Option<HealthCheck> {
     if token.expose().trim().is_empty() {
         return None;
     }
-    Some(if token.expose().chars().count() < RESET_TOKEN_MINIMUM_LENGTH {
-        check(
-            "PasswordResetTokenCheck",
-            HealthCheckResult::Warning,
-            localized(
-                "PasswordResetTokenTooShortHealthCheckMessage",
-                &[("length", RESET_TOKEN_MINIMUM_LENGTH.to_string())],
-            ),
-            "#password-reset-token",
-        )
-    } else {
-        check(
-            "PasswordResetTokenCheck",
-            HealthCheckResult::Notice,
-            localized("PasswordResetTokenConfiguredHealthCheckMessage", &[]),
-            "#password-reset-token",
-        )
-    })
+    Some(
+        if token.expose().chars().count() < RESET_TOKEN_MINIMUM_LENGTH {
+            check(
+                "PasswordResetTokenCheck",
+                HealthCheckResult::Warning,
+                localized(
+                    "PasswordResetTokenTooShortHealthCheckMessage",
+                    &[("length", RESET_TOKEN_MINIMUM_LENGTH.to_string())],
+                ),
+                "#password-reset-token",
+            )
+        } else {
+            check(
+                "PasswordResetTokenCheck",
+                HealthCheckResult::Notice,
+                localized("PasswordResetTokenConfiguredHealthCheckMessage", &[]),
+                "#password-reset-token",
+            )
+        },
+    )
 }
 
 fn package_global_message(i: &HealthInputs) -> Option<HealthCheck> {
@@ -255,8 +261,7 @@ fn user_name() -> String {
 
 fn update_folders(i: &HealthInputs, writable: impl Fn(&Path) -> bool) -> Option<HealthCheck> {
     let c = &i.config;
-    if !(c.update_automatically && c.update_mechanism == UpdateMechanism::BuiltIn && !i.is_docker)
-    {
+    if !(c.update_automatically && c.update_mechanism == UpdateMechanism::BuiltIn && !i.is_docker) {
         // The "update available" part needs the update service; not ported yet.
         return None;
     }
@@ -398,7 +403,9 @@ mod tests {
         let mut i = inputs();
         i.config.authentication_required = AuthenticationRequiredType::DisabledForLocalAddresses;
         let c = allowed_hosts(&i).unwrap();
-        assert!(c.message.starts_with("Allowed Hosts is not configured, Sonarr will accept"));
+        assert!(c
+            .message
+            .starts_with("Allowed Hosts is not configured, Sonarr will accept"));
         i.config.allowed_hosts = "0.0.0.0, sonarr.local".into();
         assert!(allowed_hosts(&i).is_none());
         i.config.allowed_hosts = "*".into();

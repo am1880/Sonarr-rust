@@ -175,7 +175,10 @@ impl DeploymentInfo {
             default_branch: "main".to_string(),
         };
 
-        let in_bin = startup_folder.file_name().map(|n| n == "bin").unwrap_or(false);
+        let in_bin = startup_folder
+            .file_name()
+            .map(|n| n == "bin")
+            .unwrap_or(false);
         let package_info = startup_folder.parent().map(|p| p.join("package_info"));
         if let (true, Some(path)) = (in_bin, package_info) {
             if let Ok(data) = std::fs::read_to_string(path) {
@@ -399,7 +402,10 @@ mod tests {
         assert_eq!(container_markers(podman.path(), env), (false, true, true));
 
         let dotnet = |n: &str| (n == "DOTNET_RUNNING_IN_CONTAINER").then(|| "true".to_string());
-        assert_eq!(container_markers(podman.path(), dotnet), (false, false, true));
+        assert_eq!(
+            container_markers(podman.path(), dotnet),
+            (false, false, true)
+        );
     }
 
     #[test]

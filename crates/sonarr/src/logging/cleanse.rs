@@ -545,9 +545,10 @@ mod tests {
 
     #[test]
     fn should_cleanse_rendered_log_event() {
-        let cleansed = cleanse_rendered("http://127.0.0.1:1234/api/call?vv=1&apikey=mySecret", |m| {
-            format!("Info|Test|{m}")
-        });
+        let cleansed =
+            cleanse_rendered("http://127.0.0.1:1234/api/call?vv=1&apikey=mySecret", |m| {
+                format!("Info|Test|{m}")
+            });
         assert_eq!(
             cleansed,
             "Info|Test|http://127.0.0.1:1234/api/call?vv=1&apikey=(removed)"

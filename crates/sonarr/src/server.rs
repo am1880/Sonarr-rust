@@ -41,9 +41,10 @@ pub fn bind(bind_address: &str, port: u16) -> Result<std::net::TcpListener, Bind
         let v6 = SocketAddr::new(IpAddr::V6(Ipv6Addr::UNSPECIFIED), port);
         return match bind_addr(v6, true) {
             Ok(listener) => Ok(listener),
-            Err(BindError::Io { .. }) => {
-                bind_addr(SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), port), false)
-            }
+            Err(BindError::Io { .. }) => bind_addr(
+                SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), port),
+                false,
+            ),
             Err(e) => Err(e),
         };
     }
@@ -64,8 +65,8 @@ fn bind_addr(addr: SocketAddr, dual_stack: bool) -> Result<std::net::TcpListener
             BindError::Io { addr, source }
         }
     };
-    let socket = Socket::new(Domain::for_address(addr), Type::STREAM, Some(Protocol::TCP))
-        .map_err(io)?;
+    let socket =
+        Socket::new(Domain::for_address(addr), Type::STREAM, Some(Protocol::TCP)).map_err(io)?;
     if addr.is_ipv6() {
         socket.set_only_v6(!dual_stack).map_err(io)?;
     }

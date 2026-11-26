@@ -206,9 +206,9 @@ fn level_name(level: LogLevel) -> &'static str {
 impl SonarrLayer {
     /// The lowest level any target wants for events of `target`.
     fn target_floor(&self, target: &str) -> LogLevel {
-        if target.starts_with("sonarr") {
-            LogLevel::Trace
-        } else if self.log_sql && target.starts_with("sqlx::query") {
+        let ours = target.starts_with("sonarr");
+        let sql = self.log_sql && target.starts_with("sqlx::query");
+        if ours || sql {
             LogLevel::Trace
         } else {
             LogLevel::Warn

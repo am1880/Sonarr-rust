@@ -29,7 +29,6 @@
 //! Everything here does blocking file I/O: call it before the async runtime
 //! starts serving, or through `tokio::task::spawn_blocking`.
 
-
 // Parts of this module (saving settings, `reset_api_key`, the upstream
 // config dictionary, restore paths) are for the config/host API endpoints
 // and the restart path, which are not wired up yet.

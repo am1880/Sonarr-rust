@@ -47,10 +47,8 @@ fn main() -> std::process::ExitCode {
         }
     };
 
-    let settings = logging::LogSettings::from_config(
-        loaded.file.config(),
-        loaded.folders.log_folder(),
-    );
+    let settings =
+        logging::LogSettings::from_config(loaded.file.config(), loaded.folders.log_folder());
     let log = match logging::init(&settings) {
         Ok(guard) => guard,
         Err(e) => {
@@ -115,7 +113,8 @@ fn main() -> std::process::ExitCode {
                         "Non-recoverable failure, waiting for user intervention (stop the \
                          process or container; start with -exitimmediately to exit at once)"
                     );
-                    let _ = tokio::time::timeout(NON_RECOVERABLE_WAIT, app::shutdown_signal()).await;
+                    let _ =
+                        tokio::time::timeout(NON_RECOVERABLE_WAIT, app::shutdown_signal()).await;
                 }
                 code
             }

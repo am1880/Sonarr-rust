@@ -84,8 +84,7 @@ pub fn reported_version(build: Option<&str>) -> String {
     match build.map(str::trim) {
         Some(v)
             if (2..=4).contains(&v.split('.').count())
-                && v
-                    .split('.')
+                && v.split('.')
                     .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())) =>
         {
             v.to_string()
@@ -197,11 +196,10 @@ impl Databases {
 fn open_db(result: Result<Database, DbError>, name: &str) -> anyhow::Result<Database> {
     match result {
         Ok(db) => {
-            let how = match db.origin() {
-                SchemaOrigin::Created => "created",
-                SchemaOrigin::Adopted => "opened existing",
-            };
-            tracing::info!(target: "sonarr::Database", "{name}: {how} database");
+            // sonarr-db logs the creation of a new database itself.
+            if db.origin() == SchemaOrigin::Adopted {
+                tracing::info!(target: "sonarr::Database", "Opened existing database {name}");
+            }
             if let Some(backup) = db.backup_written() {
                 tracing::info!(
                     target: "sonarr::Database",
@@ -326,7 +324,6 @@ pub async fn run(
         let _ = stop_rx.wait_for(|stop| *stop).await;
     });
     let mut handle = tokio::spawn(std::future::IntoFuture::into_future(server));
-
 
     tracing::info!(target: LIFETIME, "Now listening on: http://{}", server::display_addr(&local));
     if !config.url_base.is_empty() {

@@ -312,7 +312,8 @@ impl ProviderKind for IndexerKind {
         action: &str,
         _query: &[(String, String)],
     ) -> ProviderResult<Option<Value>> {
-        if action != "newznabCategories" {
+        // API paths arrive lower-cased; upstream routing is case-insensitive.
+        if !action.eq_ignore_ascii_case("newznabCategories") {
             return Ok(None);
         }
         let options = instances::newznab_category_options(env, d).await?;

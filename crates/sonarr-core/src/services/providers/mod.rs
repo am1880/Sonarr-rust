@@ -47,7 +47,7 @@ pub use kinds::{
     IndexerKind, MetadataExtra, MetadataKind, NotificationExtra, NotificationKind, ProviderKind,
 };
 pub use notifications::LiveNotification;
-pub use service::{ProviderEnvironment, ProviderService, TestAllResult};
+pub use service::{DefaultDefinition, ProviderEnvironment, ProviderService, TestAllResult};
 pub use status::{
     BackoffPolicy, DownloadClientStatusService, ImportListStatusService, IndexerStatusService,
     NotificationStatusService, ProviderStatusService, RuntimeStart,

@@ -47,6 +47,14 @@ impl ProviderEnvironment {
     }
 }
 
+/// A schema template: the implementation, its default definition and its
+/// presets.
+pub type DefaultDefinition<X> = (
+    ImplementationInfo,
+    ProviderDefinition<X>,
+    Vec<ProviderDefinition<X>>,
+);
+
 /// Upstream `ProviderTestAllResult`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TestAllResult {
@@ -115,13 +123,7 @@ impl<K: ProviderKind> ProviderService<K> {
     /// Upstream `GetDefaultDefinitions` (one schema template per
     /// implementation, ordered by implementation name) with each one's
     /// presets.
-    pub fn default_definitions(
-        &self,
-    ) -> Vec<(
-        ImplementationInfo,
-        ProviderDefinition<K::Extra>,
-        Vec<ProviderDefinition<K::Extra>>,
-    )> {
+    pub fn default_definitions(&self) -> Vec<DefaultDefinition<K::Extra>> {
         let mut infos = K::implementations();
         infos.sort_by(|a, b| a.name.cmp(&b.name));
         infos

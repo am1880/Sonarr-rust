@@ -58,7 +58,8 @@ fn newznab(name: &str) -> IndexerDefinition {
 #[tokio::test]
 async fn failures_escalate_and_successes_recover() {
     let ctx = ctx().await;
-    let status = ProviderStatusService::indexers(&ctx).with_start_time(Utc::now() - TimeDelta::hours(1));
+    let status =
+        ProviderStatusService::indexers(&ctx).with_start_time(Utc::now() - TimeDelta::hours(1));
     let t0 = Utc::now().trunc_subsecs(0);
     status.record_failure_at(5, None, true, t0).await.unwrap();
     let s = status.status(5).await.unwrap();
@@ -106,7 +107,8 @@ async fn startup_grace_caps_backoff_and_short_policy_waits() {
     assert!(s.disabled_till.unwrap() <= now + TimeDelta::minutes(5));
 
     // Download clients: 5 minutes grace after the first failure.
-    let dc = ProviderStatusService::download_clients(&ctx).with_start_time(now - TimeDelta::hours(1));
+    let dc =
+        ProviderStatusService::download_clients(&ctx).with_start_time(now - TimeDelta::hours(1));
     dc.record_failure_at(2, None, true, now).await.unwrap();
     dc.record_failure_at(2, None, true, now + TimeDelta::minutes(1))
         .await
@@ -154,8 +156,14 @@ async fn reads_rows_in_upstream_stored_format() {
     let settings = svc.read_settings(
         "QBittorrent",
         &[
-            SubmittedField { name: "host".into(), value: json!("qbit") },
-            SubmittedField { name: "password".into(), value: json!(PRIVATE_VALUE) },
+            SubmittedField {
+                name: "host".into(),
+                value: json!("qbit"),
+            },
+            SubmittedField {
+                name: "password".into(),
+                value: json!(PRIVATE_VALUE),
+            },
         ],
         Some(d),
     );
@@ -196,7 +204,8 @@ async fn selects_clients_by_priority_round_robin_tags_and_status() {
         .is_none());
 
     // Blocked clients are skipped while others exist.
-    let status = ProviderStatusService::download_clients(&ctx).with_start_time(Utc::now() - TimeDelta::hours(1));
+    let status = ProviderStatusService::download_clients(&ctx)
+        .with_start_time(Utc::now() - TimeDelta::hours(1));
     let now = Utc::now();
     for id in [a.id, b.id] {
         status
@@ -268,7 +277,11 @@ async fn indexer_ports_and_rss_position() {
     let nz = svc.create(newznab("Nz")).await.unwrap();
 
     let lookup = DbIndexerLookup::new(&ctx);
-    let info = lookup.indexer(IndexerId::from(tz.id)).await.unwrap().unwrap();
+    let info = lookup
+        .indexer(IndexerId::from(tz.id))
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(info.minimum_seeders, Some(4));
     assert_eq!(info.tags.len(), 1);
     assert_eq!(
@@ -280,12 +293,20 @@ async fn indexer_ports_and_rss_position() {
             .multi_languages,
         vec![2, -2]
     );
-    assert!(lookup.blocked_status(IndexerId::from(nz.id)).await.unwrap().is_none());
+    assert!(lookup
+        .blocked_status(IndexerId::from(nz.id))
+        .await
+        .unwrap()
+        .is_none());
     ProviderStatusService::indexers(&ctx)
         .record_failure(nz.id, None)
         .await
         .unwrap();
-    assert!(lookup.blocked_status(IndexerId::from(nz.id)).await.unwrap().is_some());
+    assert!(lookup
+        .blocked_status(IndexerId::from(nz.id))
+        .await
+        .unwrap()
+        .is_some());
 
     // Blocked indexers are filtered from RSS.
     let rss: Vec<i32> = svc
@@ -304,14 +325,26 @@ async fn indexer_ports_and_rss_position() {
         ..Default::default()
     };
     let status = ProviderStatusService::indexers(&ctx);
-    status.update_rss_sync_status(tz.id, Some(&release)).await.unwrap();
-    let back = status.last_rss_sync_release_info(tz.id).await.unwrap().unwrap();
+    status
+        .update_rss_sync_status(tz.id, Some(&release))
+        .await
+        .unwrap();
+    let back = status
+        .last_rss_sync_release_info(tz.id)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(back.title, "Show.S01E01.720p");
     assert_eq!(back.guid, "g1");
 
     // Deleting removes the status row.
     svc.delete(nz.id).await.unwrap();
-    assert!(status.repository().find_by_provider_id(nz.id).await.unwrap().is_none());
+    assert!(status
+        .repository()
+        .find_by_provider_id(nz.id)
+        .await
+        .unwrap()
+        .is_none());
 }
 
 #[tokio::test]
@@ -321,7 +354,10 @@ async fn startup_seeds_metadata_once_and_schema_has_presets() {
     on_startup(&ctx).await.unwrap();
     let all = MetadataService::new(&ctx).all().await.unwrap();
     assert_eq!(all.len(), 4);
-    let kodi = all.iter().find(|m| m.implementation == "XbmcMetadata").unwrap();
+    let kodi = all
+        .iter()
+        .find(|m| m.implementation == "XbmcMetadata")
+        .unwrap();
     assert_eq!(kodi.name, "Kodi (XBMC) / Emby");
     assert!(!kodi.extra.enable);
     assert_eq!(kodi.settings["seriesMetadata"], json!(true));

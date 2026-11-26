@@ -56,11 +56,6 @@ impl<T: ?Sized> InstanceCache<T> {
     pub(crate) fn remove(&self, id: i32) {
         self.lock().remove(&id);
     }
-
-    #[cfg(test)]
-    pub(crate) fn len(&self) -> usize {
-        self.lock().len()
-    }
 }
 
 /// Hash of everything an instance is built from.

@@ -1,0 +1,46 @@
+{
+  "version": "1.1",
+  "result": [
+    {
+      "ID": 4,
+      "NZBID": 4,
+      "Kind": "NZB",
+      "Name": "Droned.S01E02.1080p.WEB-DL-DRONE",
+      "NZBName": "Droned.S01E02.1080p.WEB-DL-DRONE",
+      "Category": "tv",
+      "FileSizeLo": 2000,
+      "FileSizeHi": 0,
+      "FileSizeMB": 0,
+      "ParStatus": "SUCCESS",
+      "UnpackStatus": "SUCCESS",
+      "MoveStatus": "SUCCESS",
+      "ScriptStatus": "NONE",
+      "DeleteStatus": "NONE",
+      "MarkStatus": "NONE",
+      "Status": "SUCCESS/ALL",
+      "DestDir": "/downloads/intermediate/Droned.S01E02.1080p.WEB-DL-DRONE.#4",
+      "FinalDir": "/downloads/tv/Droned.S01E02.1080p.WEB-DL-DRONE",
+      "Health": 1000,
+      "Parameters": [
+        { "Name": "drone", "Value": "0f1e2d3c4b5a69788796a5b4c3d2e1f0" }
+      ]
+    },
+    {
+      "ID": 3,
+      "Name": "Not.Grabbed.By.Sonarr",
+      "Category": "tv",
+      "FileSizeLo": 10,
+      "FileSizeHi": 0,
+      "ParStatus": "FAILURE",
+      "UnpackStatus": "NONE",
+      "MoveStatus": "NONE",
+      "ScriptStatus": "NONE",
+      "DeleteStatus": "HEALTH",
+      "MarkStatus": "NONE",
+      "DestDir": "/downloads/intermediate/Not.Grabbed.By.Sonarr.#3",
+      "FinalDir": "",
+      "Parameters": []
+    }
+  ],
+  "error": null
+}

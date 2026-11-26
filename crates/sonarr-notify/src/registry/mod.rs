@@ -12,7 +12,6 @@
 //! Everything here is plain data: the API crate maps it to its own
 //! resource types.
 
-#[allow(dead_code)] // Tables for providers not ported yet.
 mod schema_data;
 
 use std::collections::HashSet;
@@ -350,6 +349,7 @@ const DEFS: &[&ImplementationDef] = &[
     &schema_data::SLACK,
     &schema_data::SYNOLOGY_INDEXER,
     &schema_data::TELEGRAM,
+    &schema_data::TRAKT,
     &schema_data::WEBHOOK,
     &schema_data::XBMC,
 ];
@@ -435,6 +435,7 @@ pub fn default_settings(implementation: &str) -> Option<serde_json::Value> {
         "Slack" => to_json(&slack::SlackSettings::default()),
         "SynologyIndexer" => to_json(&synology::SynologyIndexerSettings::default()),
         "Telegram" => to_json(&telegram::TelegramSettings::default()),
+        "Trakt" => to_json(&trakt::TraktSettings::default()),
         "Webhook" => to_json(&webhook::WebhookSettings::default()),
         "Xbmc" => to_json(&kodi::XbmcSettings::default()),
         _ => return None,
@@ -549,6 +550,7 @@ pub fn create_notification(
             ctx.instance_name,
             client,
         )),
+        "Trakt" => Box::new(trakt::Trakt::with_client(settings(s)?, client)),
         "Webhook" => Box::new(webhook::Webhook::with_client(
             settings(s)?,
             ctx.instance_name,
@@ -594,6 +596,10 @@ impl Notification for Defined {
 
     fn test_failure_field(&self, error: &NotifyError) -> &'static str {
         self.inner.test_failure_field(error)
+    }
+
+    fn updated_settings(&self) -> Option<serde_json::Value> {
+        self.inner.updated_settings()
     }
 
     async fn process_queue(&self) -> Result<(), NotifyError> {

@@ -71,6 +71,8 @@ pub fn quality() -> QualityInfo {
         name: "WEBDL-1080p".into(),
         version: 2,
         real: 0,
+        resolution: 1080,
+        source: Some("web".into()),
     }
 }
 
@@ -132,11 +134,14 @@ pub fn episode_file() -> EpisodeFileInfo {
             video_codec: Some("h264".into()),
             video_dynamic_range: Some("".into()),
             video_dynamic_range_type: Some("".into()),
+            scan_type: Some("Progressive".into()),
+            video_hdr_format: None,
         }),
         source_path: None,
         recycle_bin_path: None,
         indexer_flags: vec!["Freeleech".into()],
         release_type: Some("singleEpisode".into()),
+        episode_ids: vec![101],
     }
 }
 
@@ -162,6 +167,8 @@ pub fn download(upgrade: bool) -> DownloadMessage {
                 name: "SDTV".into(),
                 version: 1,
                 real: 0,
+                resolution: 480,
+                source: Some("television".into()),
             },
             size: 350_000_000,
             date_added: Some(Utc.with_ymd_and_hms(2020, 1, 2, 3, 4, 5).unwrap()),

@@ -127,6 +127,12 @@ pub struct QualityInfo {
     /// Revision version (2 for PROPER/REPACK).
     pub version: i32,
     pub real: i32,
+    /// Quality resolution in lines (`Quality.Resolution`, e.g. `1080`;
+    /// `0` when unknown).
+    pub resolution: i32,
+    /// `Quality.Source` (upstream `QualitySource` name, e.g. `"web"`,
+    /// `"webRip"`, `"bluray"`, `"television"`).
+    pub source: Option<String>,
 }
 
 /// Custom format reference (`WebhookCustomFormat`).
@@ -150,6 +156,11 @@ pub struct MediaInfoSummary {
     pub video_codec: Option<String>,
     pub video_dynamic_range: Option<String>,
     pub video_dynamic_range_type: Option<String>,
+    /// `MediaInfo.ScanType` (e.g. `"Progressive"`, `"Interlaced"`).
+    pub scan_type: Option<String>,
+    /// `MediaInfo.VideoHdrFormat` (upstream `HdrFormat` name, e.g.
+    /// `"DolbyVisionHdr10"`; `None` / `"None"` for SDR).
+    pub video_hdr_format: Option<String>,
 }
 
 /// Episode file summary (`WebhookEpisodeFile`).
@@ -169,6 +180,9 @@ pub struct EpisodeFileInfo {
     pub media_info: Option<MediaInfoSummary>,
     /// Upstream `EpisodeFile.IndexerFlags` names, e.g. `["Freeleech"]`.
     pub indexer_flags: Vec<String>,
+    /// Ids of the episodes in this file (`EpisodeFile.Episodes`), so that
+    /// multi-file messages can tell which episode is in which file.
+    pub episode_ids: Vec<i32>,
     /// Upstream `EpisodeFile.ReleaseType` name, camelCase
     /// (`"singleEpisode"`, `"multiEpisode"`, `"seasonPack"`; `None` =
     /// `"unknown"`).

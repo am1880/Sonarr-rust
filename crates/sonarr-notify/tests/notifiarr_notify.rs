@@ -107,6 +107,7 @@ fn grab_payload_matches_upstream_shape() {
                 name: "HDTV-720p".into(),
                 version: 1,
                 real: 0,
+                ..Default::default()
             },
             release_group: Some("GRP".into()),
             custom_formats: vec![CustomFormatInfo {
@@ -122,6 +123,7 @@ fn grab_payload_matches_upstream_shape() {
             name: "HDTV-720p".into(),
             version: 1,
             real: 0,
+            ..Default::default()
         },
         download_client: Some(DownloadClientSummary {
             name: "SAB".into(),
@@ -161,6 +163,7 @@ fn download_payload_with_upgrade() {
             name: "WEBDL-1080p".into(),
             version: 2,
             real: 0,
+            ..Default::default()
         },
         size: 5,
         date_added: Some(Utc.with_ymd_and_hms(2024, 5, 6, 7, 8, 9).unwrap()),

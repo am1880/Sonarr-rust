@@ -36,6 +36,7 @@ pub mod simplepush;
 pub mod slack;
 pub mod synology;
 pub mod telegram;
+pub mod trakt;
 pub mod webhook;
 
 pub use common::ValidationFailure;
@@ -108,6 +109,14 @@ pub trait Notification: Send + Sync {
     fn test_failure_field(&self, error: &NotifyError) -> &'static str {
         let _ = error;
         ""
+    }
+
+    /// Settings the provider changed itself and that the caller should
+    /// store back into `Notifications.Settings` (upstream
+    /// `NotificationRepository.UpdateSettings`; Trakt after renewing its
+    /// tokens). Returns each change once.
+    fn updated_settings(&self) -> Option<serde_json::Value> {
+        None
     }
 
     /// Runs deferred work queued by the event handlers (upstream

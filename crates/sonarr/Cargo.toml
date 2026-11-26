@@ -1,0 +1,33 @@
+[package]
+name = "sonarr"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "sonarr"
+path = "src/main.rs"
+
+[dependencies]
+sonarr-api.workspace = true
+sonarr-core.workspace = true
+anyhow.workspace = true
+tokio.workspace = true
+clap.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+serde.workspace = true
+quick-xml.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+wiremock.workspace = true
+insta.workspace = true
+tempfile.workspace = true
+pretty_assertions.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

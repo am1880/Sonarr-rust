@@ -1,0 +1,72 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+repository = "https://github.com/am1880/sonarr"
+publish = false
+
+[workspace.dependencies]
+# Workspace crates
+sonarr-api = { path = "crates/sonarr-api" }
+sonarr-core = { path = "crates/sonarr-core" }
+sonarr-db = { path = "crates/sonarr-db" }
+sonarr-download = { path = "crates/sonarr-download" }
+sonarr-indexers = { path = "crates/sonarr-indexers" }
+sonarr-metadata = { path = "crates/sonarr-metadata" }
+sonarr-notify = { path = "crates/sonarr-notify" }
+sonarr-parser = { path = "crates/sonarr-parser" }
+
+# Runtime / HTTP
+tokio = { version = "1", features = ["full"] }
+axum = { version = "0.8", features = ["macros"] }
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.6", features = ["trace", "cors", "compression-gzip", "fs", "set-header"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "cookies", "multipart", "gzip"] }
+
+# Database
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "chrono", "migrate", "json", "macros"] }
+
+# Serialisation
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+quick-xml = { version = "0.37", features = ["serialize"] }
+
+# Errors / logging / CLI
+thiserror = "2"
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+clap = { version = "4", features = ["derive", "env"] }
+
+# Utilities
+chrono = { version = "0.4", features = ["serde"] }
+async-trait = "0.1"
+regex = "1"
+url = { version = "2", features = ["serde"] }
+bytes = "1"
+futures = "0.3"
+base64 = "0.22"
+uuid = { version = "1", features = ["v4", "serde"] }
+
+# Dev / test
+wiremock = "0.6"
+insta = { version = "1", features = ["json"] }
+tempfile = "3"
+pretty_assertions = "1"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

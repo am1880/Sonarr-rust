@@ -1,26 +1,38 @@
-//! Custom formats: specification types and matching, to be ported from
-//! upstream `NzbDrone.Core/CustomFormats` (`CustomFormatCalculationService`,
-//! `Specifications/*`, `CustomFormatInput`).
+//! Custom formats, ported from upstream `NzbDrone.Core/CustomFormats`:
+//! specification types and matching (`Specifications/*`,
+//! `SpecificationMatchesGroup`), `CustomFormatInput`, the pure part of
+//! `CustomFormatCalculationService`, upstream's stored specification JSON
+//! (`CustomFormatSpecificationListConverter`) and the API field schema
+//! (`CustomFormatSpecificationSchema` + `SchemaBuilder`).
 //!
-//! Owner: the custom-formats module. [`Specification`] is a placeholder the
-//! owner may replace (e.g. with a typed enum) as long as it stays usable as
-//! `crate::models::CustomFormat::specifications` and keeps upstream's stored
-//! JSON shape.
+//! Typical use:
+//!
+//! ```ignore
+//! let input = CustomFormatInput::from_remote_episode(&remote, remote.release.size);
+//! let (formats, score) = parse_and_score(&input, &all_formats, &profile);
+//! ```
 
-use serde::{Deserialize, Serialize};
+mod calculation;
+mod input;
+mod regex;
+mod schema;
+mod specification;
 
-/// One custom format specification, in upstream's stored form: the
-/// `SpecificationWrapper` `{"type": "<SpecificationClassName>", "body": {...}}`
-/// written by `CustomFormatSpecificationListConverter`.
-///
-/// Placeholder: the body is kept as raw JSON until typed specifications are
-/// implemented.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
-pub struct Specification {
-    /// Upstream class name, e.g. `"ReleaseTitleSpecification"`.
-    #[serde(rename = "type")]
-    pub type_name: String,
-    /// The specification's camelCase JSON body (`name`, `negate`,
-    /// `required`, `value`, ...).
-    pub body: serde_json::Value,
-}
+pub use calculation::{
+    compare_names, custom_format_score, format_ids, format_matches, parse_and_score,
+    parse_custom_formats, specification_groups, validate_custom_format,
+    validate_custom_format_name_unique, SpecificationMatchesGroup,
+};
+pub use input::{
+    history_data_values, parse_indexer_flags, parse_release_type, CustomFormatInput,
+    SourceTitleRelease,
+};
+pub use regex::RegexPattern;
+pub use schema::{
+    builtin_presets, fields, from_schema, schema_templates, to_schema, Field, SelectOption,
+    SpecificationSchema,
+};
+pub use specification::{
+    implementation_templates, Specification, SpecificationError, SpecificationKind,
+    ValidationFailure, IMPLEMENTATIONS, INFO_LINK,
+};

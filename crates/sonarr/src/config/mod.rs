@@ -726,31 +726,26 @@ impl Resolver<'_> {
         })
     }
 
-    /// Upstream's `AuthenticationMethod` getter.
+    /// Upstream v4's `AuthenticationMethod` getter: the legacy
+    /// `AuthenticationEnabled` flag means Basic (written back as `Basic`),
+    /// then `SONARR__AUTH__METHOD`, then the file value (default `None`,
+    /// persisted). `None` and `Basic` are kept as they are, so an upstream
+    /// v4 install opens with the same setting.
     fn authentication_method(&mut self) -> Result<AuthenticationType, ConfigError> {
         let enabled = match self.env_bool("Auth", "Enabled")? {
             Some(v) => v,
             None => self.file_bool("AuthenticationEnabled", false, false)?,
         };
         if enabled {
-            // Upstream writes the enum overload's lowercase form here.
-            self.changed |= self.doc.set("AuthenticationMethod", "forms");
-            return Ok(AuthenticationType::Forms);
+            self.changed |= self.doc.set("AuthenticationMethod", "Basic");
+            return Ok(AuthenticationType::Basic);
         }
 
         if let Some(method) = self.env_enum::<AuthenticationType>("Auth", "Method") {
-            return Ok(match method {
-                AuthenticationType::Basic => AuthenticationType::Forms,
-                other => other,
-            });
+            return Ok(method);
         }
 
-        let value = self.file_enum("AuthenticationMethod", AuthenticationType::Forms, true)?;
-        if matches!(value, AuthenticationType::Basic | AuthenticationType::None) {
-            self.changed |= self.doc.set("AuthenticationMethod", "forms");
-            return Ok(AuthenticationType::Forms);
-        }
-        Ok(value)
+        self.file_enum("AuthenticationMethod", AuthenticationType::None, true)
     }
 
     fn postgres(&mut self) -> Result<PostgresConfig, ConfigError> {

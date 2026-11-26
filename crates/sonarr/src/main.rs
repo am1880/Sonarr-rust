@@ -21,6 +21,7 @@
 
 mod app;
 mod config;
+mod frontend;
 mod health;
 mod logging;
 mod server;

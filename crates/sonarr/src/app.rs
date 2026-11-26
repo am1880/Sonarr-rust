@@ -222,6 +222,15 @@ fn open_db(result: Result<Database, DbError>, name: &str) -> anyhow::Result<Data
 pub struct Prepared {
     pub state: AppState,
     pub databases: Databases,
+    /// UI folder, sessions and the `config/host` store (an axum extension).
+    pub frontend: Arc<sonarr_api::controllers::frontend::Frontend>,
+}
+
+impl Prepared {
+    /// The HTTP application.
+    pub fn router(&self) -> axum::Router {
+        sonarr_api::router(self.state.clone()).layer(axum::Extension(self.frontend.clone()))
+    }
 }
 
 /// Opens the databases and builds the API state.
@@ -259,11 +268,28 @@ pub async fn prepare(loaded: &LoadedConfig, start_time: DateTime<Utc>) -> anyhow
         http,
     );
 
+    crate::frontend::ensure_initial_user(&loaded.file, &databases.main).await;
+    let exe = std::env::current_exe().ok();
+    let ui = crate::frontend::ui_folder(&crate::config::Env::from_process(), exe.as_deref());
+    let (frontend, sessions) =
+        match crate::frontend::build(&loaded.file, loaded.folders.app_data(), ui, &build).await {
+            Ok(f) => f,
+            Err(e) => {
+                databases.close().await;
+                return Err(e);
+            }
+        };
+
     let state = AppState::new(api_config(config, &build))
         .with_system(Arc::new(system))
         .with_health(health)
+        .with_ui_sessions(sessions)
         .with_core(core);
-    Ok(Prepared { state, databases })
+    Ok(Prepared {
+        state,
+        databases,
+        frontend,
+    })
 }
 
 /// Resolves when SIGTERM or SIGINT arrives.
@@ -329,7 +355,8 @@ pub async fn run(
     let listener = tokio::net::TcpListener::from_std(std_listener)?;
     let local = listener.local_addr()?;
 
-    let app = sonarr_api::router(prepared.state.clone())
+    let app = prepared
+        .router()
         .into_make_service_with_connect_info::<SocketAddr>();
     let (stop_tx, mut stop_rx) = tokio::sync::watch::channel(false);
     let server = axum::serve(listener, app).with_graceful_shutdown(async move {

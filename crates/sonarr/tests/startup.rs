@@ -219,7 +219,8 @@ async fn fresh_start_serves_and_shuts_down_cleanly() {
     assert_eq!(body["databaseType"], "sqLite");
     assert_eq!(body["urlBase"], "");
     assert_eq!(body["branch"], "main");
-    assert_eq!(body["authentication"], "forms");
+    // A fresh v4 install starts with authentication None (first-run modal).
+    assert_eq!(body["authentication"], "none");
     assert_eq!(body["isLinux"], cfg!(target_os = "linux"));
     assert!(body["databaseVersion"].as_str().unwrap().starts_with('3'));
     assert!(body["version"].as_str().unwrap().split('.').count() >= 2);

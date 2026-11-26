@@ -149,18 +149,28 @@ fn url_base_normalisation() {
 }
 
 #[test]
-fn legacy_auth_methods_become_forms() -> TestResult {
-    for legacy in ["None", "Basic", "basic", "1"] {
-        let xml = format!("<Config><ApiKey>{API_KEY}</ApiKey><AuthenticationMethod>{legacy}</AuthenticationMethod></Config>");
-        let (c, doc, changed) = resolve_str(&xml, &Env::default())?;
-        assert_eq!(
-            c.authentication_method,
-            AuthenticationType::Forms,
-            "{legacy}"
-        );
-        assert_eq!(doc.get("AuthenticationMethod"), Some("forms"));
-        assert!(changed);
+fn auth_methods_are_kept_as_upstream_v4() -> TestResult {
+    for (stored, expected) in [
+        ("None", AuthenticationType::None),
+        ("Basic", AuthenticationType::Basic),
+        ("basic", AuthenticationType::Basic),
+        ("1", AuthenticationType::Basic),
+        ("External", AuthenticationType::External),
+    ] {
+        let xml = format!("<Config><ApiKey>{API_KEY}</ApiKey><AuthenticationMethod>{stored}</AuthenticationMethod></Config>");
+        let (c, doc, _) = resolve_str(&xml, &Env::default())?;
+        assert_eq!(c.authentication_method, expected, "{stored}");
+        assert_eq!(doc.get("AuthenticationMethod"), Some(stored));
     }
+
+    // A missing method defaults to None and is persisted.
+    let (c, doc, changed) = resolve_str(
+        &format!("<Config><ApiKey>{API_KEY}</ApiKey></Config>"),
+        &Env::default(),
+    )?;
+    assert_eq!(c.authentication_method, AuthenticationType::None);
+    assert_eq!(doc.get("AuthenticationMethod"), Some("None"));
+    assert!(changed);
 
     let (_dir, path) = write_config(&format!(
         "<Config><ApiKey>{API_KEY}</ApiKey><AuthenticationEnabled>True</AuthenticationEnabled><AuthenticationMethod>None</AuthenticationMethod></Config>"
@@ -168,10 +178,10 @@ fn legacy_auth_methods_become_forms() -> TestResult {
     let file = ConfigFile::load(&path, &Env::default())?;
     assert_eq!(
         file.config().authentication_method,
-        AuthenticationType::Forms
+        AuthenticationType::Basic
     );
     let reread = std::fs::read_to_string(&path)?;
-    assert!(reread.contains("<AuthenticationMethod>forms</AuthenticationMethod>"));
+    assert!(reread.contains("<AuthenticationMethod>Basic</AuthenticationMethod>"));
     assert!(
         !reread.contains("AuthenticationEnabled"),
         "legacy key removed after migration"
@@ -274,12 +284,12 @@ fn invalid_enum_override_falls_back_to_file_but_invalid_numbers_fail() -> TestRe
         AuthenticationRequiredType::Enabled
     );
 
-    // `Basic` via the environment maps to Forms; `None` stays None (as upstream).
+    // `Basic` and `None` via the environment are taken as they are (v4).
     let (c, _, _) = resolve_str(UPSTREAM_DEFAULT, &env(&[("SONARR__AUTH__METHOD", "Basic")]))?;
-    assert_eq!(c.authentication_method, AuthenticationType::Forms);
+    assert_eq!(c.authentication_method, AuthenticationType::Basic);
     let (c, _, _) = resolve_str(UPSTREAM_DEFAULT, &env(&[("SONARR__AUTH__METHOD", "None")]))?;
     assert_eq!(c.authentication_method, AuthenticationType::None);
-    // SONARR__AUTH__ENABLED=true forces Forms.
+    // SONARR__AUTH__ENABLED=true forces Basic (v4).
     let (c, _, _) = resolve_str(
         UPSTREAM_DEFAULT,
         &env(&[
@@ -287,7 +297,7 @@ fn invalid_enum_override_falls_back_to_file_but_invalid_numbers_fail() -> TestRe
             ("SONARR__AUTH__METHOD", "External"),
         ]),
     )?;
-    assert_eq!(c.authentication_method, AuthenticationType::Forms);
+    assert_eq!(c.authentication_method, AuthenticationType::Basic);
 
     let err = resolve_str(UPSTREAM_DEFAULT, &env(&[("SONARR__SERVER__PORT", "http")])).err();
     assert!(
@@ -324,7 +334,7 @@ fn creates_missing_config_like_upstream() -> TestResult {
   <EnableSsl>False</EnableSsl>
   <LaunchBrowser>True</LaunchBrowser>
   <ApiKey>{key}</ApiKey>
-  <AuthenticationMethod>Forms</AuthenticationMethod>
+  <AuthenticationMethod>None</AuthenticationMethod>
   <AuthenticationRequired>Enabled</AuthenticationRequired>
   <AllowedHosts></AllowedHosts>
   <Branch>main</Branch>

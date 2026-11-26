@@ -1,0 +1,65 @@
+[
+  {
+    "quality": 0,
+    "items": [],
+    "allowed": false,
+    "minSize": 0,
+    "maxSize": 199.9,
+    "preferredSize": 194.9
+  },
+  {
+    "quality": 1,
+    "items": [],
+    "allowed": false,
+    "minSize": 2,
+    "maxSize": 100,
+    "preferredSize": 95
+  },
+  {
+    "quality": 4,
+    "items": [],
+    "allowed": true,
+    "minSize": 3,
+    "maxSize": 125,
+    "preferredSize": 95
+  },
+  {
+    "id": 1000,
+    "name": "WEB 1080p",
+    "items": [
+      {
+        "quality": 15,
+        "items": [],
+        "allowed": true,
+        "minSize": 4,
+        "maxSize": 130,
+        "preferredSize": 95
+      },
+      {
+        "quality": 3,
+        "items": [],
+        "allowed": true,
+        "minSize": 4,
+        "maxSize": 130,
+        "preferredSize": 95
+      }
+    ],
+    "allowed": true
+  },
+  {
+    "quality": 7,
+    "items": [],
+    "allowed": true,
+    "minSize": 4,
+    "maxSize": 155,
+    "preferredSize": 95
+  },
+  {
+    "quality": 20,
+    "items": [],
+    "allowed": false,
+    "minSize": 35,
+    "maxSize": 400,
+    "preferredSize": 395
+  }
+]

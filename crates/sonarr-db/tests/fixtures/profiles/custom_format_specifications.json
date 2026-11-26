@@ -1,0 +1,26 @@
+[
+  {
+    "type": "ReleaseTitleSpecification",
+    "body": {
+      "order": 1,
+      "implementationName": "Release Title",
+      "infoLink": "https://wiki.servarr.com/sonarr/settings#custom-formats-2",
+      "value": "\\b(x265|HEVC)\\b",
+      "name": "x265",
+      "negate": false,
+      "required": true
+    }
+  },
+  {
+    "type": "SourceSpecification",
+    "body": {
+      "order": 5,
+      "implementationName": "Source",
+      "infoLink": "https://wiki.servarr.com/sonarr/settings#custom-formats-2",
+      "value": 6,
+      "name": "Bluray",
+      "negate": true,
+      "required": false
+    }
+  }
+]

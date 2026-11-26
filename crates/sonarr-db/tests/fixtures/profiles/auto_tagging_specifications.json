@@ -1,0 +1,26 @@
+[
+  {
+    "type": "GenreSpecification",
+    "body": {
+      "order": 1,
+      "implementationName": "Genre",
+      "value": [
+        "Animation"
+      ],
+      "name": "Animation",
+      "negate": false,
+      "required": true
+    }
+  },
+  {
+    "type": "TagSpecification",
+    "body": {
+      "order": 1,
+      "implementationName": "Tag",
+      "value": 3,
+      "name": "Has anime tag",
+      "negate": true,
+      "required": false
+    }
+  }
+]

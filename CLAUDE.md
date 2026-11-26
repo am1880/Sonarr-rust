@@ -98,6 +98,7 @@ When the user says **"run upp agents"** (or "run up agents"), do the work with s
 
 - The main session (Fable) is the **controller**: it breaks the task down, writes the briefs, dispatches subagents, reviews what they return, and integrates the results. It does not hand off the final judgment.
 - Every subagent runs on **Opus 5.5** — pass `model: "opus"` on each Agent call.
+- **The controller decides how many subagents to run.** Do not ask the user for a number; pick it per task from how much of the work is truly independent and how much output can be properly reviewed before it lands on `main`. Use one (or none) for foundation work that everything else depends on, more when the work splits cleanly across crates, fewer again when it converges on shared code.
 - Launch independent subagents in parallel (a single message with multiple Agent calls), and split work along crate boundaries so they do not edit the same files.
 - Give each subagent a self-contained brief: the goal, the relevant files, the scope limits, and what to report back.
 - Verify subagent output before treating it as done (read the diff, run the build/tests).

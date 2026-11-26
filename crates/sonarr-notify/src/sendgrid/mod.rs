@@ -67,7 +67,11 @@ impl SendGridSettings {
             "From",
             "is not a valid email address",
         );
-        v.check(!self.recipients.is_empty(), "Recipients", "must not be empty");
+        v.check(
+            !self.recipients.is_empty(),
+            "Recipients",
+            "must not be empty",
+        );
         for r in &self.recipients {
             v.check(
                 !is_blank(r) && is_email_address(r),
@@ -140,11 +144,7 @@ impl SendGrid {
             }],
         };
         let url = format!("{}/mail/send", s.base_url.trim_end_matches('/'));
-        let request = self
-            .client
-            .post(url)
-            .bearer_auth(&s.api_key)
-            .json(&payload);
+        let request = self.client.post(url).bearer_auth(&s.api_key).json(&payload);
         match send(request).await {
             Ok(_) => Ok(()),
             Err(e) => match status_of(&e) {

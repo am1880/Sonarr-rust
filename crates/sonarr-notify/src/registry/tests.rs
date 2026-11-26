@@ -183,7 +183,10 @@ fn tokens_and_privacy_are_resolved() {
     let info = implementation("PlexServer").expect("plex");
     assert_eq!(info.name, "Plex Media Server");
     assert_eq!(info.config_contract, "PlexServerSettings");
-    assert_eq!(info.info_link, "https://wiki.servarr.com/sonarr/supported#plexserver");
+    assert_eq!(
+        info.info_link,
+        "https://wiki.servarr.com/sonarr/supported#plexserver"
+    );
     assert!(info.supports_on_upgrade && !info.supports_on_grab);
 
     let script = implementation("CustomScript").expect("script");

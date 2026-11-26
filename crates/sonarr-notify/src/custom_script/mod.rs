@@ -14,10 +14,10 @@ use std::process::Stdio;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
-use crate::messages::*;
 use crate::common::dotnet::{
     self, directory_name, indexer_flags_string, invariant_date, pascal_case, path_combine,
 };
+use crate::messages::*;
 use crate::{Notification, NotifyError};
 
 /// `CustomScriptSettings`, as stored in the `Notifications.Settings` column.

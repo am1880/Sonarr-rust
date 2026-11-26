@@ -6,12 +6,13 @@ use reqwest::header::{ACCEPT, CONTENT_TYPE};
 use serde::{Deserialize, Serialize};
 
 use crate::common;
-use crate::messages::*;
 use crate::common::dotnet::html_encode;
+use crate::messages::*;
 use crate::{Notification, NotificationEvent, NotifyError};
 
 const API_URL: &str = "https://api.telegram.org";
 
+pub use crate::common::links::{generate_links, MetadataLink, MetadataLinkType};
 use crate::common::titles::{
     APPLICATION_UPDATE as APPLICATION_UPDATE_TITLE, EPISODE_DELETED as EPISODE_DELETED_TITLE,
     EPISODE_DOWNLOADED as EPISODE_DOWNLOADED_TITLE, EPISODE_GRABBED as EPISODE_GRABBED_TITLE,
@@ -19,7 +20,6 @@ use crate::common::titles::{
     MANUAL_INTERACTION_REQUIRED as MANUAL_INTERACTION_REQUIRED_TITLE,
     SERIES_ADDED as SERIES_ADDED_TITLE, SERIES_DELETED as SERIES_DELETED_TITLE,
 };
-pub use crate::common::links::{generate_links, MetadataLink, MetadataLinkType};
 
 /// Upstream `MetadataLinkPreviewType`: `-1` (None) or a
 /// [`MetadataLinkType`] value other than TVDb.

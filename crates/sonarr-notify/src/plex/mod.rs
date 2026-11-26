@@ -19,8 +19,8 @@ use std::time::{Duration, Instant};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
-use crate::common::os_path::{map_path, parent_dir, relative_path, OsPath};
 use self::proxy::{PlexFailure, PlexSection, PlexSectionLocation, PlexServerProxy};
+use crate::common::os_path::{map_path, parent_dir, relative_path, OsPath};
 use crate::common::update_queue::MediaServerUpdateQueue;
 use crate::common::{is_blank, is_valid_host, null_default, Validation};
 use crate::{

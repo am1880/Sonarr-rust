@@ -406,7 +406,10 @@ impl Trakt {
         let body = match send(request).await {
             Ok(body) => body,
             Err(e) if status_of(&e).is_some() => {
-                tracing::warn!("Error refreshing trakt access token: {}", error_message(&e, "GET"));
+                tracing::warn!(
+                    "Error refreshing trakt access token: {}",
+                    error_message(&e, "GET")
+                );
                 return Ok(());
             }
             Err(e) => return Err(e),

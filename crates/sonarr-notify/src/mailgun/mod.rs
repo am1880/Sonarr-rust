@@ -51,7 +51,11 @@ impl MailgunSettings {
         let mut v = Validation::default();
         v.check(!is_blank(&self.api_key), "ApiKey", "must not be empty");
         v.check(!is_blank(&self.from), "From", "must not be empty");
-        v.check(!self.recipients.is_empty(), "Recipients", "must not be empty");
+        v.check(
+            !self.recipients.is_empty(),
+            "Recipients",
+            "must not be empty",
+        );
         v.finish()
     }
 }
@@ -185,10 +189,7 @@ impl Notification for Mailgun {
         .await
     }
 
-    async fn on_application_update(
-        &self,
-        m: &ApplicationUpdateMessage,
-    ) -> Result<(), NotifyError> {
+    async fn on_application_update(&self, m: &ApplicationUpdateMessage) -> Result<(), NotifyError> {
         self.send_notification(titles::APPLICATION_UPDATE, &m.message)
             .await
     }

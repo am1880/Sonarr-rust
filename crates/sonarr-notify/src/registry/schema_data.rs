@@ -1,12 +1,25 @@
 // @generated from upstream `Notifications/**/*Settings.cs` `[FieldDefinition]`
 // attributes, provider classes and `Localization/Core/en.json` (English).
-// Regenerate with the generator script noted in the registry README
-// section; do not edit by hand.
+// Regenerate with `scripts/gen_schema.py` (see the crate README); do not
+// edit by hand.
 
 use super::{FieldDef, FieldType, ImplementationDef, OptionDef, PrivacyLevel};
 use crate::NotificationEvent;
 
-const WEBHOOK_METHOD_OPTIONS: &[OptionDef] = &[OptionDef { value: 1, name: "POST", order: 1, hint: None }, OptionDef { value: 2, name: "PUT", order: 2, hint: None }];
+const WEBHOOK_METHOD_OPTIONS: &[OptionDef] = &[
+    OptionDef {
+        value: 1,
+        name: "POST",
+        order: 1,
+        hint: None,
+    },
+    OptionDef {
+        value: 2,
+        name: "PUT",
+        order: 2,
+        hint: None,
+    },
+];
 const WEBHOOK_FIELDS: &[FieldDef] = &[
     FieldDef {
         order: 0,
@@ -105,13 +118,256 @@ pub(super) const WEBHOOK: ImplementationDef = ImplementationDef {
     config_contract: "WebhookSettings",
     link: Some("https://wiki.servarr.com/sonarr/settings#connections"),
     message: None,
-    events: &[NotificationEvent::Grab, NotificationEvent::Download, NotificationEvent::ImportComplete, NotificationEvent::Rename, NotificationEvent::SeriesAdd, NotificationEvent::SeriesDelete, NotificationEvent::EpisodeFileDelete, NotificationEvent::HealthIssue, NotificationEvent::HealthRestored, NotificationEvent::ApplicationUpdate, NotificationEvent::ManualInteractionRequired],
+    events: &[
+        NotificationEvent::Grab,
+        NotificationEvent::Download,
+        NotificationEvent::ImportComplete,
+        NotificationEvent::Rename,
+        NotificationEvent::SeriesAdd,
+        NotificationEvent::SeriesDelete,
+        NotificationEvent::EpisodeFileDelete,
+        NotificationEvent::HealthIssue,
+        NotificationEvent::HealthRestored,
+        NotificationEvent::ApplicationUpdate,
+        NotificationEvent::ManualInteractionRequired,
+    ],
     fields: WEBHOOK_FIELDS,
 };
 
-const DISCORD_GRAB_FIELDS_OPTIONS: &[OptionDef] = &[OptionDef { value: 0, name: "Overview", order: 0, hint: None }, OptionDef { value: 1, name: "Rating", order: 1, hint: None }, OptionDef { value: 2, name: "Genres", order: 2, hint: None }, OptionDef { value: 3, name: "Quality", order: 3, hint: None }, OptionDef { value: 4, name: "Group", order: 4, hint: None }, OptionDef { value: 5, name: "Size", order: 5, hint: None }, OptionDef { value: 6, name: "Links", order: 6, hint: None }, OptionDef { value: 7, name: "Release", order: 7, hint: None }, OptionDef { value: 8, name: "Poster", order: 8, hint: None }, OptionDef { value: 9, name: "Fanart", order: 9, hint: None }, OptionDef { value: 10, name: "Indexer", order: 10, hint: None }, OptionDef { value: 11, name: "CustomFormats", order: 11, hint: None }, OptionDef { value: 12, name: "CustomFormatScore", order: 12, hint: None }];
-const DISCORD_IMPORT_FIELDS_OPTIONS: &[OptionDef] = &[OptionDef { value: 0, name: "Overview", order: 0, hint: None }, OptionDef { value: 1, name: "Rating", order: 1, hint: None }, OptionDef { value: 2, name: "Genres", order: 2, hint: None }, OptionDef { value: 3, name: "Quality", order: 3, hint: None }, OptionDef { value: 4, name: "Codecs", order: 4, hint: None }, OptionDef { value: 5, name: "Group", order: 5, hint: None }, OptionDef { value: 6, name: "Size", order: 6, hint: None }, OptionDef { value: 7, name: "Languages", order: 7, hint: None }, OptionDef { value: 8, name: "Subtitles", order: 8, hint: None }, OptionDef { value: 9, name: "Links", order: 9, hint: None }, OptionDef { value: 10, name: "Release", order: 10, hint: None }, OptionDef { value: 11, name: "Poster", order: 11, hint: None }, OptionDef { value: 12, name: "Fanart", order: 12, hint: None }, OptionDef { value: 13, name: "CustomFormats", order: 13, hint: None }, OptionDef { value: 14, name: "CustomFormatScore", order: 14, hint: None }];
-const DISCORD_MANUAL_INTERACTION_FIELDS_OPTIONS: &[OptionDef] = &[OptionDef { value: 0, name: "Overview", order: 0, hint: None }, OptionDef { value: 1, name: "Rating", order: 1, hint: None }, OptionDef { value: 2, name: "Genres", order: 2, hint: None }, OptionDef { value: 3, name: "Quality", order: 3, hint: None }, OptionDef { value: 4, name: "Group", order: 4, hint: None }, OptionDef { value: 5, name: "Size", order: 5, hint: None }, OptionDef { value: 6, name: "Links", order: 6, hint: None }, OptionDef { value: 7, name: "DownloadTitle", order: 7, hint: None }, OptionDef { value: 8, name: "Poster", order: 8, hint: None }, OptionDef { value: 9, name: "Fanart", order: 9, hint: None }];
+const DISCORD_GRAB_FIELDS_OPTIONS: &[OptionDef] = &[
+    OptionDef {
+        value: 0,
+        name: "Overview",
+        order: 0,
+        hint: None,
+    },
+    OptionDef {
+        value: 1,
+        name: "Rating",
+        order: 1,
+        hint: None,
+    },
+    OptionDef {
+        value: 2,
+        name: "Genres",
+        order: 2,
+        hint: None,
+    },
+    OptionDef {
+        value: 3,
+        name: "Quality",
+        order: 3,
+        hint: None,
+    },
+    OptionDef {
+        value: 4,
+        name: "Group",
+        order: 4,
+        hint: None,
+    },
+    OptionDef {
+        value: 5,
+        name: "Size",
+        order: 5,
+        hint: None,
+    },
+    OptionDef {
+        value: 6,
+        name: "Links",
+        order: 6,
+        hint: None,
+    },
+    OptionDef {
+        value: 7,
+        name: "Release",
+        order: 7,
+        hint: None,
+    },
+    OptionDef {
+        value: 8,
+        name: "Poster",
+        order: 8,
+        hint: None,
+    },
+    OptionDef {
+        value: 9,
+        name: "Fanart",
+        order: 9,
+        hint: None,
+    },
+    OptionDef {
+        value: 10,
+        name: "Indexer",
+        order: 10,
+        hint: None,
+    },
+    OptionDef {
+        value: 11,
+        name: "CustomFormats",
+        order: 11,
+        hint: None,
+    },
+    OptionDef {
+        value: 12,
+        name: "CustomFormatScore",
+        order: 12,
+        hint: None,
+    },
+];
+const DISCORD_IMPORT_FIELDS_OPTIONS: &[OptionDef] = &[
+    OptionDef {
+        value: 0,
+        name: "Overview",
+        order: 0,
+        hint: None,
+    },
+    OptionDef {
+        value: 1,
+        name: "Rating",
+        order: 1,
+        hint: None,
+    },
+    OptionDef {
+        value: 2,
+        name: "Genres",
+        order: 2,
+        hint: None,
+    },
+    OptionDef {
+        value: 3,
+        name: "Quality",
+        order: 3,
+        hint: None,
+    },
+    OptionDef {
+        value: 4,
+        name: "Codecs",
+        order: 4,
+        hint: None,
+    },
+    OptionDef {
+        value: 5,
+        name: "Group",
+        order: 5,
+        hint: None,
+    },
+    OptionDef {
+        value: 6,
+        name: "Size",
+        order: 6,
+        hint: None,
+    },
+    OptionDef {
+        value: 7,
+        name: "Languages",
+        order: 7,
+        hint: None,
+    },
+    OptionDef {
+        value: 8,
+        name: "Subtitles",
+        order: 8,
+        hint: None,
+    },
+    OptionDef {
+        value: 9,
+        name: "Links",
+        order: 9,
+        hint: None,
+    },
+    OptionDef {
+        value: 10,
+        name: "Release",
+        order: 10,
+        hint: None,
+    },
+    OptionDef {
+        value: 11,
+        name: "Poster",
+        order: 11,
+        hint: None,
+    },
+    OptionDef {
+        value: 12,
+        name: "Fanart",
+        order: 12,
+        hint: None,
+    },
+    OptionDef {
+        value: 13,
+        name: "CustomFormats",
+        order: 13,
+        hint: None,
+    },
+    OptionDef {
+        value: 14,
+        name: "CustomFormatScore",
+        order: 14,
+        hint: None,
+    },
+];
+const DISCORD_MANUAL_INTERACTION_FIELDS_OPTIONS: &[OptionDef] = &[
+    OptionDef {
+        value: 0,
+        name: "Overview",
+        order: 0,
+        hint: None,
+    },
+    OptionDef {
+        value: 1,
+        name: "Rating",
+        order: 1,
+        hint: None,
+    },
+    OptionDef {
+        value: 2,
+        name: "Genres",
+        order: 2,
+        hint: None,
+    },
+    OptionDef {
+        value: 3,
+        name: "Quality",
+        order: 3,
+        hint: None,
+    },
+    OptionDef {
+        value: 4,
+        name: "Group",
+        order: 4,
+        hint: None,
+    },
+    OptionDef {
+        value: 5,
+        name: "Size",
+        order: 5,
+        hint: None,
+    },
+    OptionDef {
+        value: 6,
+        name: "Links",
+        order: 6,
+        hint: None,
+    },
+    OptionDef {
+        value: 7,
+        name: "DownloadTitle",
+        order: 7,
+        hint: None,
+    },
+    OptionDef {
+        value: 8,
+        name: "Poster",
+        order: 8,
+        hint: None,
+    },
+    OptionDef {
+        value: 9,
+        name: "Fanart",
+        order: 9,
+        hint: None,
+    },
+];
 const DISCORD_FIELDS: &[FieldDef] = &[
     FieldDef {
         order: 0,
@@ -172,7 +428,9 @@ const DISCORD_FIELDS: &[FieldDef] = &[
         name: "author",
         label: Some("Author"),
         unit: None,
-        help_text: Some("Override the embed author that shows for this notification. Blank is instance name"),
+        help_text: Some(
+            "Override the embed author that shows for this notification. Blank is instance name",
+        ),
         help_text_warning: None,
         help_link: None,
         field_type: FieldType::Textbox,
@@ -226,7 +484,9 @@ const DISCORD_FIELDS: &[FieldDef] = &[
         name: "manualInteractionFields",
         label: Some("On Manual Interaction Fields"),
         unit: None,
-        help_text: Some("Change the fields that are passed in for this 'on manual interation' notification"),
+        help_text: Some(
+            "Change the fields that are passed in for this 'on manual interation' notification",
+        ),
         help_text_warning: None,
         help_link: None,
         field_type: FieldType::Select,
@@ -246,7 +506,19 @@ pub(super) const DISCORD: ImplementationDef = ImplementationDef {
     config_contract: "DiscordSettings",
     link: Some("https://support.discordapp.com/hc/en-us/articles/228383668-Intro-to-Webhooks"),
     message: None,
-    events: &[NotificationEvent::Grab, NotificationEvent::Download, NotificationEvent::ImportComplete, NotificationEvent::Rename, NotificationEvent::SeriesAdd, NotificationEvent::SeriesDelete, NotificationEvent::EpisodeFileDelete, NotificationEvent::HealthIssue, NotificationEvent::HealthRestored, NotificationEvent::ApplicationUpdate, NotificationEvent::ManualInteractionRequired],
+    events: &[
+        NotificationEvent::Grab,
+        NotificationEvent::Download,
+        NotificationEvent::ImportComplete,
+        NotificationEvent::Rename,
+        NotificationEvent::SeriesAdd,
+        NotificationEvent::SeriesDelete,
+        NotificationEvent::EpisodeFileDelete,
+        NotificationEvent::HealthIssue,
+        NotificationEvent::HealthRestored,
+        NotificationEvent::ApplicationUpdate,
+        NotificationEvent::ManualInteractionRequired,
+    ],
     fields: DISCORD_FIELDS,
 };
 
@@ -330,12 +602,74 @@ pub(super) const SLACK: ImplementationDef = ImplementationDef {
     config_contract: "SlackSettings",
     link: Some("https://my.slack.com/services/new/incoming-webhook/"),
     message: None,
-    events: &[NotificationEvent::Grab, NotificationEvent::Download, NotificationEvent::ImportComplete, NotificationEvent::Rename, NotificationEvent::SeriesAdd, NotificationEvent::SeriesDelete, NotificationEvent::EpisodeFileDelete, NotificationEvent::HealthIssue, NotificationEvent::HealthRestored, NotificationEvent::ApplicationUpdate, NotificationEvent::ManualInteractionRequired],
+    events: &[
+        NotificationEvent::Grab,
+        NotificationEvent::Download,
+        NotificationEvent::ImportComplete,
+        NotificationEvent::Rename,
+        NotificationEvent::SeriesAdd,
+        NotificationEvent::SeriesDelete,
+        NotificationEvent::EpisodeFileDelete,
+        NotificationEvent::HealthIssue,
+        NotificationEvent::HealthRestored,
+        NotificationEvent::ApplicationUpdate,
+        NotificationEvent::ManualInteractionRequired,
+    ],
     fields: SLACK_FIELDS,
 };
 
-const TELEGRAM_METADATA_LINKS_OPTIONS: &[OptionDef] = &[OptionDef { value: 0, name: "IMDb", order: 7, hint: Some("(0)") }, OptionDef { value: 1, name: "TVDb", order: 10, hint: Some("(1)") }, OptionDef { value: 2, name: "TVMaze", order: 13, hint: Some("(2)") }, OptionDef { value: 3, name: "Trakt", order: 16, hint: Some("(3)") }];
-const TELEGRAM_LINK_PREVIEW_OPTIONS: &[OptionDef] = &[OptionDef { value: -1, name: "None", order: 9, hint: Some("(-1)") }, OptionDef { value: 0, name: "IMDb", order: 12, hint: Some("(0)") }, OptionDef { value: 2, name: "TVMaze", order: 19, hint: Some("(2)") }, OptionDef { value: 3, name: "Trakt", order: 22, hint: Some("(3)") }];
+const TELEGRAM_METADATA_LINKS_OPTIONS: &[OptionDef] = &[
+    OptionDef {
+        value: 0,
+        name: "IMDb",
+        order: 7,
+        hint: Some("(0)"),
+    },
+    OptionDef {
+        value: 1,
+        name: "TVDb",
+        order: 10,
+        hint: Some("(1)"),
+    },
+    OptionDef {
+        value: 2,
+        name: "TVMaze",
+        order: 13,
+        hint: Some("(2)"),
+    },
+    OptionDef {
+        value: 3,
+        name: "Trakt",
+        order: 16,
+        hint: Some("(3)"),
+    },
+];
+const TELEGRAM_LINK_PREVIEW_OPTIONS: &[OptionDef] = &[
+    OptionDef {
+        value: -1,
+        name: "None",
+        order: 9,
+        hint: Some("(-1)"),
+    },
+    OptionDef {
+        value: 0,
+        name: "IMDb",
+        order: 12,
+        hint: Some("(0)"),
+    },
+    OptionDef {
+        value: 2,
+        name: "TVMaze",
+        order: 19,
+        hint: Some("(2)"),
+    },
+    OptionDef {
+        value: 3,
+        name: "Trakt",
+        order: 22,
+        hint: Some("(3)"),
+    },
+];
 const TELEGRAM_FIELDS: &[FieldDef] = &[
     FieldDef {
         order: 0,
@@ -488,11 +822,41 @@ pub(super) const TELEGRAM: ImplementationDef = ImplementationDef {
     config_contract: "TelegramSettings",
     link: Some("https://telegram.org/"),
     message: None,
-    events: &[NotificationEvent::Grab, NotificationEvent::Download, NotificationEvent::ImportComplete, NotificationEvent::SeriesAdd, NotificationEvent::SeriesDelete, NotificationEvent::EpisodeFileDelete, NotificationEvent::HealthIssue, NotificationEvent::HealthRestored, NotificationEvent::ApplicationUpdate, NotificationEvent::ManualInteractionRequired],
+    events: &[
+        NotificationEvent::Grab,
+        NotificationEvent::Download,
+        NotificationEvent::ImportComplete,
+        NotificationEvent::SeriesAdd,
+        NotificationEvent::SeriesDelete,
+        NotificationEvent::EpisodeFileDelete,
+        NotificationEvent::HealthIssue,
+        NotificationEvent::HealthRestored,
+        NotificationEvent::ApplicationUpdate,
+        NotificationEvent::ManualInteractionRequired,
+    ],
     fields: TELEGRAM_FIELDS,
 };
 
-const EMAIL_USE_ENCRYPTION_OPTIONS: &[OptionDef] = &[OptionDef { value: 0, name: "Preferred", order: 0, hint: None }, OptionDef { value: 1, name: "Always", order: 1, hint: None }, OptionDef { value: 2, name: "Never", order: 2, hint: None }];
+const EMAIL_USE_ENCRYPTION_OPTIONS: &[OptionDef] = &[
+    OptionDef {
+        value: 0,
+        name: "Preferred",
+        order: 0,
+        hint: None,
+    },
+    OptionDef {
+        value: 1,
+        name: "Always",
+        order: 1,
+        hint: None,
+    },
+    OptionDef {
+        value: 2,
+        name: "Never",
+        order: 2,
+        hint: None,
+    },
+];
 const EMAIL_FIELDS: &[FieldDef] = &[
     FieldDef {
         order: 0,
@@ -663,7 +1027,18 @@ pub(super) const EMAIL: ImplementationDef = ImplementationDef {
     config_contract: "EmailSettings",
     link: None,
     message: None,
-    events: &[NotificationEvent::Grab, NotificationEvent::Download, NotificationEvent::ImportComplete, NotificationEvent::SeriesAdd, NotificationEvent::SeriesDelete, NotificationEvent::EpisodeFileDelete, NotificationEvent::HealthIssue, NotificationEvent::HealthRestored, NotificationEvent::ApplicationUpdate, NotificationEvent::ManualInteractionRequired],
+    events: &[
+        NotificationEvent::Grab,
+        NotificationEvent::Download,
+        NotificationEvent::ImportComplete,
+        NotificationEvent::SeriesAdd,
+        NotificationEvent::SeriesDelete,
+        NotificationEvent::EpisodeFileDelete,
+        NotificationEvent::HealthIssue,
+        NotificationEvent::HealthRestored,
+        NotificationEvent::ApplicationUpdate,
+        NotificationEvent::ManualInteractionRequired,
+    ],
     fields: EMAIL_FIELDS,
 };
 
@@ -903,7 +1278,14 @@ pub(super) const PLEX_SERVER: ImplementationDef = ImplementationDef {
     config_contract: "PlexServerSettings",
     link: Some("https://www.plex.tv/"),
     message: None,
-    events: &[NotificationEvent::Download, NotificationEvent::ImportComplete, NotificationEvent::Rename, NotificationEvent::SeriesAdd, NotificationEvent::SeriesDelete, NotificationEvent::EpisodeFileDelete],
+    events: &[
+        NotificationEvent::Download,
+        NotificationEvent::ImportComplete,
+        NotificationEvent::Rename,
+        NotificationEvent::SeriesAdd,
+        NotificationEvent::SeriesDelete,
+        NotificationEvent::EpisodeFileDelete,
+    ],
     fields: PLEX_SERVER_FIELDS,
 };
 
@@ -1077,7 +1459,18 @@ pub(super) const MEDIA_BROWSER: ImplementationDef = ImplementationDef {
     config_contract: "MediaBrowserSettings",
     link: Some("https://emby.media/"),
     message: None,
-    events: &[NotificationEvent::Grab, NotificationEvent::Download, NotificationEvent::ImportComplete, NotificationEvent::Rename, NotificationEvent::SeriesAdd, NotificationEvent::SeriesDelete, NotificationEvent::EpisodeFileDelete, NotificationEvent::HealthIssue, NotificationEvent::HealthRestored, NotificationEvent::ApplicationUpdate],
+    events: &[
+        NotificationEvent::Grab,
+        NotificationEvent::Download,
+        NotificationEvent::ImportComplete,
+        NotificationEvent::Rename,
+        NotificationEvent::SeriesAdd,
+        NotificationEvent::SeriesDelete,
+        NotificationEvent::EpisodeFileDelete,
+        NotificationEvent::HealthIssue,
+        NotificationEvent::HealthRestored,
+        NotificationEvent::ApplicationUpdate,
+    ],
     fields: MEDIA_BROWSER_FIELDS,
 };
 
@@ -1141,7 +1534,9 @@ const XBMC_FIELDS: &[FieldDef] = &[
         name: "urlBase",
         label: Some("URL Base"),
         unit: None,
-        help_text: Some("Adds a prefix to the Kodi url, such as http://[host]:[port]/[urlBase]/kodi"),
+        help_text: Some(
+            "Adds a prefix to the Kodi url, such as http://[host]:[port]/[urlBase]/kodi",
+        ),
         help_text_warning: None,
         help_link: None,
         field_type: FieldType::Textbox,
@@ -1287,11 +1682,54 @@ pub(super) const XBMC: ImplementationDef = ImplementationDef {
     config_contract: "XbmcSettings",
     link: Some("https://kodi.tv/"),
     message: None,
-    events: &[NotificationEvent::Grab, NotificationEvent::Download, NotificationEvent::ImportComplete, NotificationEvent::Rename, NotificationEvent::SeriesAdd, NotificationEvent::SeriesDelete, NotificationEvent::EpisodeFileDelete, NotificationEvent::HealthIssue, NotificationEvent::HealthRestored, NotificationEvent::ApplicationUpdate, NotificationEvent::ManualInteractionRequired],
+    events: &[
+        NotificationEvent::Grab,
+        NotificationEvent::Download,
+        NotificationEvent::ImportComplete,
+        NotificationEvent::Rename,
+        NotificationEvent::SeriesAdd,
+        NotificationEvent::SeriesDelete,
+        NotificationEvent::EpisodeFileDelete,
+        NotificationEvent::HealthIssue,
+        NotificationEvent::HealthRestored,
+        NotificationEvent::ApplicationUpdate,
+        NotificationEvent::ManualInteractionRequired,
+    ],
     fields: XBMC_FIELDS,
 };
 
-const PUSHOVER_PRIORITY_OPTIONS: &[OptionDef] = &[OptionDef { value: -2, name: "Silent", order: -2, hint: None }, OptionDef { value: -1, name: "Quiet", order: -1, hint: None }, OptionDef { value: 0, name: "Normal", order: 0, hint: None }, OptionDef { value: 1, name: "High", order: 1, hint: None }, OptionDef { value: 2, name: "Emergency", order: 2, hint: None }];
+const PUSHOVER_PRIORITY_OPTIONS: &[OptionDef] = &[
+    OptionDef {
+        value: -2,
+        name: "Silent",
+        order: -2,
+        hint: None,
+    },
+    OptionDef {
+        value: -1,
+        name: "Quiet",
+        order: -1,
+        hint: None,
+    },
+    OptionDef {
+        value: 0,
+        name: "Normal",
+        order: 0,
+        hint: None,
+    },
+    OptionDef {
+        value: 1,
+        name: "High",
+        order: 1,
+        hint: None,
+    },
+    OptionDef {
+        value: 2,
+        name: "Emergency",
+        order: 2,
+        hint: None,
+    },
+];
 const PUSHOVER_FIELDS: &[FieldDef] = &[
     FieldDef {
         order: 0,
@@ -1462,13 +1900,99 @@ pub(super) const PUSHOVER: ImplementationDef = ImplementationDef {
     config_contract: "PushoverSettings",
     link: Some("https://pushover.net/"),
     message: None,
-    events: &[NotificationEvent::Grab, NotificationEvent::Download, NotificationEvent::ImportComplete, NotificationEvent::SeriesAdd, NotificationEvent::SeriesDelete, NotificationEvent::EpisodeFileDelete, NotificationEvent::HealthIssue, NotificationEvent::HealthRestored, NotificationEvent::ApplicationUpdate, NotificationEvent::ManualInteractionRequired],
+    events: &[
+        NotificationEvent::Grab,
+        NotificationEvent::Download,
+        NotificationEvent::ImportComplete,
+        NotificationEvent::SeriesAdd,
+        NotificationEvent::SeriesDelete,
+        NotificationEvent::EpisodeFileDelete,
+        NotificationEvent::HealthIssue,
+        NotificationEvent::HealthRestored,
+        NotificationEvent::ApplicationUpdate,
+        NotificationEvent::ManualInteractionRequired,
+    ],
     fields: PUSHOVER_FIELDS,
 };
 
-const GOTIFY_PRIORITY_OPTIONS: &[OptionDef] = &[OptionDef { value: 0, name: "Min", order: 0, hint: None }, OptionDef { value: 2, name: "Low", order: 2, hint: None }, OptionDef { value: 5, name: "Normal", order: 5, hint: None }, OptionDef { value: 8, name: "High", order: 8, hint: None }];
-const GOTIFY_METADATA_LINKS_OPTIONS: &[OptionDef] = &[OptionDef { value: 0, name: "IMDb", order: 7, hint: Some("(0)") }, OptionDef { value: 1, name: "TVDb", order: 10, hint: Some("(1)") }, OptionDef { value: 2, name: "TVMaze", order: 13, hint: Some("(2)") }, OptionDef { value: 3, name: "Trakt", order: 16, hint: Some("(3)") }];
-const GOTIFY_PREFERRED_METADATA_LINK_OPTIONS: &[OptionDef] = &[OptionDef { value: 0, name: "IMDb", order: 7, hint: Some("(0)") }, OptionDef { value: 1, name: "TVDb", order: 10, hint: Some("(1)") }, OptionDef { value: 2, name: "TVMaze", order: 13, hint: Some("(2)") }, OptionDef { value: 3, name: "Trakt", order: 16, hint: Some("(3)") }];
+const GOTIFY_PRIORITY_OPTIONS: &[OptionDef] = &[
+    OptionDef {
+        value: 0,
+        name: "Min",
+        order: 0,
+        hint: None,
+    },
+    OptionDef {
+        value: 2,
+        name: "Low",
+        order: 2,
+        hint: None,
+    },
+    OptionDef {
+        value: 5,
+        name: "Normal",
+        order: 5,
+        hint: None,
+    },
+    OptionDef {
+        value: 8,
+        name: "High",
+        order: 8,
+        hint: None,
+    },
+];
+const GOTIFY_METADATA_LINKS_OPTIONS: &[OptionDef] = &[
+    OptionDef {
+        value: 0,
+        name: "IMDb",
+        order: 7,
+        hint: Some("(0)"),
+    },
+    OptionDef {
+        value: 1,
+        name: "TVDb",
+        order: 10,
+        hint: Some("(1)"),
+    },
+    OptionDef {
+        value: 2,
+        name: "TVMaze",
+        order: 13,
+        hint: Some("(2)"),
+    },
+    OptionDef {
+        value: 3,
+        name: "Trakt",
+        order: 16,
+        hint: Some("(3)"),
+    },
+];
+const GOTIFY_PREFERRED_METADATA_LINK_OPTIONS: &[OptionDef] = &[
+    OptionDef {
+        value: 0,
+        name: "IMDb",
+        order: 7,
+        hint: Some("(0)"),
+    },
+    OptionDef {
+        value: 1,
+        name: "TVDb",
+        order: 10,
+        hint: Some("(1)"),
+    },
+    OptionDef {
+        value: 2,
+        name: "TVMaze",
+        order: 13,
+        hint: Some("(2)"),
+    },
+    OptionDef {
+        value: 3,
+        name: "Trakt",
+        order: 16,
+        hint: Some("(3)"),
+    },
+];
 const GOTIFY_FIELDS: &[FieldDef] = &[
     FieldDef {
         order: 0,
@@ -1585,11 +2109,53 @@ pub(super) const GOTIFY: ImplementationDef = ImplementationDef {
     config_contract: "GotifySettings",
     link: Some("https://gotify.net/"),
     message: None,
-    events: &[NotificationEvent::Grab, NotificationEvent::Download, NotificationEvent::ImportComplete, NotificationEvent::SeriesAdd, NotificationEvent::SeriesDelete, NotificationEvent::EpisodeFileDelete, NotificationEvent::HealthIssue, NotificationEvent::HealthRestored, NotificationEvent::ApplicationUpdate, NotificationEvent::ManualInteractionRequired],
+    events: &[
+        NotificationEvent::Grab,
+        NotificationEvent::Download,
+        NotificationEvent::ImportComplete,
+        NotificationEvent::SeriesAdd,
+        NotificationEvent::SeriesDelete,
+        NotificationEvent::EpisodeFileDelete,
+        NotificationEvent::HealthIssue,
+        NotificationEvent::HealthRestored,
+        NotificationEvent::ApplicationUpdate,
+        NotificationEvent::ManualInteractionRequired,
+    ],
     fields: GOTIFY_FIELDS,
 };
 
-const NTFY_PRIORITY_OPTIONS: &[OptionDef] = &[OptionDef { value: 1, name: "Min", order: 1, hint: None }, OptionDef { value: 2, name: "Low", order: 2, hint: None }, OptionDef { value: 3, name: "Default", order: 3, hint: None }, OptionDef { value: 4, name: "High", order: 4, hint: None }, OptionDef { value: 5, name: "Max", order: 5, hint: None }];
+const NTFY_PRIORITY_OPTIONS: &[OptionDef] = &[
+    OptionDef {
+        value: 1,
+        name: "Min",
+        order: 1,
+        hint: None,
+    },
+    OptionDef {
+        value: 2,
+        name: "Low",
+        order: 2,
+        hint: None,
+    },
+    OptionDef {
+        value: 3,
+        name: "Default",
+        order: 3,
+        hint: None,
+    },
+    OptionDef {
+        value: 4,
+        name: "High",
+        order: 4,
+        hint: None,
+    },
+    OptionDef {
+        value: 5,
+        name: "Max",
+        order: 5,
+        hint: None,
+    },
+];
 const NTFY_FIELDS: &[FieldDef] = &[
     FieldDef {
         order: 0,
@@ -1614,7 +2180,9 @@ const NTFY_FIELDS: &[FieldDef] = &[
         name: "accessToken",
         label: Some("Access Token"),
         unit: None,
-        help_text: Some("Optional token-based authorization. Takes priority over username/password"),
+        help_text: Some(
+            "Optional token-based authorization. Takes priority over username/password",
+        ),
         help_text_warning: None,
         help_link: Some("https://docs.ntfy.sh/config/#access-tokens"),
         field_type: FieldType::Password,
@@ -1760,11 +2328,47 @@ pub(super) const NTFY: ImplementationDef = ImplementationDef {
     config_contract: "NtfySettings",
     link: Some("https://ntfy.sh/"),
     message: None,
-    events: &[NotificationEvent::Grab, NotificationEvent::Download, NotificationEvent::ImportComplete, NotificationEvent::SeriesAdd, NotificationEvent::SeriesDelete, NotificationEvent::EpisodeFileDelete, NotificationEvent::HealthIssue, NotificationEvent::HealthRestored, NotificationEvent::ApplicationUpdate, NotificationEvent::ManualInteractionRequired],
+    events: &[
+        NotificationEvent::Grab,
+        NotificationEvent::Download,
+        NotificationEvent::ImportComplete,
+        NotificationEvent::SeriesAdd,
+        NotificationEvent::SeriesDelete,
+        NotificationEvent::EpisodeFileDelete,
+        NotificationEvent::HealthIssue,
+        NotificationEvent::HealthRestored,
+        NotificationEvent::ApplicationUpdate,
+        NotificationEvent::ManualInteractionRequired,
+    ],
     fields: NTFY_FIELDS,
 };
 
-const APPRISE_NOTIFICATION_TYPE_OPTIONS: &[OptionDef] = &[OptionDef { value: 0, name: "Info", order: 0, hint: None }, OptionDef { value: 1, name: "Success", order: 1, hint: None }, OptionDef { value: 2, name: "Warning", order: 2, hint: None }, OptionDef { value: 3, name: "Failure", order: 3, hint: None }];
+const APPRISE_NOTIFICATION_TYPE_OPTIONS: &[OptionDef] = &[
+    OptionDef {
+        value: 0,
+        name: "Info",
+        order: 0,
+        hint: None,
+    },
+    OptionDef {
+        value: 1,
+        name: "Success",
+        order: 1,
+        hint: None,
+    },
+    OptionDef {
+        value: 2,
+        name: "Warning",
+        order: 2,
+        hint: None,
+    },
+    OptionDef {
+        value: 3,
+        name: "Failure",
+        order: 3,
+        hint: None,
+    },
+];
 const APPRISE_FIELDS: &[FieldDef] = &[
     FieldDef {
         order: 1,
@@ -1917,37 +2521,58 @@ pub(super) const APPRISE: ImplementationDef = ImplementationDef {
     config_contract: "AppriseSettings",
     link: Some("https://github.com/caronc/apprise"),
     message: None,
-    events: &[NotificationEvent::Grab, NotificationEvent::Download, NotificationEvent::ImportComplete, NotificationEvent::SeriesAdd, NotificationEvent::SeriesDelete, NotificationEvent::EpisodeFileDelete, NotificationEvent::HealthIssue, NotificationEvent::HealthRestored, NotificationEvent::ApplicationUpdate, NotificationEvent::ManualInteractionRequired],
+    events: &[
+        NotificationEvent::Grab,
+        NotificationEvent::Download,
+        NotificationEvent::ImportComplete,
+        NotificationEvent::SeriesAdd,
+        NotificationEvent::SeriesDelete,
+        NotificationEvent::EpisodeFileDelete,
+        NotificationEvent::HealthIssue,
+        NotificationEvent::HealthRestored,
+        NotificationEvent::ApplicationUpdate,
+        NotificationEvent::ManualInteractionRequired,
+    ],
     fields: APPRISE_FIELDS,
 };
 
-const NOTIFIARR_FIELDS: &[FieldDef] = &[
-    FieldDef {
-        order: 0,
-        name: "apiKey",
-        label: Some("API Key"),
-        unit: None,
-        help_text: Some("Your API key from your profile"),
-        help_text_warning: None,
-        help_link: Some("https://notifiarr.com"),
-        field_type: FieldType::Textbox,
-        advanced: false,
-        privacy: PrivacyLevel::ApiKey,
-        section: None,
-        placeholder: None,
-        hidden: None,
-        is_float: false,
-        select_options: &[],
-        select_options_provider_action: None,
-    },
-];
+const NOTIFIARR_FIELDS: &[FieldDef] = &[FieldDef {
+    order: 0,
+    name: "apiKey",
+    label: Some("API Key"),
+    unit: None,
+    help_text: Some("Your API key from your profile"),
+    help_text_warning: None,
+    help_link: Some("https://notifiarr.com"),
+    field_type: FieldType::Textbox,
+    advanced: false,
+    privacy: PrivacyLevel::ApiKey,
+    section: None,
+    placeholder: None,
+    hidden: None,
+    is_float: false,
+    select_options: &[],
+    select_options_provider_action: None,
+}];
 pub(super) const NOTIFIARR: ImplementationDef = ImplementationDef {
     implementation: "Notifiarr",
     name: "Notifiarr",
     config_contract: "NotifiarrSettings",
     link: Some("https://notifiarr.com"),
     message: None,
-    events: &[NotificationEvent::Grab, NotificationEvent::Download, NotificationEvent::ImportComplete, NotificationEvent::Rename, NotificationEvent::SeriesAdd, NotificationEvent::SeriesDelete, NotificationEvent::EpisodeFileDelete, NotificationEvent::HealthIssue, NotificationEvent::HealthRestored, NotificationEvent::ApplicationUpdate, NotificationEvent::ManualInteractionRequired],
+    events: &[
+        NotificationEvent::Grab,
+        NotificationEvent::Download,
+        NotificationEvent::ImportComplete,
+        NotificationEvent::Rename,
+        NotificationEvent::SeriesAdd,
+        NotificationEvent::SeriesDelete,
+        NotificationEvent::EpisodeFileDelete,
+        NotificationEvent::HealthIssue,
+        NotificationEvent::HealthRestored,
+        NotificationEvent::ApplicationUpdate,
+        NotificationEvent::ManualInteractionRequired,
+    ],
     fields: NOTIFIARR_FIELDS,
 };
 
@@ -2031,7 +2656,18 @@ pub(super) const PUSH_BULLET: ImplementationDef = ImplementationDef {
     config_contract: "PushBulletSettings",
     link: Some("https://www.pushbullet.com/"),
     message: None,
-    events: &[NotificationEvent::Grab, NotificationEvent::Download, NotificationEvent::ImportComplete, NotificationEvent::SeriesAdd, NotificationEvent::SeriesDelete, NotificationEvent::EpisodeFileDelete, NotificationEvent::HealthIssue, NotificationEvent::HealthRestored, NotificationEvent::ApplicationUpdate, NotificationEvent::ManualInteractionRequired],
+    events: &[
+        NotificationEvent::Grab,
+        NotificationEvent::Download,
+        NotificationEvent::ImportComplete,
+        NotificationEvent::SeriesAdd,
+        NotificationEvent::SeriesDelete,
+        NotificationEvent::EpisodeFileDelete,
+        NotificationEvent::HealthIssue,
+        NotificationEvent::HealthRestored,
+        NotificationEvent::ApplicationUpdate,
+        NotificationEvent::ManualInteractionRequired,
+    ],
     fields: PUSH_BULLET_FIELDS,
 };
 
@@ -2133,7 +2769,18 @@ pub(super) const MAIL_GUN: ImplementationDef = ImplementationDef {
     config_contract: "MailgunSettings",
     link: Some("https://mailgun.com"),
     message: None,
-    events: &[NotificationEvent::Grab, NotificationEvent::Download, NotificationEvent::ImportComplete, NotificationEvent::SeriesAdd, NotificationEvent::SeriesDelete, NotificationEvent::EpisodeFileDelete, NotificationEvent::HealthIssue, NotificationEvent::HealthRestored, NotificationEvent::ApplicationUpdate, NotificationEvent::ManualInteractionRequired],
+    events: &[
+        NotificationEvent::Grab,
+        NotificationEvent::Download,
+        NotificationEvent::ImportComplete,
+        NotificationEvent::SeriesAdd,
+        NotificationEvent::SeriesDelete,
+        NotificationEvent::EpisodeFileDelete,
+        NotificationEvent::HealthIssue,
+        NotificationEvent::HealthRestored,
+        NotificationEvent::ApplicationUpdate,
+        NotificationEvent::ManualInteractionRequired,
+    ],
     fields: MAIL_GUN_FIELDS,
 };
 
@@ -2145,7 +2792,9 @@ const SEND_GRID_FIELDS: &[FieldDef] = &[
         unit: None,
         help_text: Some("The API Key generated by SendGrid"),
         help_text_warning: None,
-        help_link: Some("https://sendgrid.com/docs/ui/account-and-settings/api-keys/#creating-an-api-key"),
+        help_link: Some(
+            "https://sendgrid.com/docs/ui/account-and-settings/api-keys/#creating-an-api-key",
+        ),
         field_type: FieldType::Textbox,
         advanced: false,
         privacy: PrivacyLevel::Normal,
@@ -2199,7 +2848,18 @@ pub(super) const SEND_GRID: ImplementationDef = ImplementationDef {
     config_contract: "SendGridSettings",
     link: Some("https://sendgrid.com/"),
     message: None,
-    events: &[NotificationEvent::Grab, NotificationEvent::Download, NotificationEvent::ImportComplete, NotificationEvent::SeriesAdd, NotificationEvent::SeriesDelete, NotificationEvent::EpisodeFileDelete, NotificationEvent::HealthIssue, NotificationEvent::HealthRestored, NotificationEvent::ApplicationUpdate, NotificationEvent::ManualInteractionRequired],
+    events: &[
+        NotificationEvent::Grab,
+        NotificationEvent::Download,
+        NotificationEvent::ImportComplete,
+        NotificationEvent::SeriesAdd,
+        NotificationEvent::SeriesDelete,
+        NotificationEvent::EpisodeFileDelete,
+        NotificationEvent::HealthIssue,
+        NotificationEvent::HealthRestored,
+        NotificationEvent::ApplicationUpdate,
+        NotificationEvent::ManualInteractionRequired,
+    ],
     fields: SEND_GRID_FIELDS,
 };
 
@@ -2337,7 +2997,18 @@ pub(super) const SIGNAL: ImplementationDef = ImplementationDef {
     config_contract: "SignalSettings",
     link: Some("https://signal.org/"),
     message: None,
-    events: &[NotificationEvent::Grab, NotificationEvent::Download, NotificationEvent::ImportComplete, NotificationEvent::SeriesAdd, NotificationEvent::SeriesDelete, NotificationEvent::EpisodeFileDelete, NotificationEvent::HealthIssue, NotificationEvent::HealthRestored, NotificationEvent::ApplicationUpdate, NotificationEvent::ManualInteractionRequired],
+    events: &[
+        NotificationEvent::Grab,
+        NotificationEvent::Download,
+        NotificationEvent::ImportComplete,
+        NotificationEvent::SeriesAdd,
+        NotificationEvent::SeriesDelete,
+        NotificationEvent::EpisodeFileDelete,
+        NotificationEvent::HealthIssue,
+        NotificationEvent::HealthRestored,
+        NotificationEvent::ApplicationUpdate,
+        NotificationEvent::ManualInteractionRequired,
+    ],
     fields: SIGNAL_FIELDS,
 };
 
@@ -2385,11 +3056,53 @@ pub(super) const SIMPLEPUSH: ImplementationDef = ImplementationDef {
     config_contract: "SimplepushSettings",
     link: Some("https://simplepush.io/"),
     message: None,
-    events: &[NotificationEvent::Grab, NotificationEvent::Download, NotificationEvent::ImportComplete, NotificationEvent::SeriesAdd, NotificationEvent::SeriesDelete, NotificationEvent::EpisodeFileDelete, NotificationEvent::HealthIssue, NotificationEvent::HealthRestored, NotificationEvent::ApplicationUpdate, NotificationEvent::ManualInteractionRequired],
+    events: &[
+        NotificationEvent::Grab,
+        NotificationEvent::Download,
+        NotificationEvent::ImportComplete,
+        NotificationEvent::SeriesAdd,
+        NotificationEvent::SeriesDelete,
+        NotificationEvent::EpisodeFileDelete,
+        NotificationEvent::HealthIssue,
+        NotificationEvent::HealthRestored,
+        NotificationEvent::ApplicationUpdate,
+        NotificationEvent::ManualInteractionRequired,
+    ],
     fields: SIMPLEPUSH_FIELDS,
 };
 
-const PROWL_PRIORITY_OPTIONS: &[OptionDef] = &[OptionDef { value: -2, name: "VeryLow", order: -2, hint: None }, OptionDef { value: -1, name: "Low", order: -1, hint: None }, OptionDef { value: 0, name: "Normal", order: 0, hint: None }, OptionDef { value: 1, name: "High", order: 1, hint: None }, OptionDef { value: 2, name: "Emergency", order: 2, hint: None }];
+const PROWL_PRIORITY_OPTIONS: &[OptionDef] = &[
+    OptionDef {
+        value: -2,
+        name: "VeryLow",
+        order: -2,
+        hint: None,
+    },
+    OptionDef {
+        value: -1,
+        name: "Low",
+        order: -1,
+        hint: None,
+    },
+    OptionDef {
+        value: 0,
+        name: "Normal",
+        order: 0,
+        hint: None,
+    },
+    OptionDef {
+        value: 1,
+        name: "High",
+        order: 1,
+        hint: None,
+    },
+    OptionDef {
+        value: 2,
+        name: "Emergency",
+        order: 2,
+        hint: None,
+    },
+];
 const PROWL_FIELDS: &[FieldDef] = &[
     FieldDef {
         order: 0,
@@ -2434,7 +3147,18 @@ pub(super) const PROWL: ImplementationDef = ImplementationDef {
     config_contract: "ProwlSettings",
     link: Some("https://www.prowlapp.com/"),
     message: None,
-    events: &[NotificationEvent::Grab, NotificationEvent::Download, NotificationEvent::ImportComplete, NotificationEvent::SeriesAdd, NotificationEvent::SeriesDelete, NotificationEvent::EpisodeFileDelete, NotificationEvent::HealthIssue, NotificationEvent::HealthRestored, NotificationEvent::ApplicationUpdate, NotificationEvent::ManualInteractionRequired],
+    events: &[
+        NotificationEvent::Grab,
+        NotificationEvent::Download,
+        NotificationEvent::ImportComplete,
+        NotificationEvent::SeriesAdd,
+        NotificationEvent::SeriesDelete,
+        NotificationEvent::EpisodeFileDelete,
+        NotificationEvent::HealthIssue,
+        NotificationEvent::HealthRestored,
+        NotificationEvent::ApplicationUpdate,
+        NotificationEvent::ManualInteractionRequired,
+    ],
     fields: PROWL_FIELDS,
 };
 
@@ -2536,37 +3260,47 @@ pub(super) const TRAKT: ImplementationDef = ImplementationDef {
     config_contract: "TraktSettings",
     link: Some("https://trakt.tv/"),
     message: None,
-    events: &[NotificationEvent::Download, NotificationEvent::ImportComplete, NotificationEvent::SeriesAdd, NotificationEvent::SeriesDelete, NotificationEvent::EpisodeFileDelete],
+    events: &[
+        NotificationEvent::Download,
+        NotificationEvent::ImportComplete,
+        NotificationEvent::SeriesAdd,
+        NotificationEvent::SeriesDelete,
+        NotificationEvent::EpisodeFileDelete,
+    ],
     fields: TRAKT_FIELDS,
 };
 
-const SYNOLOGY_INDEXER_FIELDS: &[FieldDef] = &[
-    FieldDef {
-        order: 0,
-        name: "updateLibrary",
-        label: Some("Update Library"),
-        unit: None,
-        help_text: Some("Call synoindex on localhost to update a library file"),
-        help_text_warning: None,
-        help_link: None,
-        field_type: FieldType::Checkbox,
-        advanced: false,
-        privacy: PrivacyLevel::Normal,
-        section: None,
-        placeholder: None,
-        hidden: None,
-        is_float: false,
-        select_options: &[],
-        select_options_provider_action: None,
-    },
-];
+const SYNOLOGY_INDEXER_FIELDS: &[FieldDef] = &[FieldDef {
+    order: 0,
+    name: "updateLibrary",
+    label: Some("Update Library"),
+    unit: None,
+    help_text: Some("Call synoindex on localhost to update a library file"),
+    help_text_warning: None,
+    help_link: None,
+    field_type: FieldType::Checkbox,
+    advanced: false,
+    privacy: PrivacyLevel::Normal,
+    section: None,
+    placeholder: None,
+    hidden: None,
+    is_float: false,
+    select_options: &[],
+    select_options_provider_action: None,
+}];
 pub(super) const SYNOLOGY_INDEXER: ImplementationDef = ImplementationDef {
     implementation: "SynologyIndexer",
     name: "Synology Indexer",
     config_contract: "SynologyIndexerSettings",
     link: Some("https://www.synology.com"),
     message: None,
-    events: &[NotificationEvent::Download, NotificationEvent::ImportComplete, NotificationEvent::Rename, NotificationEvent::SeriesAdd, NotificationEvent::SeriesDelete, NotificationEvent::EpisodeFileDelete],
+    events: &[
+        NotificationEvent::Download,
+        NotificationEvent::ImportComplete,
+        NotificationEvent::Rename,
+        NotificationEvent::SeriesAdd,
+        NotificationEvent::SeriesDelete,
+        NotificationEvent::EpisodeFileDelete,
+    ],
     fields: SYNOLOGY_INDEXER_FIELDS,
 };
-

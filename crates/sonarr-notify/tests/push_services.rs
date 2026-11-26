@@ -7,8 +7,8 @@ use sonarr_notify::sendgrid::{SendGrid, SendGridSettings};
 use sonarr_notify::signal::{Signal, SignalSettings};
 use sonarr_notify::simplepush::{Simplepush, SimplepushSettings};
 use sonarr_notify::{
-    create_notification, AppContext, EpisodeDeleteMessage, GrabMessage, HealthCheck,
-    Notification, NotificationDefinition, NotificationEvent, NotifyError, ValidationFailure,
+    create_notification, AppContext, EpisodeDeleteMessage, GrabMessage, HealthCheck, Notification,
+    NotificationDefinition, NotificationEvent, NotifyError, ValidationFailure,
 };
 use wiremock::matchers::{body_json, body_string, body_string_contains, header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -67,8 +67,7 @@ async fn mailgun_delete_body_and_errors() {
         .expect(1)
         .mount(&server)
         .await;
-    let mailgun =
-        Mailgun::with_client(mailgun_settings(), client()).with_base_url(server.uri());
+    let mailgun = Mailgun::with_client(mailgun_settings(), client()).with_base_url(server.uri());
     mailgun
         .on_episode_file_delete(&EpisodeDeleteMessage {
             message: "Pilot".into(),
@@ -82,8 +81,7 @@ async fn mailgun_delete_body_and_errors() {
         .respond_with(ResponseTemplate::new(401))
         .mount(&server)
         .await;
-    let mailgun =
-        Mailgun::with_client(mailgun_settings(), client()).with_base_url(server.uri());
+    let mailgun = Mailgun::with_client(mailgun_settings(), client()).with_base_url(server.uri());
     assert!(matches!(
         mailgun.on_grab(&grab()).await,
         Err(NotifyError::Auth(ref m)) if m == "Unauthorised - ApiKey is invalid"
@@ -218,13 +216,15 @@ async fn signal_test_maps_failures_to_fields() {
         )]
     );
     assert_eq!(
-        signal_test_failures(400, r#"{"error":"Invalid account (number)"}"#).await[0]
-            .property_name,
+        signal_test_failures(400, r#"{"error":"Invalid account (number)"}"#).await[0].property_name,
         "SenderNumber"
     );
     assert_eq!(
-        signal_test_failures(400, "<h1>400 The plain HTTP request was sent to HTTPS port</h1>")
-            .await,
+        signal_test_failures(
+            400,
+            "<h1>400 The plain HTTP request was sent to HTTPS port</h1>"
+        )
+        .await,
         vec![ValidationFailure::new("UseSsl", "SSL seems to be required")]
     );
     assert_eq!(

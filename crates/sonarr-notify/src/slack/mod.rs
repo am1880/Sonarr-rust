@@ -5,9 +5,9 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
 use crate::common;
-use crate::messages::*;
 use crate::common::dotnet::{self, format_season_numbers};
 use crate::common::{post_json, validate_url};
+use crate::messages::*;
 use crate::{Notification, NotifyError};
 
 /// `SlackSettings`, as stored in the `Notifications.Settings` column.

@@ -200,9 +200,7 @@ impl Notification for SynologyIndexer {
     /// run.
     async fn test(&self) -> Result<(), NotifyError> {
         if !cfg!(target_os = "linux") {
-            return Err(NotifyError::Other(
-                "Must be a Synology".to_string(),
-            ));
+            return Err(NotifyError::Other("Must be a Synology".to_string()));
         }
         if let Err(e) = self.execute(&["--help"], true).await {
             tracing::warn!("synoindex not available: {e}");

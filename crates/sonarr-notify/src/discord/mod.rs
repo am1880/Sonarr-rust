@@ -6,9 +6,9 @@ use chrono::Utc;
 use serde::{Deserialize, Serialize};
 
 use crate::common;
-use crate::messages::*;
 use crate::common::dotnet::{self, format_season_numbers, round_trip_date};
 use crate::common::{post_json, validate_url};
+use crate::messages::*;
 use crate::{Notification, NotifyError};
 
 const ICON_URL: &str = "https://raw.githubusercontent.com/Sonarr/Sonarr/develop/Logo/256.png";
@@ -516,12 +516,7 @@ impl Discord {
                         false,
                     );
                 }
-                Some(F::Rating) => push_field(
-                    &mut fields,
-                    "Rating",
-                    Some(rating(series)),
-                    false,
-                ),
+                Some(F::Rating) => push_field(&mut fields, "Rating", Some(rating(series)), false),
                 Some(F::Genres) => push_field(
                     &mut fields,
                     "Genres",
@@ -642,12 +637,7 @@ impl Discord {
                         false,
                     );
                 }
-                Some(F::Rating) => push_field(
-                    &mut fields,
-                    "Rating",
-                    Some(rating(series)),
-                    false,
-                ),
+                Some(F::Rating) => push_field(&mut fields, "Rating", Some(rating(series)), false),
                 Some(F::Genres) => push_field(
                     &mut fields,
                     "Genres",
@@ -1016,12 +1006,9 @@ impl Discord {
                     message.quality.as_ref().map(|q| q.name.clone()),
                     true,
                 ),
-                Some(F::Group) => push_field(
-                    &mut fields,
-                    "Group",
-                    message.release_group.clone(),
-                    false,
-                ),
+                Some(F::Group) => {
+                    push_field(&mut fields, "Group", message.release_group.clone(), false)
+                }
                 Some(F::Size) => push_field(
                     &mut fields,
                     "Size",

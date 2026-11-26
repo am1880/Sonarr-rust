@@ -121,9 +121,15 @@ mod tests {
 
     #[test]
     fn lookups() {
-        assert_eq!(LanguageInfo::from_name("english"), LanguageInfo::new(1, "English"));
+        assert_eq!(
+            LanguageInfo::from_name("english"),
+            LanguageInfo::new(1, "English")
+        );
         assert_eq!(LanguageInfo::from_name("Portuguese (Brazil)").id, 33);
-        assert_eq!(LanguageInfo::from_name("Klingon"), LanguageInfo::new(0, "Klingon"));
+        assert_eq!(
+            LanguageInfo::from_name("Klingon"),
+            LanguageInfo::new(0, "Klingon")
+        );
         assert_eq!(LanguageInfo::from_id(-2).name, "Original");
         assert_eq!(LanguageInfo::from_id(4).three_letter_code(), Some("deu"));
         assert_eq!(LanguageInfo::from_id(0).three_letter_code(), None);

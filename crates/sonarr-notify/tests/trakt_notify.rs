@@ -26,7 +26,8 @@ fn settings(expires_in: Duration) -> TraktSettings {
 }
 
 fn trakt(server: &MockServer, settings: TraktSettings) -> Trakt {
-    Trakt::with_client(settings, client()).with_urls(server.uri(), format!("{}/renew", server.uri()))
+    Trakt::with_client(settings, client())
+        .with_urls(server.uri(), format!("{}/renew", server.uri()))
 }
 
 fn series() -> SeriesInfo {
@@ -210,7 +211,9 @@ async fn expiring_tokens_are_renewed_and_offered_for_saving() {
     Mock::given(method("POST"))
         .and(path("/sync/collection"))
         .and(header("authorization", "Bearer new-access"))
-        .and(body_partial_json(json!({"shows": [{"title": "Series Title"}]})))
+        .and(body_partial_json(
+            json!({"shows": [{"title": "Series Title"}]}),
+        ))
         .respond_with(ResponseTemplate::new(201))
         .expect(1)
         .mount(&server)
@@ -238,7 +241,9 @@ async fn test_reports_invalid_token_on_token_field() {
         .mount(&server)
         .await;
     assert_eq!(
-        trakt(&server, settings(Duration::days(30))).test_failures().await,
+        trakt(&server, settings(Duration::days(30)))
+            .test_failures()
+            .await,
         vec![ValidationFailure::new("Token", "Access Token is invalid")]
     );
 

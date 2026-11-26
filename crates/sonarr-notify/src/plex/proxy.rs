@@ -2,8 +2,8 @@
 
 use serde_json::Value;
 
-use crate::common::transport;
 use super::PlexServerSettings;
+use crate::common::transport;
 use crate::NotifyError;
 
 /// A failure talking to Plex Media Server (upstream `PlexException` /

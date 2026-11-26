@@ -27,8 +27,8 @@ pub use links::{generate_links, metadata_link, MetadataLink, MetadataLinkType};
 pub use validation::ValidationFailure;
 
 pub(crate) use http::{
-    build_base_url, check_status, error_message, http_failure_message, is_connect_error,
-    post_json, send, status_of, to_url_host, transport,
+    build_base_url, check_status, error_message, http_failure_message, is_connect_error, post_json,
+    send, status_of, to_url_host, transport,
 };
 pub(crate) use titles::health_restored_message;
 pub(crate) use validation::{

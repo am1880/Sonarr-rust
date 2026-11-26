@@ -158,13 +158,11 @@ impl Notification for Notifiarr {
     }
 
     async fn on_grab(&self, message: &GrabMessage) -> Result<(), NotifyError> {
-        self.send_payload(&self.builder.grab(message))
-            .await
+        self.send_payload(&self.builder.grab(message)).await
     }
 
     async fn on_download(&self, message: &DownloadMessage) -> Result<(), NotifyError> {
-        self.send_payload(&self.builder.download(message))
-            .await
+        self.send_payload(&self.builder.download(message)).await
     }
 
     async fn on_import_complete(&self, message: &ImportCompleteMessage) -> Result<(), NotifyError> {
@@ -173,13 +171,11 @@ impl Notification for Notifiarr {
     }
 
     async fn on_rename(&self, message: &RenameMessage) -> Result<(), NotifyError> {
-        self.send_payload(&self.builder.rename(message))
-            .await
+        self.send_payload(&self.builder.rename(message)).await
     }
 
     async fn on_series_add(&self, message: &SeriesAddMessage) -> Result<(), NotifyError> {
-        self.send_payload(&self.builder.series_add(message))
-            .await
+        self.send_payload(&self.builder.series_add(message)).await
     }
 
     async fn on_series_delete(&self, message: &SeriesDeleteMessage) -> Result<(), NotifyError> {
@@ -196,8 +192,7 @@ impl Notification for Notifiarr {
     }
 
     async fn on_health_issue(&self, check: &HealthCheck) -> Result<(), NotifyError> {
-        self.send_payload(&self.builder.health(check))
-            .await
+        self.send_payload(&self.builder.health(check)).await
     }
 
     async fn on_health_restored(&self, previous_check: &HealthCheck) -> Result<(), NotifyError> {
@@ -218,7 +213,7 @@ impl Notification for Notifiarr {
         message: &ManualInteractionRequiredMessage,
     ) -> Result<(), NotifyError> {
         self.send_payload(&self.builder.manual_interaction_required(message))
-        .await
+            .await
     }
 
     /// Upstream `Notifiarr.SendWebhookTest`.

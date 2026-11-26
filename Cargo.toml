@@ -63,6 +63,8 @@ cbc = { version = "0.1", features = ["alloc"] }
 hmac = "0.12"
 sha2 = "0.10"
 flate2 = "1"
+# Backup archives (MIT)
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 getrandom = "0.2"
 rustix = { version = "1", features = ["fs", "process"] }
 

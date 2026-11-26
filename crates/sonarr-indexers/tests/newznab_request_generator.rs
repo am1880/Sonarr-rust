@@ -1,8 +1,7 @@
 //! Port of upstream `NewznabRequestGeneratorFixture`.
 
-use sonarr_indexers::newznab::{
-    NewznabCapabilities, NewznabRequestGenerator, NewznabSettings, PageableRequestChain,
-};
+use sonarr_indexers::common::PageableRequestChain;
+use sonarr_indexers::newznab::{NewznabCapabilities, NewznabRequestGenerator, NewznabSettings};
 use sonarr_indexers::{
     AnimeEpisodeSearchCriteria, AnimeSeasonSearchCriteria, DailyEpisodeSearchCriteria,
     DailySeasonSearchCriteria, SearchCriteriaBase, SearchMode, SeasonSearchCriteria,

@@ -8,7 +8,7 @@ use quick_xml::Reader;
 use regex::Regex;
 
 use super::entities::html_decode;
-use super::RssError;
+use crate::IndexerError;
 
 const XML_NAMESPACE: &str = "http://www.w3.org/XML/1998/namespace";
 
@@ -58,6 +58,31 @@ impl XmlElement {
     pub fn element(&self, name: &str) -> Option<&XmlElement> {
         self.child_elements()
             .find(|e| e.namespace.is_none() && e.local_name == name)
+    }
+
+    /// Whether this element has namespace `ns` and local name `name`
+    /// (upstream `XName` equality).
+    pub fn is(&self, ns: Option<&str>, name: &str) -> bool {
+        self.local_name == name && self.namespace.as_deref() == ns
+    }
+
+    /// Child elements with the given namespace and local name (upstream
+    /// `Elements(ns + name)`).
+    pub fn elements_ns<'a>(
+        &'a self,
+        ns: Option<&'a str>,
+        name: &'a str,
+    ) -> impl Iterator<Item = &'a XmlElement> + 'a {
+        self.child_elements().filter(move |e| e.is(ns, name))
+    }
+
+    /// Descendants with this local name and no namespace, in document order
+    /// (upstream `Descendants(name)`).
+    pub fn descendants_named<'a>(&'a self, name: &'a str) -> Vec<&'a XmlElement> {
+        self.descendants()
+            .into_iter()
+            .filter(|e| e.is(None, name))
+            .collect()
     }
 
     /// The value of the unqualified attribute `name`.
@@ -143,7 +168,7 @@ pub struct XmlDocument {
 
 impl XmlDocument {
     /// Parses a document.
-    pub fn parse(content: &str) -> Result<XmlDocument, RssError> {
+    pub fn parse(content: &str) -> Result<XmlDocument, IndexerError> {
         parse_document(content)
     }
 
@@ -154,6 +179,20 @@ impl XmlDocument {
             .and_then(|r| r.element("channel"))
             .map(|c| c.elements("item").collect())
             .unwrap_or_default()
+    }
+
+    /// The root element if it has the given un-namespaced name.
+    pub fn root_named(&self, name: &str) -> Option<&XmlElement> {
+        self.root.as_ref().filter(|r| r.is(None, name))
+    }
+
+    /// The root and its descendants with this local name and no namespace
+    /// (upstream `XDocument.Descendants(name)`).
+    pub fn descendants_named<'a>(&'a self, name: &'a str) -> Vec<&'a XmlElement> {
+        self.all_elements()
+            .into_iter()
+            .filter(|e| e.is(None, name))
+            .collect()
     }
 
     /// The root and all its descendants.
@@ -198,13 +237,13 @@ pub fn replace_unicode(content: &str) -> String {
 }
 
 /// Cleans then parses feed content, as upstream `LoadXmlDocument`.
-pub fn load_feed_document(content: &str) -> Result<XmlDocument, RssError> {
+pub fn load_feed_document(content: &str) -> Result<XmlDocument, IndexerError> {
     let cleaned = replace_unicode(&replace_entities(content));
     parse_document(&cleaned)
 }
 
-fn xml_err(e: impl std::fmt::Display) -> RssError {
-    RssError::Xml(e.to_string())
+fn xml_err(e: impl std::fmt::Display) -> IndexerError {
+    IndexerError::Parse(e.to_string())
 }
 
 fn resolve_prefix(
@@ -227,7 +266,7 @@ fn resolve_prefix(
     found.filter(|ns| !ns.is_empty())
 }
 
-fn build_element(start: &BytesStart<'_>, stack: &[XmlElement]) -> Result<XmlElement, RssError> {
+fn build_element(start: &BytesStart<'_>, stack: &[XmlElement]) -> Result<XmlElement, IndexerError> {
     let name = String::from_utf8_lossy(start.name().as_ref()).into_owned();
     let (prefix, local_name) = match name.split_once(':') {
         Some((p, l)) => (Some(p.to_string()), l.to_string()),
@@ -255,7 +294,7 @@ fn build_element(start: &BytesStart<'_>, stack: &[XmlElement]) -> Result<XmlElem
         Some("xml") => Some(XML_NAMESPACE.to_string()),
         Some(p) => Some(
             resolve_prefix(Some(p), &namespace_declarations, stack)
-                .ok_or_else(|| RssError::Xml(format!("'{p}' is an undeclared prefix")))?,
+                .ok_or_else(|| IndexerError::Parse(format!("'{p}' is an undeclared prefix")))?,
         ),
     };
 
@@ -275,7 +314,7 @@ fn attach(
     element: XmlElement,
     stack: &mut [XmlElement],
     root: &mut Option<XmlElement>,
-) -> Result<(), RssError> {
+) -> Result<(), IndexerError> {
     if let Some(parent) = stack.last_mut() {
         parent.children.push(XmlNode::Element(element));
         Ok(())
@@ -283,7 +322,7 @@ fn attach(
         *root = Some(element);
         Ok(())
     } else {
-        Err(RssError::Xml(
+        Err(IndexerError::Parse(
             "There are multiple root elements.".to_string(),
         ))
     }
@@ -326,7 +365,7 @@ fn doctype_system_id(body: &str) -> Option<String> {
 }
 
 /// Parses an XML document into a tree. DTDs are ignored.
-pub fn parse_document(content: &str) -> Result<XmlDocument, RssError> {
+pub fn parse_document(content: &str) -> Result<XmlDocument, IndexerError> {
     let content = content.trim_start_matches('\u{feff}');
     let mut reader = Reader::from_str(content);
     reader.config_mut().trim_text(false);
@@ -348,7 +387,7 @@ pub fn parse_document(content: &str) -> Result<XmlDocument, RssError> {
             Event::End(_) => {
                 let element = stack
                     .pop()
-                    .ok_or_else(|| RssError::Xml("unexpected end tag".to_string()))?;
+                    .ok_or_else(|| IndexerError::Parse("unexpected end tag".to_string()))?;
                 attach(element, &mut stack, &mut root)?;
             }
             Event::Text(t) => {
@@ -373,10 +412,10 @@ pub fn parse_document(content: &str) -> Result<XmlDocument, RssError> {
     }
 
     if !stack.is_empty() {
-        return Err(RssError::Xml("Unexpected end of file.".to_string()));
+        return Err(IndexerError::Parse("Unexpected end of file.".to_string()));
     }
     if root.is_none() {
-        return Err(RssError::Xml("Root element is missing.".to_string()));
+        return Err(IndexerError::Parse("Root element is missing.".to_string()));
     }
 
     Ok(XmlDocument {
@@ -433,5 +472,27 @@ mod tests {
         assert!(parse_document("<a><b></a>").is_err());
         assert!(parse_document("").is_err());
         assert!(parse_document("<p:a/>").is_err());
+        assert!(parse_document("<caps><> max=\"1\"/></caps>").is_err());
+        assert!(parse_document("<caps>").is_err());
+        assert!(parse_document("not xml").is_err());
+    }
+
+    // From the former Newznab-private XML model.
+    #[test]
+    fn parses_newznab_attributes_and_html_entities() {
+        let doc = load_feed_document(
+            r#"<rss xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel><item><title>a &amp; b&nbsp;c</title><newznab:attr name="size" value="10"/></item></channel></rss>"#,
+        )
+        .unwrap();
+        let root = doc.root_named("rss").unwrap();
+        let item = root.element("channel").unwrap().element("item").unwrap();
+        assert_eq!(item.try_get_value("title", ""), "a & b\u{A0}c");
+        let attr = item
+            .elements_ns(Some(crate::common::rss::NEWZNAB_NS), "attr")
+            .next()
+            .unwrap();
+        assert_eq!(attr.attribute("value"), Some("10"));
+        assert_eq!(doc.descendants_named("item").len(), 1);
+        assert!(doc.root_named("caps").is_none());
     }
 }

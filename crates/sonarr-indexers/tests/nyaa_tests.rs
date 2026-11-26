@@ -2,11 +2,11 @@
 
 use chrono::{TimeZone, Utc};
 use sonarr_indexers::nyaa::{Nyaa, NyaaRequestGenerator, NyaaSettings};
-use sonarr_indexers::rss_util::{IndexerContext, RequestGenerator, RssIndexerCore};
 use sonarr_indexers::{
     AnimeEpisodeSearchCriteria, AnimeSeasonSearchCriteria, DownloadProtocol, Indexer,
     SearchCriteria, SearchCriteriaBase, SeasonSearchCriteria, SingleEpisodeSearchCriteria,
 };
+use sonarr_indexers::{IndexerDefinition, RequestGenerator};
 use wiremock::matchers::{method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -57,7 +57,7 @@ fn anime_season_criteria(titles: &[&str], season_titles: &[&str]) -> SearchCrite
     })
 }
 
-fn urls(chain: &sonarr_indexers::rss_util::RequestChain, tier: usize) -> Vec<String> {
+fn urls(chain: &sonarr_indexers::RequestChain, tier: usize) -> Vec<String> {
     chain
         .tier(tier)
         .iter()
@@ -79,10 +79,12 @@ async fn should_parse_2021_recent_feed_from_nyaa() {
         base_url: server.uri(),
         ..Default::default()
     };
-    let nyaa = Nyaa::with_core(
+    let nyaa = Nyaa::new(
+        IndexerDefinition::new(1, "Nyaa"),
         settings,
-        RssIndexerCore::with_client(reqwest::Client::new(), IndexerContext::new(1, "Nyaa")),
+        reqwest::Client::new(),
     );
+    nyaa.set_rate_limit(std::time::Duration::ZERO);
     let releases = nyaa.fetch_recent().await.unwrap();
 
     assert_eq!(releases.len(), 3);

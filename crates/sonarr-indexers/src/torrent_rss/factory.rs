@@ -5,7 +5,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use super::{DetectTorrentRssSettings, TorrentRssIndexerParserSettings, TorrentRssIndexerSettings};
-use crate::rss_util::{RssError, RssParser};
+use crate::common::RssParser;
+use crate::IndexerError;
 
 /// Detection results are cached for 7 days, as upstream.
 const CACHE_TTL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
@@ -25,6 +26,12 @@ impl TorrentRssParserFactory {
         }
     }
 
+    /// A factory detecting feed formats with [`TorrentRssSettingsDetector`]
+    /// over `client`.
+    pub fn with_client(client: reqwest::Client) -> Self {
+        Self::new(Arc::new(super::TorrentRssSettingsDetector::new(client)))
+    }
+
     fn cached(&self, key: &str) -> Option<TorrentRssIndexerParserSettings> {
         let cache = self.cache.lock().ok()?;
         cache
@@ -37,7 +44,7 @@ impl TorrentRssParserFactory {
     pub async fn parser_settings(
         &self,
         settings: &TorrentRssIndexerSettings,
-    ) -> Result<TorrentRssIndexerParserSettings, RssError> {
+    ) -> Result<TorrentRssIndexerParserSettings, IndexerError> {
         let key = serde_json::to_string(settings).unwrap_or_else(|_| settings.base_url.clone());
 
         if let Some(s) = self.cached(&key) {
@@ -45,7 +52,7 @@ impl TorrentRssParserFactory {
         }
 
         let detected = self.detector.detect(settings).await?.ok_or_else(|| {
-            RssError::UnsupportedFeed("Could not parse feed from the configured URL".into())
+            IndexerError::UnsupportedFeed("Could not parse feed from the configured URL".into())
         })?;
 
         if let Ok(mut cache) = self.cache.lock() {
@@ -58,7 +65,7 @@ impl TorrentRssParserFactory {
     pub async fn get_parser(
         &self,
         settings: &TorrentRssIndexerSettings,
-    ) -> Result<RssParser, RssError> {
+    ) -> Result<RssParser, IndexerError> {
         Ok(Self::parser_for(&self.parser_settings(settings).await?))
     }
 

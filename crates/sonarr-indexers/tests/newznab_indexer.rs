@@ -8,9 +8,8 @@ use std::time::Duration;
 
 use chrono::{TimeZone, Utc};
 use newznab_common::*;
-use sonarr_indexers::newznab::{
-    IndexerDefinition, Newznab, NewznabCapabilitiesProvider, NewznabSettings,
-};
+use sonarr_indexers::newznab::{Newznab, NewznabCapabilitiesProvider, NewznabSettings};
+use sonarr_indexers::IndexerDefinition;
 use sonarr_indexers::{
     DownloadProtocol, Indexer, IndexerError, IndexerFlags, ReleaseInfo, SearchCriteria,
     SearchCriteriaBase, SeriesSearchInfo, SingleEpisodeSearchCriteria,
@@ -274,7 +273,7 @@ async fn first_rss_sync_only_fetches_one_page() {
     let releases = subject.fetch_recent().await.unwrap();
     assert_eq!(releases.len(), 2);
     assert_eq!(requests_for(&server, "tvsearch").await.len(), 1);
-    assert_eq!(subject.last_rss_release().unwrap().guid, "a");
+    assert_eq!(subject.last_rss_sync_release().unwrap().guid, "a");
 }
 
 #[tokio::test]
@@ -288,7 +287,7 @@ async fn rss_sync_pages_until_previous_release_is_reached() {
     subject.set_max_pages(3);
 
     // Previous sync is older than everything: every page is fetched.
-    subject.set_last_rss_release(Some(ReleaseInfo {
+    subject.set_last_rss_sync_release(Some(ReleaseInfo {
         download_url: "http://x/old.nzb".into(),
         publish_date: Utc.with_ymd_and_hms(2023, 1, 1, 0, 0, 0).unwrap(),
         ..Default::default()
@@ -301,7 +300,7 @@ async fn rss_sync_pages_until_previous_release_is_reached() {
     server.reset().await;
     mount_caps(&server, SMALL_PAGE_CAPS).await;
     mount_feed(&server, "tvsearch", &feed).await;
-    subject.set_last_rss_release(Some(ReleaseInfo {
+    subject.set_last_rss_sync_release(Some(ReleaseInfo {
         download_url: "http://x/b.nzb".into(),
         publish_date: Utc.with_ymd_and_hms(2024, 1, 1, 9, 0, 0).unwrap(),
         ..Default::default()
@@ -467,7 +466,10 @@ async fn missing_pub_date_is_an_unsupported_feed() {
         <enclosure url="http://x/a.nzb" type="application/x-nzb"/></item></channel></rss>"#;
     let server = server_with(DEFAULT_CAPS, feed).await;
     let err = subject(&server).fetch_recent().await.unwrap_err();
-    assert!(matches!(err, IndexerError::Parse(_)), "{err:?}");
+    assert!(
+        matches!(err, IndexerError::UnsupportedFeed(ref m) if m.contains("pubDate")),
+        "{err:?}"
+    );
 }
 
 #[tokio::test]

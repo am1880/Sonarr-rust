@@ -2,9 +2,8 @@
 //! mocked HTTP client).
 
 use chrono::{DateTime, TimeZone, Utc};
-use sonarr_indexers::rss_util::{IndexerContext, RssIndexerCore};
 use sonarr_indexers::torrent_rss::{TorrentRssIndexer, TorrentRssIndexerSettings};
-use sonarr_indexers::{DownloadProtocol, Indexer, IndexerError, ReleaseInfo};
+use sonarr_indexers::{DownloadProtocol, Indexer, IndexerDefinition, IndexerError, ReleaseInfo};
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -31,15 +30,21 @@ fn indexer(server: &MockServer, allow_zero_size: bool) -> TorrentRssIndexer {
         allow_zero_size,
         ..Default::default()
     };
-    let core =
-        RssIndexerCore::with_client(reqwest::Client::new(), IndexerContext::new(1, INDEXER_NAME));
+    let client = reqwest::Client::new();
     let detector = std::sync::Arc::new(
-        sonarr_indexers::torrent_rss::TorrentRssSettingsDetector::new(core.client.clone()),
+        sonarr_indexers::torrent_rss::TorrentRssSettingsDetector::new(client.clone()),
     );
     let factory = std::sync::Arc::new(sonarr_indexers::torrent_rss::TorrentRssParserFactory::new(
         detector,
     ));
-    TorrentRssIndexer::with_factory(settings, core, factory)
+    let indexer = TorrentRssIndexer::new(
+        IndexerDefinition::new(1, INDEXER_NAME),
+        settings,
+        client,
+        factory,
+    );
+    indexer.set_rate_limit(std::time::Duration::ZERO);
+    indexer
 }
 
 async fn fetch(file: &str, allow_zero_size: bool) -> Vec<ReleaseInfo> {
@@ -301,7 +306,7 @@ async fn should_record_indexer_failure_if_unsupported_feed() {
     let server = given_recent_feed("torrent_rss/invalid/TorrentDay_NoPubDate.xml").await;
     let result = indexer(&server, false).fetch_recent().await;
     assert!(
-        matches!(&result, Err(IndexerError::Parse(m)) if m.contains("pubDate")),
+        matches!(&result, Err(IndexerError::UnsupportedFeed(m)) if m.contains("pubDate")),
         "{result:?}"
     );
 }
@@ -321,7 +326,12 @@ async fn should_send_cookies_and_test_successfully() {
         cookie: Some("uid=1; pass=secret".into()),
         ..Default::default()
     };
-    let indexer = TorrentRssIndexer::new(settings, IndexerContext::new(1, INDEXER_NAME)).unwrap();
+    let indexer = TorrentRssIndexer::with_default_factory(
+        IndexerDefinition::new(1, INDEXER_NAME),
+        settings,
+        reqwest::Client::new(),
+    );
+    indexer.set_rate_limit(std::time::Duration::ZERO);
     indexer.test().await.unwrap();
     assert!(!indexer.supports_search());
     assert_eq!(indexer.fetch_recent().await.unwrap().len(), 3);
@@ -332,7 +342,7 @@ async fn should_fail_test_for_unparseable_feed() {
     let server = given_recent_feed("torrent_rss/invalid/TorrentDay_NoPubDate.xml").await;
     let result = indexer(&server, false).test().await;
     assert!(
-        matches!(&result, Err(IndexerError::Parse(m)) if m.starts_with("Indexer feed is not supported")),
+        matches!(&result, Err(IndexerError::UnsupportedFeed(m)) if m.starts_with("Indexer feed is not supported")),
         "{result:?}"
     );
 }

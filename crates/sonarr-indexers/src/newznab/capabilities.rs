@@ -7,11 +7,10 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use super::fetch::{execute_request, RateLimiter};
 use super::parser::check_error;
-use super::rss::{redact_url, IndexerResponse};
 use super::settings::NewznabSettings;
-use super::xml::{parse_document, XElement};
+use crate::common::xml::{load_feed_document, XmlElement as XElement};
+use crate::common::{execute, IndexerRequest, IndexerResponse};
 use crate::IndexerError;
 
 /// What an indexer supports (upstream `NewznabCapabilities`).
@@ -101,7 +100,6 @@ const CACHE_TTL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 pub struct NewznabCapabilitiesProvider {
     client: reqwest::Client,
     cache: Mutex<HashMap<String, (Instant, Arc<NewznabCapabilities>)>>,
-    rate_limiter: RateLimiter,
 }
 
 impl NewznabCapabilitiesProvider {
@@ -109,7 +107,6 @@ impl NewznabCapabilitiesProvider {
         Self {
             client,
             cache: Mutex::new(HashMap::new()),
-            rate_limiter: RateLimiter::new(Duration::ZERO),
         }
     }
 
@@ -172,7 +169,8 @@ impl NewznabCapabilitiesProvider {
             url.push_str(&settings.api_key);
         }
 
-        let response = match execute_request(&self.client, &self.rate_limiter, &url).await {
+        let request = IndexerRequest::rss(url);
+        let response = match execute(&self.client, &request).await {
             Ok(r) => r,
             Err(e) => {
                 tracing::debug!(
@@ -205,7 +203,7 @@ impl NewznabCapabilitiesProvider {
                 tracing::error!(
                     "Failed to determine newznab api capabilities for {} ({}), using the defaults instead till Sonarr restarts: {}",
                     settings.base_url,
-                    redact_url(&url),
+                    request.redacted_url(),
                     e
                 );
                 Ok(NewznabCapabilities::default())
@@ -237,7 +235,7 @@ pub(crate) enum CapsError {
 pub(crate) fn parse_capabilities(
     response: &IndexerResponse,
 ) -> Result<NewznabCapabilities, CapsError> {
-    let doc = parse_document(&response.content).map_err(|e| CapsError::Xml(e.0))?;
+    let doc = load_feed_document(&response.content).map_err(|e| CapsError::Xml(e.to_string()))?;
 
     check_error(&doc, response).map_err(CapsError::Indexer)?;
 
@@ -254,11 +252,11 @@ pub(crate) fn parse_capabilities(
 
     if let Some(searching) = root.element("searching") {
         match searching.element("search") {
-            Some(search) if search.attr("available") == Some("yes") => {
-                if let Some(params) = search.attr("supportedParams") {
+            Some(search) if search.attribute("available") == Some("yes") => {
+                if let Some(params) = search.attribute("supportedParams") {
                     caps.supported_search_parameters = Some(split_params(params));
                 }
-                if let Some(engine) = search.attr("searchEngine") {
+                if let Some(engine) = search.attribute("searchEngine") {
                     caps.text_search_engine = engine.to_string();
                 }
             }
@@ -266,12 +264,12 @@ pub(crate) fn parse_capabilities(
         }
 
         match searching.element("tv-search") {
-            Some(search) if search.attr("available") == Some("yes") => {
-                if let Some(params) = search.attr("supportedParams") {
+            Some(search) if search.attribute("available") == Some("yes") => {
+                if let Some(params) = search.attribute("supportedParams") {
                     caps.supported_tv_search_parameters = Some(split_params(params));
                     caps.supports_aggregate_id_search = true;
                 }
-                if let Some(engine) = search.attr("searchEngine") {
+                if let Some(engine) = search.attribute("searchEngine") {
                     caps.tv_text_search_engine = engine.to_string();
                 }
             }
@@ -300,22 +298,25 @@ fn parse_category(element: &XElement) -> Result<NewznabCategory, CapsError> {
     Ok(NewznabCategory {
         id: parse_int_attr(element, "id")?,
         name: element
-            .attr("name")
+            .attribute("name")
             .ok_or_else(|| CapsError::Data("category without name".into()))?
             .to_string(),
-        description: element.attr("description").unwrap_or_default().to_string(),
+        description: element
+            .attribute("description")
+            .unwrap_or_default()
+            .to_string(),
         subcategories: Vec::new(),
     })
 }
 
 fn parse_int_attr(element: &XElement, name: &str) -> Result<i32, CapsError> {
     let value = element
-        .attr(name)
-        .ok_or_else(|| CapsError::Data(format!("<{}> without '{name}'", element.name)))?;
+        .attribute(name)
+        .ok_or_else(|| CapsError::Data(format!("<{}> without '{name}'", element.local_name)))?;
     value.trim().parse().map_err(|_| {
         CapsError::Data(format!(
             "Invalid '{name}' value '{value}' in <{}>",
-            element.name
+            element.local_name
         ))
     })
 }

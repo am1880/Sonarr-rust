@@ -7,12 +7,19 @@ use async_trait::async_trait;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
-use crate::rss_util::settings::{null_as_default, validate_root_url};
-use crate::rss_util::{
-    IndexerContext, IndexerRequest, RequestChain, RequestGenerator, RssIndexerCore, RssParser,
-    ValidationResult,
+use crate::common::validation::validate_root_url;
+use crate::common::{
+    null_as_default, HttpIndexerBase, IndexerRequest, IndexerResponse, RequestChain,
+    RequestGenerator, RssParser, ValidationFailure, ValidationResult,
 };
-use crate::{DownloadProtocol, Indexer, IndexerError, ReleaseInfo, SearchCriteria};
+use crate::{
+    delegate_to_base, DownloadProtocol, Indexer, IndexerDefinition, IndexerError, ReleaseInfo,
+    SearchCriteria,
+};
+
+/// Upstream `FanzubRequestGenerator.PageSize` (the `max` sent per request;
+/// upstream `Fanzub` itself does not page).
+pub const PAGE_SIZE: usize = 100;
 
 /// Upstream `FanzubSettings` (stored JSON uses these camelCase names).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -90,7 +97,7 @@ impl FanzubRequestGenerator {
     pub fn new(settings: FanzubSettings) -> Self {
         Self {
             settings,
-            page_size: 100,
+            page_size: PAGE_SIZE,
         }
     }
 
@@ -155,23 +162,27 @@ impl RequestGenerator for FanzubRequestGenerator {
 
 /// Upstream `Fanzub` indexer.
 pub struct Fanzub {
+    base: HttpIndexerBase,
     settings: FanzubSettings,
-    core: RssIndexerCore,
 }
 
 impl Fanzub {
     pub const IMPLEMENTATION: &'static str = "Fanzub";
     pub const DISPLAY_NAME: &'static str = "Fanzub";
 
-    pub fn new(settings: FanzubSettings, context: IndexerContext) -> Result<Self, IndexerError> {
-        Ok(Self {
+    pub fn new(
+        definition: IndexerDefinition,
+        settings: FanzubSettings,
+        client: reqwest::Client,
+    ) -> Self {
+        Self::from_base(
+            HttpIndexerBase::new(definition, client, DownloadProtocol::Usenet),
             settings,
-            core: RssIndexerCore::new(context)?,
-        })
+        )
     }
 
-    pub fn with_core(settings: FanzubSettings, core: RssIndexerCore) -> Self {
-        Self { settings, core }
+    pub fn from_base(base: HttpIndexerBase, settings: FanzubSettings) -> Self {
+        Self { base, settings }
     }
 
     pub fn settings(&self) -> &FanzubSettings {
@@ -194,7 +205,13 @@ impl Fanzub {
 
 #[async_trait]
 impl Indexer for Fanzub {
+    delegate_to_base!(base);
+
     fn name(&self) -> &str {
+        Self::DISPLAY_NAME
+    }
+
+    fn implementation(&self) -> &'static str {
         Self::IMPLEMENTATION
     }
 
@@ -211,28 +228,29 @@ impl Indexer for Fanzub {
     }
 
     async fn fetch_recent(&self) -> Result<Vec<ReleaseInfo>, IndexerError> {
-        self.core
-            .fetch(
-                &self.request_generator().recent_requests(),
-                &Self::parser(),
-                self.protocol(),
-            )
-            .await
+        let parser = Self::parser();
+        let parse = |r: &IndexerResponse| parser.parse_response(r);
+        let chain = self.request_generator().recent_requests();
+        self.base.fetch_releases(&chain, 0, true, &parse).await
     }
 
     async fn search(&self, criteria: &SearchCriteria) -> Result<Vec<ReleaseInfo>, IndexerError> {
-        self.core
-            .fetch(
-                &self.request_generator().search_requests(criteria),
-                &Self::parser(),
-                self.protocol(),
-            )
-            .await
+        let parser = Self::parser();
+        let parse = |r: &IndexerResponse| parser.parse_response(r);
+        let chain = self.request_generator().search_requests(criteria);
+        self.base.fetch_releases(&chain, 0, false, &parse).await
     }
 
-    async fn test(&self) -> Result<(), IndexerError> {
-        self.core
-            .test(&self.request_generator().recent_requests(), &Self::parser())
-            .await
+    fn validate(&self) -> ValidationResult {
+        self.settings.validate()
+    }
+
+    async fn test(&self) -> Result<Vec<ValidationFailure>, IndexerError> {
+        let parser = Self::parser();
+        let parse = |r: &IndexerResponse| parser.parse_response(r);
+        self.base
+            .test_connection(&self.request_generator().recent_requests(), &parse)
+            .await?;
+        Ok(Vec::new())
     }
 }

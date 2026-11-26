@@ -2,11 +2,11 @@
 
 use chrono::{TimeZone, Utc};
 use sonarr_indexers::fanzub::{Fanzub, FanzubRequestGenerator, FanzubSettings};
-use sonarr_indexers::rss_util::{IndexerContext, RequestGenerator, RssIndexerCore};
 use sonarr_indexers::{
     AnimeEpisodeSearchCriteria, AnimeSeasonSearchCriteria, DownloadProtocol, Indexer,
     SearchCriteria, SearchCriteriaBase, SeasonSearchCriteria,
 };
+use sonarr_indexers::{IndexerDefinition, RequestGenerator};
 use wiremock::matchers::{method, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -29,10 +29,12 @@ async fn should_parse_recent_feed_from_fanzub() {
         base_url: format!("{}/rss/", server.uri()),
         ..Default::default()
     };
-    let indexer = Fanzub::with_core(
+    let indexer = Fanzub::new(
+        IndexerDefinition::new(1, "Fanzub"),
         settings,
-        RssIndexerCore::with_client(reqwest::Client::new(), IndexerContext::new(1, "Fanzub")),
+        reqwest::Client::new(),
     );
+    indexer.set_rate_limit(std::time::Duration::ZERO);
     let releases = indexer.fetch_recent().await.unwrap();
 
     assert_eq!(releases.len(), 3);

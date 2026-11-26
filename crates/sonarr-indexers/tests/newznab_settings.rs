@@ -1,6 +1,7 @@
 //! Port of upstream `NewznabSettingFixture`.
 
-use sonarr_indexers::newznab::{is_valid, NewznabSettings};
+use sonarr_indexers::common::is_valid;
+use sonarr_indexers::newznab::NewznabSettings;
 
 fn settings(url: Option<&str>) -> NewznabSettings {
     NewznabSettings {

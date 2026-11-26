@@ -1,9 +1,9 @@
 //! Port of upstream `TorrentleechFixture`.
 
 use chrono::{TimeZone, Utc};
-use sonarr_indexers::rss_util::{IndexerContext, RequestGenerator, RssIndexerCore};
 use sonarr_indexers::torrentleech::{Torrentleech, TorrentleechSettings};
 use sonarr_indexers::{DownloadProtocol, Indexer};
+use sonarr_indexers::{IndexerDefinition, RequestGenerator};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -28,13 +28,12 @@ async fn should_parse_recent_feed_from_torrentleech() {
         api_key: "abcd".into(),
         ..Default::default()
     };
-    let indexer = Torrentleech::with_core(
+    let indexer = Torrentleech::new(
+        IndexerDefinition::new(1, "Torrentleech"),
         settings,
-        RssIndexerCore::with_client(
-            reqwest::Client::new(),
-            IndexerContext::new(1, "Torrentleech"),
-        ),
+        reqwest::Client::new(),
     );
+    indexer.set_rate_limit(std::time::Duration::ZERO);
     let releases = indexer.fetch_recent().await.unwrap();
 
     assert_eq!(releases.len(), 5);
@@ -74,10 +73,12 @@ fn should_build_feed_url_and_validate() {
         ..Default::default()
     };
     assert!(settings.validate().is_valid());
-    let indexer = Torrentleech::with_core(
+    let indexer = Torrentleech::new(
+        IndexerDefinition::default(),
         settings,
-        RssIndexerCore::with_client(reqwest::Client::new(), IndexerContext::default()),
+        reqwest::Client::new(),
     );
+    indexer.set_rate_limit(std::time::Duration::ZERO);
     assert_eq!(
         indexer
             .request_generator()

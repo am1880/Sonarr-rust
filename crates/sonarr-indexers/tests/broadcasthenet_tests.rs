@@ -6,13 +6,15 @@ use chrono::{NaiveDate, TimeZone, Utc};
 use serde_json::Value;
 use sonarr_indexers::broadcasthenet::{
     parse_response, BroadcastheNet, BroadcastheNetRequestGenerator, BroadcastheNetSettings,
-    HttpResponse, IndexerDefinition, IndexerRequest, RequestChain,
 };
 use sonarr_indexers::{
     AnimeEpisodeSearchCriteria, AnimeSeasonSearchCriteria, DailyEpisodeSearchCriteria,
     DailySeasonSearchCriteria, DownloadProtocol, Indexer, IndexerError, IndexerFlags, ReleaseInfo,
     SearchCriteria, SearchCriteriaBase, SearchEpisodeInfo, SeasonSearchCriteria, SeriesSearchInfo,
     SingleEpisodeSearchCriteria, SpecialEpisodeSearchCriteria,
+};
+use sonarr_indexers::{
+    IndexerDefinition, IndexerRequest, IndexerResponse, RequestChain, RequestGenerator,
 };
 use wiremock::matchers::{body_string_contains, method};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
@@ -37,9 +39,13 @@ fn definition() -> IndexerDefinition {
 }
 
 fn indexer(server: &MockServer) -> BroadcastheNet {
-    BroadcastheNet::new(definition(), settings(&format!("{}/", server.uri())))
-        .unwrap()
-        .with_rate_limit(Duration::ZERO)
+    let indexer = BroadcastheNet::new(
+        definition(),
+        settings(&format!("{}/", server.uri())),
+        reqwest::Client::new(),
+    );
+    indexer.set_rate_limit(Duration::ZERO);
+    indexer
 }
 
 fn json_response(body: &str) -> ResponseTemplate {
@@ -47,11 +53,12 @@ fn json_response(body: &str) -> ResponseTemplate {
 }
 
 fn https_request() -> IndexerRequest {
-    IndexerRequest::post("https://api.broadcasthe.net/".into(), String::new())
+    IndexerRequest::post("https://api.broadcasthe.net/", String::new())
 }
 
-fn ok(content: &str) -> HttpResponse {
-    HttpResponse {
+fn ok(content: &str) -> IndexerResponse {
+    IndexerResponse {
+        request: https_request(),
         status: 200,
         content_type: Some("application/json".into()),
         content: content.trim_start_matches('\u{feff}').into(),
@@ -59,8 +66,9 @@ fn ok(content: &str) -> HttpResponse {
     }
 }
 
-fn status(code: u16) -> HttpResponse {
-    HttpResponse {
+fn status(code: u16) -> IndexerResponse {
+    IndexerResponse {
+        request: https_request(),
         status: code,
         ..Default::default()
     }
@@ -107,7 +115,7 @@ fn assert_first(torrent: &ReleaseInfo, scheme: &str) {
 
 #[test]
 fn should_parse_recent_feed_from_broadcasthenet() {
-    let releases = parse_response(&https_request(), &ok(RECENT_FEED)).unwrap();
+    let releases = parse_response(&ok(RECENT_FEED)).unwrap();
     assert_eq!(releases.len(), 2);
     assert_first(&releases[0], "https");
 
@@ -231,48 +239,45 @@ async fn should_replace_https_http_as_needed() {
 
 #[test]
 fn should_map_call_limit_and_api_errors() {
-    let req = https_request();
     assert!(matches!(
-        parse_response(&req, &ok("Call Limit Exceeded")),
+        parse_response(&ok("Call Limit Exceeded")),
         Err(IndexerError::RequestLimitReached { .. })
     ));
     assert!(matches!(
-        parse_response(&req, &ok("Query execution was interrupted")),
+        parse_response(&ok("Query execution was interrupted")),
         Err(IndexerError::Other(_))
     ));
-    let err = parse_response(
-        &req,
-        &ok(r#"{"id":"1","result":null,"error":{"code":-32001,"message":"Invalid API Key"}}"#),
-    )
+    let err = parse_response(&ok(
+        r#"{"id":"1","result":null,"error":{"code":-32001,"message":"Invalid API Key"}}"#,
+    ))
     .unwrap_err();
     assert!(matches!(err, IndexerError::Other(ref m) if m.contains("Invalid API Key")));
-    let html = HttpResponse {
+    let html = IndexerResponse {
         content_type: Some("text/html; charset=utf-8".into()),
         ..ok("<html></html>")
     };
     assert!(matches!(
-        parse_response(&req, &html),
+        parse_response(&html),
         Err(IndexerError::Other(ref m)) if m.contains("html")
     ));
     assert!(matches!(
-        parse_response(&req, &status(500)),
+        parse_response(&status(500)),
         Err(IndexerError::HttpStatus { status: 500, .. })
     ));
 }
 
 #[test]
 fn should_return_empty_for_no_results() {
-    let req = https_request();
     let empty_list = r#"{"id":"1","result":{"torrents":[],"results":"0"}}"#;
-    assert!(parse_response(&req, &ok(empty_list)).unwrap().is_empty());
+    assert!(parse_response(&ok(empty_list)).unwrap().is_empty());
     let no_torrents = r#"{"id":"1","result":{"results":0}}"#;
-    assert!(parse_response(&req, &ok(no_torrents)).unwrap().is_empty());
+    assert!(parse_response(&ok(no_torrents)).unwrap().is_empty());
 }
 
 #[test]
 fn should_strip_backslashes_from_release_name() {
     let feed = r#"{"id":"1","result":{"torrents":{"5":{"TorrentID":"5","GroupID":"1","ReleaseName":"Show.S01E01.720p\\\\-GRP","DownloadURL":"https://x/y","Origin":"P2P","Time":"0","Size":"1"}},"results":"1"}}"#;
-    let releases = parse_response(&https_request(), &ok(feed)).unwrap();
+    let releases = parse_response(&ok(feed)).unwrap();
     assert_eq!(releases[0].title, "Show.S01E01.720p-GRP");
     assert_eq!(releases[0].indexer_flags, IndexerFlags::FREELEECH);
     assert_eq!(releases[0].seeders, None);
@@ -424,11 +429,11 @@ fn settings_validation() {
     let failures = s.validate();
     assert!(failures
         .iter()
-        .any(|f| f.property_name == "apiKey" && !f.is_warning));
+        .any(|f| f.property_name == "ApiKey" && !f.is_warning));
 
     s.api_key = "k".into();
     s.base_url = "api.broadcasthe.net".into();
-    assert!(s.validate().iter().any(|f| f.property_name == "baseUrl"));
+    assert!(s.validate().iter().any(|f| f.property_name == "BaseUrl"));
 
     s.base_url = "https://api.broadcasthe.net/".into();
     s.seed_criteria.seed_ratio = Some(0.5);
@@ -438,7 +443,7 @@ fn settings_validation() {
     assert_eq!(failures.len(), 3);
     assert!(failures
         .iter()
-        .all(|f| f.is_warning && f.message.contains("H&R")));
+        .all(|f| f.is_warning && f.error_message.contains("H&R")));
 }
 
 // --- BroadcastheNetRequestGeneratorFixture --------------------------------
@@ -496,7 +501,7 @@ fn queried_names(chain: &RequestChain, tier: usize) -> Vec<String> {
 #[test]
 fn should_search_for_three_digit_episode_number_in_the_same_request() {
     let results = generator().search_requests(&single_episode(1, &[99]));
-    assert_eq!(results.tier_count(), 1);
+    assert_eq!(results.tiers(), 1);
     let names = queried_names(&results, 0);
     assert_eq!(names.len(), 1);
     assert!(names[0].contains(r#""Name":"S01%E%99%""#), "{}", names[0]);
@@ -511,7 +516,7 @@ fn should_wildcard_episode_numbers_below_one_hundred() {
         (99, "S01%E%99%"),
     ] {
         let results = generator().search_requests(&single_episode(1, &[episode]));
-        assert_eq!(results.tier_count(), 1);
+        assert_eq!(results.tiers(), 1);
         let names = queried_names(&results, 0);
         assert_eq!(names.len(), 1);
         assert!(
@@ -526,7 +531,7 @@ fn should_wildcard_episode_numbers_below_one_hundred() {
 fn should_not_wildcard_episode_numbers_over_ninety_nine() {
     for (episode, expected) in [(100, "S01%E100%"), (101, "S01%E101%"), (999, "S01%E999%")] {
         let results = generator().search_requests(&single_episode(1, &[episode]));
-        assert_eq!(results.tier_count(), 1);
+        assert_eq!(results.tiers(), 1);
         let names = queried_names(&results, 0);
         assert_eq!(names.len(), 1);
         assert!(
@@ -540,7 +545,7 @@ fn should_not_wildcard_episode_numbers_over_ninety_nine() {
 #[test]
 fn should_only_wildcard_the_episodes_below_one_hundred_of_a_multi_episode_search() {
     let results = generator().search_requests(&single_episode(1, &[99, 100]));
-    assert_eq!(results.tier_count(), 1);
+    assert_eq!(results.tiers(), 1);
     let names = queried_names(&results, 0);
     assert_eq!(names.len(), 2);
     assert!(names[0].contains(r#""Name":"S01%E%99%""#));
@@ -573,7 +578,7 @@ fn should_fall_back_to_tvrage_id() {
 fn should_not_change_season_search() {
     let criteria = SearchCriteria::Season(season_criteria(vec![(1, 99)]));
     let results = generator().search_requests(&criteria);
-    assert_eq!(results.tier_count(), 1);
+    assert_eq!(results.tiers(), 1);
     let names = queried_names(&results, 0);
     assert_eq!(names.len(), 2);
     assert!(names[0].contains(r#""Name":"Season 1%""#));
@@ -603,7 +608,7 @@ fn should_search_for_three_digit_episode_number_for_anime() {
             is_season_search: false,
         });
         let results = generator().search_requests(&criteria);
-        assert_eq!(results.tier_count(), 1);
+        assert_eq!(results.tiers(), 1);
         let names = queried_names(&results, 0);
         assert!(
             names[0].contains(&format!(r#""Name":"{expected}""#)),
@@ -622,7 +627,7 @@ fn should_search_daily_episode_by_air_date_then_episode() {
         air_date: NaiveDate::from_ymd_opt(2014, 9, 15).unwrap(),
     });
     let results = generator().search_requests(&criteria);
-    assert_eq!(results.tier_count(), 2);
+    assert_eq!(results.tiers(), 2);
     let tier0 = queried_names(&results, 0);
     assert_eq!(tier0.len(), 1);
     assert!(
@@ -641,7 +646,7 @@ fn should_search_daily_season_by_year_then_episodes() {
         year: 2014,
     });
     let results = generator().search_requests(&criteria);
-    assert_eq!(results.tier_count(), 2);
+    assert_eq!(results.tiers(), 2);
     assert!(queried_names(&results, 0)[0].contains(r#""Name":"2014%""#));
     let tier1 = queried_names(&results, 1);
     assert_eq!(tier1.len(), 2);
@@ -683,7 +688,7 @@ fn should_search_specials_by_clean_episode_title() {
 fn recent_requests_page_ten_times_and_use_last_id_tier() {
     let g = generator();
     let chain = g.recent_requests();
-    assert_eq!(chain.tier_count(), 1);
+    assert_eq!(chain.tiers(), 1);
     let pages = &chain.tier(0)[0];
     assert_eq!(pages.len(), 10);
     assert!(pages[9].body.as_deref().unwrap().contains(",100,900]"));
@@ -693,7 +698,7 @@ fn recent_requests_page_ten_times_and_use_last_id_tier() {
     let mut g = generator();
     g.last_recent_torrent_id = Some(1000);
     let chain = g.recent_requests();
-    assert_eq!(chain.tier_count(), 2);
+    assert_eq!(chain.tiers(), 2);
     assert!(queried_names(&chain, 0)[0].contains(r#"{"Id":">=900"}"#));
     assert!(queried_names(&chain, 1)[0].contains(r#"{"Age":"<=86400"}"#));
 }

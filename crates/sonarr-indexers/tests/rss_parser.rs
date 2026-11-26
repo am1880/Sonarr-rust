@@ -1,7 +1,8 @@
 //! Ports of upstream `BasicRssParserFixture` (relative URLs, HTML entities)
 //! and parser-level checks.
 
-use sonarr_indexers::rss_util::{IndexerRequest, IndexerResponse, RssError, RssParser};
+use sonarr_indexers::common::{IndexerRequest, IndexerResponse, RssParser};
+use sonarr_indexers::IndexerError;
 
 fn fixture(path: &str) -> String {
     let full = format!("{}/tests/fixtures/{path}", env!("CARGO_MANIFEST_DIR"));
@@ -52,7 +53,7 @@ fn should_reject_html_responses() {
     let mut r = response("http://x/rss", "<html><body>blocked</body></html>".into());
     r.content_type = Some("text/html; charset=utf-8".into());
     let err = RssParser::new().parse_response(&r).unwrap_err();
-    assert!(matches!(err, RssError::Indexer(m) if m.contains("html content")));
+    assert!(matches!(err, IndexerError::Other(m) if m.contains("html content")));
 }
 
 #[test]
@@ -60,7 +61,7 @@ fn should_reject_unexpected_status() {
     let mut r = response("http://x/rss", String::new());
     r.status = 204;
     let err = RssParser::new().parse_response(&r).unwrap_err();
-    assert!(matches!(err, RssError::Indexer(m) if m.contains("[204]")));
+    assert!(matches!(err, IndexerError::Other(m) if m.contains("[204]")));
 }
 
 #[test]
@@ -68,7 +69,7 @@ fn should_fail_on_invalid_xml() {
     let r = response("http://x/rss", "<rss><channel>".into());
     assert!(matches!(
         RssParser::new().parse_response(&r),
-        Err(RssError::Xml(_))
+        Err(IndexerError::Parse(_))
     ));
 }
 
@@ -79,7 +80,7 @@ fn should_reject_ezrss_placeholder_feed() {
     let err = RssParser::ezrss()
         .parse_response(&response("http://x/rss", xml.into()))
         .unwrap_err();
-    assert!(matches!(err, RssError::Indexer(m) if m == "No results were found"));
+    assert!(matches!(err, IndexerError::Other(m) if m == "No results were found"));
 }
 
 #[test]

@@ -4,11 +4,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use sonarr_indexers::rss_util::{RssError, RssParserKind};
+use sonarr_indexers::common::RssParserKind;
 use sonarr_indexers::torrent_rss::{
     DetectTorrentRssSettings, TorrentRssIndexerParserSettings, TorrentRssIndexerSettings,
     TorrentRssParserFactory,
 };
+use sonarr_indexers::IndexerError;
 
 #[derive(Default)]
 struct MockDetector {
@@ -41,7 +42,7 @@ impl DetectTorrentRssSettings for MockDetector {
     async fn detect(
         &self,
         _settings: &TorrentRssIndexerSettings,
-    ) -> Result<Option<TorrentRssIndexerParserSettings>, RssError> {
+    ) -> Result<Option<TorrentRssIndexerParserSettings>, IndexerError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         Ok(self.result.lock().ok().and_then(|r| r.clone()))
     }
@@ -111,7 +112,7 @@ async fn should_throw_on_failure() {
 
     assert!(matches!(
         factory.get_parser(&settings1()).await,
-        Err(RssError::UnsupportedFeed(_))
+        Err(IndexerError::UnsupportedFeed(_))
     ));
 }
 

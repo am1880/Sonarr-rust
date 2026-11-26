@@ -1,5 +1,7 @@
 //! Generic RSS item parsing: upstream `RssParser`, `TorrentRssParser` and
-//! `EzrssTorrentRssParser` as one configurable struct.
+//! `EzrssTorrentRssParser` as one configurable struct, plus the item helpers
+//! (`GetGuid`, `GetEnclosure`, `PostProcess`, `newznab:attr` lookups, ...)
+//! the Newznab and Torznab parsers build on.
 
 use std::hash::{BuildHasher, Hasher};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -8,14 +10,25 @@ use std::sync::LazyLock;
 use chrono::{DateTime, Utc};
 use regex::Regex;
 
-use super::http::IndexerResponse;
+use super::redact::redact;
+use super::request::IndexerResponse;
 use super::xml::{load_feed_document, XmlDocument, XmlElement};
-use super::{combine_url, html_decode, parse_date, parse_size, RssError};
-use crate::ReleaseInfo;
+use super::{combine_url, html_decode, parse_date, parse_size};
+use crate::{IndexerError, ReleaseInfo};
+
+/// Namespace of `newznab:attr` elements.
+pub const NEWZNAB_NS: &str = "http://www.newznab.com/DTD/2010/feeds/attributes/";
+/// Namespace of `torznab:attr` elements.
+pub const TORZNAB_NS: &str = "http://torznab.com/schemas/2015/feed";
 
 pub const NZB_ENCLOSURE_MIME_TYPE: &str = "application/x-nzb";
 pub const TORRENT_ENCLOSURE_MIME_TYPE: &str = "application/x-bittorrent";
 pub const MAGNET_ENCLOSURE_MIME_TYPE: &str = "application/x-bittorrent;x-scheme-handler/magnet";
+/// Upstream `RssParser.PreferredEnclosureMimeTypes` of the Usenet parsers.
+pub const USENET_ENCLOSURE_MIME_TYPES: &[&str] = &[NZB_ENCLOSURE_MIME_TYPE];
+/// Upstream `TorrentRssParser.PreferredEnclosureMimeTypes`.
+pub const TORRENT_ENCLOSURE_MIME_TYPES: &[&str] =
+    &[TORRENT_ENCLOSURE_MIME_TYPE, MAGNET_ENCLOSURE_MIME_TYPE];
 
 /// Which upstream parser class the configuration corresponds to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -84,21 +97,21 @@ static PEERS: LazyLock<Regex> = LazyLock::new(|| {
 
 /// Per-item failure: `Unsupported` aborts the whole feed (upstream
 /// `UnsupportedFeedException`), anything else only skips the item.
-enum ItemError {
+pub(crate) enum ItemError {
     Unsupported(String),
     Other(String),
 }
 
-impl From<RssError> for ItemError {
-    fn from(e: RssError) -> Self {
+impl From<IndexerError> for ItemError {
+    fn from(e: IndexerError) -> Self {
         match e {
-            RssError::UnsupportedFeed(m) => ItemError::Unsupported(m),
+            IndexerError::UnsupportedFeed(m) => ItemError::Unsupported(m),
             other => ItemError::Other(other.to_string()),
         }
     }
 }
 
-type ItemResult<T> = Result<T, ItemError>;
+pub(crate) type ItemResult<T> = Result<T, ItemError>;
 
 fn not_blank(s: &Option<String>) -> Option<&str> {
     s.as_deref().filter(|v| !v.trim().is_empty())
@@ -139,7 +152,7 @@ fn parse_int_element(e: &XmlElement) -> ItemResult<i32> {
 
 /// A random GUID string (upstream uses `Guid.NewGuid()` for items without a
 /// `guid`).
-fn new_guid() -> String {
+pub(crate) fn new_guid() -> String {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let state = std::collections::hash_map::RandomState::new();
     let n = COUNTER.fetch_add(1, Ordering::Relaxed);
@@ -261,54 +274,39 @@ impl RssParser {
     /// Parses a feed response into releases (upstream `ParseResponse`).
     /// Items that fail to parse are skipped, except for unsupported-feed
     /// problems (such as a missing `pubDate`), which fail the whole feed.
-    pub fn parse_response(&self, response: &IndexerResponse) -> Result<Vec<ReleaseInfo>, RssError> {
+    pub fn parse_response(
+        &self,
+        response: &IndexerResponse,
+    ) -> Result<Vec<ReleaseInfo>, IndexerError> {
         pre_process(response)?;
 
-        let document = load_feed_document(&response.content)?;
+        let document = load_xml_document(response)?;
         let items = document.rss_items();
 
         if self.kind == RssParserKind::Ezrss
             && items.len() == 1
-            && self.title(items[0]) == "No items exist - Try again later"
+            && get_title(items[0]) == "No items exist - Try again later"
         {
-            return Err(RssError::Indexer("No results were found".into()));
+            return Err(IndexerError::Other("No results were found".into()));
         }
 
-        let mut releases = Vec::with_capacity(items.len());
-        for item in items {
-            match self.process_item(item, &response.request.url) {
-                Ok(release) => {
-                    tracing::trace!("Parsed: {}", release.title);
-                    releases.push(release);
-                }
-                Err(ItemError::Unsupported(m)) => return Err(RssError::UnsupportedFeed(m)),
-                Err(ItemError::Other(m)) => {
-                    tracing::error!(
-                        "An error occurred while processing feed item '{}': {}",
-                        item.title(),
-                        m
-                    );
-                }
-            }
-        }
-        Ok(releases)
+        parse_items(&items, response, |item| {
+            self.process_item(item, &response.request.url)
+        })
     }
 
-    /// The RSS items of a response, without the status / content checks
+    /// The RSS document of a response, without the status / content checks
     /// (upstream `TorrentRssParser.GetItems`).
-    pub fn load_document(response: &IndexerResponse) -> Result<XmlDocument, RssError> {
+    pub fn load_document(response: &IndexerResponse) -> Result<XmlDocument, IndexerError> {
         load_feed_document(&response.content)
     }
 
     fn process_item(&self, item: &XmlElement, base_url: &str) -> ItemResult<ReleaseInfo> {
-        let title = self.title(item);
+        let title = get_title(item);
         let mut release = ReleaseInfo {
-            guid: item
-                .element("guid")
-                .map(XmlElement::value)
-                .unwrap_or_else(new_guid),
+            guid: get_guid(item),
             title: title.clone(),
-            publish_date: self.publish_date(item)?,
+            publish_date: get_pub_date(item)?,
             download_url: self.download_url(item, base_url)?.unwrap_or_default(),
             info_url: if self.use_guid_info_url {
                 parse_url(base_url, item.element("guid").map(XmlElement::value))
@@ -341,21 +339,6 @@ impl RssParser {
         Ok(release)
     }
 
-    fn title(&self, item: &XmlElement) -> String {
-        html_decode(&item.try_get_value("title", "Unknown"))
-    }
-
-    fn publish_date(&self, item: &XmlElement) -> ItemResult<DateTime<Utc>> {
-        let date = item.try_get_value("pubDate", "");
-        if date.trim().is_empty() {
-            return Err(ItemError::Unsupported(
-                "Each item in the RSS feed must have a pubDate element with a valid publish date."
-                    .into(),
-            ));
-        }
-        parse_date(&date).map_err(|e| ItemError::Other(e.to_string()))
-    }
-
     fn download_url(&self, item: &XmlElement, base_url: &str) -> ItemResult<Option<String>> {
         if self.use_enclosure_url {
             let enclosure = self.enclosure(item, true)?;
@@ -369,16 +352,7 @@ impl RssParser {
 
     /// All enclosures of an item.
     pub fn enclosures(item: &XmlElement) -> Vec<RssEnclosure> {
-        item.elements("enclosure")
-            .map(|e| RssEnclosure {
-                url: e.attribute("url").map(str::to_string),
-                mime_type: e.attribute("type").map(str::to_string),
-                length: e
-                    .attribute("length")
-                    .and_then(|l| l.parse::<i64>().ok())
-                    .unwrap_or(0),
-            })
-            .collect()
+        get_enclosures(item)
     }
 
     fn enclosure(
@@ -522,11 +496,15 @@ impl RssParser {
     }
 }
 
-/// Upstream `PreProcess`: rejects non-200 (non-5xx) responses and HTML
-/// pages served instead of a feed.
-pub(crate) fn pre_process(response: &IndexerResponse) -> Result<(), RssError> {
-    if response.status != 200 && response.status < 500 {
-        return Err(RssError::Indexer(format!(
+// ---------------------------------------------------------------------------
+// Item helpers shared with the Newznab / Torznab parsers
+// ---------------------------------------------------------------------------
+
+/// Upstream `RssParser.PreProcess`: rejects non-200 (non-5xx) responses and
+/// HTML pages served instead of a feed.
+pub(crate) fn pre_process(response: &IndexerResponse) -> Result<(), IndexerError> {
+    if response.status != 200 && !response.has_http_server_error() {
+        return Err(IndexerError::Other(format!(
             "Indexer API call resulted in an unexpected StatusCode [{}]",
             response.status
         )));
@@ -536,8 +514,8 @@ pub(crate) fn pre_process(response: &IndexerResponse) -> Result<(), RssError> {
         .content_type
         .as_deref()
         .is_some_and(|ct| ct.contains("text/html"));
-    if html && !response.request.accept.contains("text/html") {
-        return Err(RssError::Indexer(
+    if html && !response.request.accept().contains("text/html") {
+        return Err(IndexerError::Other(
             "Indexer responded with html content. Site is likely blocked or unavailable.".into(),
         ));
     }
@@ -545,9 +523,99 @@ pub(crate) fn pre_process(response: &IndexerResponse) -> Result<(), RssError> {
     Ok(())
 }
 
-/// Resolves a feed URL against the request URL; `None` when blank or
-/// unparseable (upstream `ParseUrl`).
-fn parse_url(base_url: &str, value: Option<String>) -> Option<String> {
+/// Upstream `RssParser.LoadXmlDocument`: cleans and parses the body,
+/// logging a (redacted, truncated) excerpt when it is not XML.
+pub(crate) fn load_xml_document(response: &IndexerResponse) -> Result<XmlDocument, IndexerError> {
+    load_feed_document(&response.content).inspect_err(|_| {
+        let sample: String = response.content.chars().take(512).collect();
+        tracing::debug!(
+            "Truncated response content (originally {} characters): {}",
+            response.content.len(),
+            redact(&sample)
+        );
+    })
+}
+
+/// Upstream `ParseResponse`'s item loop: items that fail are logged and
+/// skipped, an unsupported-feed problem fails the whole response.
+pub(crate) fn parse_items(
+    items: &[&XmlElement],
+    response: &IndexerResponse,
+    mut process: impl FnMut(&XmlElement) -> ItemResult<ReleaseInfo>,
+) -> Result<Vec<ReleaseInfo>, IndexerError> {
+    let mut releases = Vec::with_capacity(items.len());
+    for item in items {
+        match process(item) {
+            Ok(release) => {
+                tracing::trace!("Parsed: {}", release.title);
+                releases.push(release);
+            }
+            Err(ItemError::Unsupported(m)) => return Err(IndexerError::UnsupportedFeed(m)),
+            Err(ItemError::Other(m)) => tracing::error!(
+                "An error occurred while processing feed item '{}' from {}: {}",
+                item.title(),
+                response.request.redacted_url(),
+                m
+            ),
+        }
+    }
+    Ok(releases)
+}
+
+/// Upstream `GetGuid`: the `guid` element or a random GUID.
+pub(crate) fn get_guid(item: &XmlElement) -> String {
+    item.element("guid")
+        .map(XmlElement::value)
+        .unwrap_or_else(new_guid)
+}
+
+/// Upstream `GetTitle`: the `title` element (`"Unknown"`), HTML decoded.
+pub(crate) fn get_title(item: &XmlElement) -> String {
+    html_decode(&item.title())
+}
+
+/// Upstream `RssParser.GetPublishDate`: the `pubDate` element, required.
+pub(crate) fn get_pub_date(item: &XmlElement) -> ItemResult<DateTime<Utc>> {
+    let date = item.try_get_value("pubDate", "");
+    if date.trim().is_empty() {
+        return Err(ItemError::Unsupported(
+            "Each item in the RSS feed must have a pubDate element with a valid publish date."
+                .into(),
+        ));
+    }
+    parse_date(&date).map_err(|e| ItemError::Other(e.to_string()))
+}
+
+/// All `<enclosure>` elements of an item (upstream `GetEnclosures`).
+pub(crate) fn get_enclosures(item: &XmlElement) -> Vec<RssEnclosure> {
+    item.elements("enclosure")
+        .map(|e| RssEnclosure {
+            url: e.attribute("url").map(str::to_string),
+            mime_type: e.attribute("type").map(str::to_string),
+            length: e
+                .attribute("length")
+                .and_then(|l| l.trim().parse::<i64>().ok())
+                .unwrap_or(0),
+        })
+        .collect()
+}
+
+/// Upstream `GetEnclosure` with `enforceMimeType = true`: the first
+/// enclosure of the first preferred MIME type present.
+pub(crate) fn preferred_enclosure(item: &XmlElement, preferred: &[&str]) -> Option<RssEnclosure> {
+    let enclosures = get_enclosures(item);
+    preferred.iter().find_map(|wanted| {
+        enclosures
+            .iter()
+            .find(|e| e.mime_type.as_deref() == Some(*wanted))
+            .cloned()
+    })
+}
+
+/// Upstream `ParseUrl`: resolves a feed URL against the request URL
+/// (upstream `HttpUri + HttpUri`); `None` when blank or unparseable.
+/// Absolute URLs, `magnet:` links included, are returned unchanged.
+pub(crate) fn parse_url(base_url: &str, value: Option<String>) -> Option<String> {
     let value = value?;
     let value = value.trim();
     if value.is_empty() {
@@ -558,6 +626,114 @@ fn parse_url(base_url: &str, value: Option<String>) -> Option<String> {
         Err(_) => {
             tracing::debug!("Failed to parse url in feed item, ignoring.");
             None
+        }
+    }
+}
+
+/// Upstream `TrimEnd(string)`: removes one trailing occurrence of `suffix`.
+pub(crate) fn trim_end_str<'a>(value: &'a str, suffix: &str) -> &'a str {
+    value.strip_suffix(suffix).unwrap_or(value)
+}
+
+/// Upstream `PostProcess` of the Newznab / Torznab parsers: when no
+/// enclosure has a preferred type, warn, and reject the page (return
+/// `false`) if it carries the other protocol's enclosures.
+pub(crate) fn post_process(
+    items: &[&XmlElement],
+    response: &IndexerResponse,
+    expected: &str,
+    preferred: &[&str],
+    other_protocol: &[&str],
+    other_indexer: &str,
+) -> bool {
+    let mut types: Vec<String> = Vec::new();
+    for item in items {
+        for enclosure in get_enclosures(item) {
+            if let Some(t) = enclosure.mime_type {
+                if !types.contains(&t) {
+                    types.push(t);
+                }
+            }
+        }
+    }
+
+    let Some(first) = types.first() else {
+        return true;
+    };
+    if types.iter().any(|t| preferred.contains(&t.as_str())) {
+        return true;
+    }
+
+    let url = response.request.redacted_url();
+    if types.iter().any(|t| other_protocol.contains(&t.as_str())) {
+        tracing::warn!(
+            "{} does not contain {}, found {}, did you intend to add a {} indexer?",
+            url,
+            expected,
+            first,
+            other_indexer
+        );
+        return false;
+    }
+
+    tracing::warn!("{} does not contain {}, found {}.", url, expected, first);
+    true
+}
+
+/// The `name`/`value` attributes of an item in one namespace
+/// (`newznab:attr` / `torznab:attr`).
+pub(crate) struct NsAttributes<'a> {
+    attrs: Vec<(&'a str, &'a str)>,
+}
+
+impl<'a> NsAttributes<'a> {
+    pub fn new(item: &'a XmlElement, ns: &'a str) -> Self {
+        let attrs = item
+            .elements_ns(Some(ns), "attr")
+            .filter_map(|e| Some((e.attribute("name")?, e.attribute("value")?)))
+            .collect();
+        Self { attrs }
+    }
+
+    /// First value of `key` (case-insensitive), or `""` (upstream
+    /// `TryGet{Newznab,Torznab}Attribute`).
+    pub fn get(&self, key: &str) -> &'a str {
+        self.attrs
+            .iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case(key))
+            .map(|(_, v)| *v)
+            .unwrap_or("")
+    }
+
+    /// All values of `key` (case-insensitive).
+    pub fn get_all(&self, key: &str) -> Vec<&'a str> {
+        self.attrs
+            .iter()
+            .filter(|(name, _)| name.eq_ignore_ascii_case(key))
+            .map(|(_, v)| *v)
+            .collect()
+    }
+
+    /// Upstream `GetTvdbId` / `GetTvRageId`: an integer attribute or 0.
+    pub fn get_int_or_zero(&self, key: &str) -> i32 {
+        self.get(key).trim().parse().unwrap_or(0)
+    }
+
+    /// Upstream `GetImdbId`: `tt` + zero padded number when positive.
+    pub fn get_imdb_id(&self) -> Option<String> {
+        match self.get("imdb").trim().parse::<i32>() {
+            Ok(id) if id > 0 => Some(format!("tt{id:07}")),
+            _ => None,
+        }
+    }
+
+    /// Upstream `GetSize`: the `size` attribute.
+    pub fn get_size(&self) -> Option<i64> {
+        let size = self.get("size").trim();
+        if size.is_empty() {
+            None
+        } else {
+            size.parse().ok()
         }
     }
 }
@@ -579,6 +755,26 @@ mod tests {
         );
         assert_eq!(magnet_info_hash("magnet:?dn=x"), None);
         assert_eq!(magnet_info_hash("http://x"), None);
+    }
+
+    #[test]
+    fn resolves_urls() {
+        let base = "http://indexer.local/api?t=tvsearch&apikey=secret";
+        let p = |v: &str| parse_url(base, Some(v.to_string()));
+        assert_eq!(
+            p("details/1").as_deref(),
+            Some("http://indexer.local/details/1")
+        );
+        assert_eq!(
+            p("/getnzb/1.nzb").as_deref(),
+            Some("http://indexer.local/getnzb/1.nzb")
+        );
+        assert_eq!(
+            p("magnet:?xt=urn:btih:abc&dn=x").as_deref(),
+            Some("magnet:?xt=urn:btih:abc&dn=x")
+        );
+        assert_eq!(p("  "), None);
+        assert_eq!(parse_url(base, None), None);
     }
 
     #[test]

@@ -1,28 +1,25 @@
 //! FileList.io indexer (JSON API), ported from upstream
 //! `NzbDrone.Core/Indexers/FileList`.
 
-use std::time::Duration;
-
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::broadcasthenet::support::{
-    self, as_bool, as_i32, as_i64, as_string, build_url, escape_data_string, field, format_imdb,
-    null_default, parse_date, validate_root_url, Fetcher,
+use crate::common::dates::parse_json_date;
+use crate::common::json::{as_bool, as_i32, as_i64, as_string, field, format_imdb};
+use crate::common::url::{build_url, escape_data_string};
+use crate::common::validation::{validate_not_empty, validate_root_url};
+use crate::common::{
+    null_as_default, HttpIndexerBase, IndexerRequest, IndexerResponse, PageableRequest,
+    RequestChain, RequestGenerator, SeedCriteriaSettings, ValidationFailure, ValidationResult,
+    ACCEPT_JSON as JSON, MINIMUM_SEEDERS,
 };
 use crate::{
-    DownloadProtocol, Indexer, IndexerError, IndexerFlags, ReleaseInfo, SearchCriteria,
-    SearchCriteriaBase, SearchMode,
-};
-
-pub use crate::broadcasthenet::support::{
-    HttpMethod, HttpResponse, IndexerDefinition, IndexerRequest, PageableRequest, RequestChain,
-    SeedCriteriaSettings, ValidationFailure, MINIMUM_SEEDERS,
+    delegate_to_base, DownloadProtocol, Indexer, IndexerDefinition, IndexerError, IndexerFlags,
+    ReleaseInfo, SearchCriteria, SearchCriteriaBase, SearchMode,
 };
 
 const DEFAULT_BASE_URL: &str = "https://filelist.io";
-const JSON: &str = "application/json";
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -58,24 +55,27 @@ impl FileListCategory {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct FileListSettings {
-    #[serde(deserialize_with = "null_default")]
+    #[serde(deserialize_with = "null_as_default")]
     pub username: String,
-    #[serde(deserialize_with = "null_default")]
+    #[serde(deserialize_with = "null_as_default")]
     pub passkey: String,
-    #[serde(deserialize_with = "null_default")]
+    #[serde(deserialize_with = "null_as_default")]
     pub multi_languages: Vec<i32>,
-    #[serde(deserialize_with = "null_default")]
+    #[serde(deserialize_with = "null_as_default")]
     pub base_url: String,
-    #[serde(deserialize_with = "null_default")]
+    #[serde(deserialize_with = "null_as_default")]
     pub categories: Vec<i32>,
-    #[serde(deserialize_with = "null_default")]
+    #[serde(deserialize_with = "null_as_default")]
     pub anime_categories: Vec<i32>,
+    #[serde(deserialize_with = "null_as_default")]
     pub minimum_seeders: i32,
-    #[serde(deserialize_with = "null_default")]
+    #[serde(deserialize_with = "null_as_default")]
     pub seed_criteria: SeedCriteriaSettings,
+    #[serde(deserialize_with = "null_as_default")]
     pub reject_blocklisted_torrent_hashes_while_grabbing: bool,
+    #[serde(deserialize_with = "null_as_default")]
     pub reject_torrent_files_with_blocked_extensions_while_grabbing: bool,
-    #[serde(deserialize_with = "null_default")]
+    #[serde(deserialize_with = "null_as_default")]
     pub fail_downloads: Vec<i32>,
 }
 
@@ -103,21 +103,18 @@ impl Default for FileListSettings {
 
 impl FileListSettings {
     /// Upstream `FileListSettingsValidator`.
-    pub fn validate(&self) -> Vec<ValidationFailure> {
-        let mut out = validate_root_url("baseUrl", &self.base_url);
-        if self.username.trim().is_empty() {
-            out.push(ValidationFailure::error("username", "must not be empty"));
-        }
-        if self.passkey.trim().is_empty() {
-            out.push(ValidationFailure::error("passkey", "must not be empty"));
-        }
+    pub fn validate(&self) -> ValidationResult {
+        let mut out = ValidationResult::new();
+        validate_root_url("BaseUrl", &self.base_url, &mut out);
+        validate_not_empty("Username", &self.username, &mut out);
+        validate_not_empty("Passkey", &self.passkey, &mut out);
         if self.categories.is_empty() && self.anime_categories.is_empty() {
             out.push(ValidationFailure::error(
                 "",
                 "Either 'Categories' or 'Anime Categories' must be provided",
             ));
         }
-        out.extend(self.seed_criteria.validate(0.0, 0, 0));
+        out.extend_nested("SeedCriteria", self.seed_criteria.validate());
         out
     }
 }
@@ -136,9 +133,11 @@ impl FileListRequestGenerator {
     pub fn new(settings: FileListSettings) -> Self {
         Self { settings }
     }
+}
 
+impl RequestGenerator for FileListRequestGenerator {
     /// Upstream `GetRecentRequests`.
-    pub fn recent_requests(&self) -> RequestChain {
+    fn recent_requests(&self) -> RequestChain {
         let mut chain = RequestChain::new();
         let categories: Vec<i32> = self
             .settings
@@ -152,7 +151,7 @@ impl FileListRequestGenerator {
     }
 
     /// Upstream `GetSearchRequests` for every criteria type.
-    pub fn search_requests(&self, criteria: &SearchCriteria) -> RequestChain {
+    fn search_requests(&self, criteria: &SearchCriteria) -> RequestChain {
         let mut chain = RequestChain::new();
         let base = criteria.base();
         let cats = &self.settings.categories;
@@ -200,7 +199,9 @@ impl FileListRequestGenerator {
         }
         chain
     }
+}
 
+impl FileListRequestGenerator {
     /// The single-episode / season pattern: ids first (unless title-only),
     /// titles in the same tier when title-only, else as a fallback tier.
     fn standard_search(
@@ -301,7 +302,7 @@ impl FileListRequestGenerator {
 /// Upstream `FileListParser.ParseResponse`.
 pub fn parse_response(
     settings: &FileListSettings,
-    response: &HttpResponse,
+    response: &IndexerResponse,
 ) -> Result<Vec<ReleaseInfo>, IndexerError> {
     if response.status != 200 {
         return Err(IndexerError::HttpStatus {
@@ -369,7 +370,7 @@ pub fn parse_response(
             seeders: Some(seeders),
             peers: Some(leechers + seeders),
             publish_date: as_string(field(t, "upload_date"))
-                .and_then(|d| parse_date(&d))
+                .and_then(|d| parse_json_date(&d))
                 .unwrap_or_default(),
             indexer_flags: flags,
             imdb_id,
@@ -385,33 +386,28 @@ pub fn parse_response(
 
 /// The FileList indexer (upstream `FileList`).
 pub struct FileList {
-    definition: IndexerDefinition,
+    base: HttpIndexerBase,
     settings: FileListSettings,
-    fetcher: Fetcher,
 }
 
 impl FileList {
+    /// Upstream implementation name (`Indexers.Implementation`).
+    pub const IMPLEMENTATION: &'static str = "FileList";
+    pub const DISPLAY_NAME: &'static str = "FileList";
+
     pub fn new(
         definition: IndexerDefinition,
         settings: FileListSettings,
-    ) -> Result<Self, IndexerError> {
-        Ok(Self {
-            definition,
+        client: reqwest::Client,
+    ) -> Self {
+        Self::from_base(
+            HttpIndexerBase::new(definition, client, DownloadProtocol::Torrent),
             settings,
-            fetcher: Fetcher::new(crate::common::http_client()?, support::DEFAULT_RATE_LIMIT),
-        })
+        )
     }
 
-    /// Replaces the HTTP client.
-    pub fn with_client(mut self, client: reqwest::Client) -> Self {
-        self.fetcher.set_client(client);
-        self
-    }
-
-    /// Overrides the minimum delay between requests (default 2s).
-    pub fn with_rate_limit(mut self, rate_limit: Duration) -> Self {
-        self.fetcher.set_rate_limit(rate_limit);
-        self
+    pub fn from_base(base: HttpIndexerBase, settings: FileListSettings) -> Self {
+        Self { base, settings }
     }
 
     pub fn settings(&self) -> &FileListSettings {
@@ -428,27 +424,22 @@ impl FileList {
         recent: bool,
     ) -> Result<Vec<ReleaseInfo>, IndexerError> {
         let settings = &self.settings;
-        let parse = |_: &IndexerRequest, r: &HttpResponse| parse_response(settings, r);
-        let state = recent.then_some(support::RecentState { last_release: None });
+        let parse = |r: &IndexerResponse| parse_response(settings, r);
         // Upstream FileList has no paging (PageSize 0).
-        let mut releases = support::fetch_releases(
-            &self.fetcher,
-            chain,
-            0,
-            state,
-            &self.definition.name,
-            &parse,
-        )
-        .await?;
-        support::apply_definition(&mut releases, &self.definition, DownloadProtocol::Torrent);
-        Ok(releases)
+        self.base.fetch_releases(chain, 0, recent, &parse).await
     }
 }
 
 #[async_trait]
 impl Indexer for FileList {
+    delegate_to_base!(base);
+
     fn name(&self) -> &str {
-        "FileList"
+        Self::DISPLAY_NAME
+    }
+
+    fn implementation(&self) -> &'static str {
+        Self::IMPLEMENTATION
     }
 
     fn protocol(&self) -> DownloadProtocol {
@@ -473,10 +464,15 @@ impl Indexer for FileList {
         self.run(&chain, false).await
     }
 
-    async fn test(&self) -> Result<(), IndexerError> {
+    fn validate(&self) -> ValidationResult {
+        self.settings.validate()
+    }
+
+    async fn test(&self) -> Result<Vec<ValidationFailure>, IndexerError> {
         let chain = self.request_generator().recent_requests();
         let settings = &self.settings;
-        let parse = |_: &IndexerRequest, r: &HttpResponse| parse_response(settings, r);
-        support::test_connection(&self.fetcher, &chain, &parse).await
+        let parse = |r: &IndexerResponse| parse_response(settings, r);
+        self.base.test_connection(&chain, &parse).await?;
+        Ok(Vec::new())
     }
 }

@@ -8,22 +8,28 @@ mod parser;
 mod settings;
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use async_trait::async_trait;
 
 pub use parser::parse_torznab_response;
-pub use settings::{SeedCriteriaSettings, TorznabSettings, DEFAULT_MINIMUM_SEEDERS};
+pub use settings::TorznabSettings;
 
+use crate::common::{HttpIndexerBase, ValidationFailure, ValidationResult};
 use crate::newznab::provider::ProviderCore;
 use crate::newznab::{
-    category_field_select_options, CategoryFieldSelectOption, IndexerDefinition,
-    NewznabCapabilities, NewznabCapabilitiesProvider, ValidationFailure,
+    category_field_select_options, CategoryFieldSelectOption, NewznabCapabilities,
+    NewznabCapabilitiesProvider,
 };
-use crate::{DownloadProtocol, Indexer, IndexerError, ReleaseInfo, SearchCriteria};
+use crate::{
+    delegate_to_base, DownloadProtocol, Indexer, IndexerDefinition, IndexerError, ReleaseInfo,
+    SearchCriteria,
+};
 
 /// Upstream `IndexerValidationJackettAllNotSupported`.
 pub const JACKETT_ALL_WARNING: &str =
+    "Jackett's all endpoint is not supported, please add indexers individually";
+/// Upstream `IndexerValidationJackettAllNotSupportedHelpText`.
+pub const JACKETT_ALL_HELP_TEXT: &str =
     "Jackett's all endpoint is not supported, please add indexers individually";
 
 /// A Torznab indexer (upstream `Torznab`).
@@ -36,6 +42,7 @@ pub struct Torznab {
 impl Torznab {
     /// Upstream implementation name.
     pub const IMPLEMENTATION: &'static str = "Torznab";
+    pub const DISPLAY_NAME: &'static str = "Torznab";
 
     /// Creates an indexer. `capabilities` should be shared between all
     /// Newznab/Torznab indexers so `t=caps` results are cached.
@@ -45,55 +52,41 @@ impl Torznab {
         client: reqwest::Client,
         capabilities: Arc<NewznabCapabilitiesProvider>,
     ) -> Self {
-        Self {
-            core: ProviderCore::new(definition, client, capabilities, DownloadProtocol::Torrent),
+        Self::from_base(
+            HttpIndexerBase::new(definition, client, DownloadProtocol::Torrent),
             settings,
-        }
+            capabilities,
+        )
     }
 
-    /// Creates an indexer with the default HTTP client and its own
-    /// capabilities cache.
-    pub fn with_defaults(
+    /// Creates an indexer with its own capabilities cache.
+    pub fn with_default_capabilities(
         definition: IndexerDefinition,
         settings: TorznabSettings,
-    ) -> Result<Self, IndexerError> {
-        let client = crate::common::http_client()?;
+        client: reqwest::Client,
+    ) -> Self {
         let caps = Arc::new(NewznabCapabilitiesProvider::new(client.clone()));
-        Ok(Self::new(definition, settings, client, caps))
+        Self::new(definition, settings, client, caps)
+    }
+
+    pub fn from_base(
+        base: HttpIndexerBase,
+        settings: TorznabSettings,
+        capabilities: Arc<NewznabCapabilitiesProvider>,
+    ) -> Self {
+        Self {
+            core: ProviderCore::new(base, capabilities),
+            settings,
+        }
     }
 
     pub fn settings(&self) -> &TorznabSettings {
         &self.settings
     }
 
-    pub fn definition(&self) -> &IndexerDefinition {
-        &self.core.definition
-    }
-
-    /// Minimum interval between requests to this indexer (default 2s).
-    pub fn set_rate_limit(&self, interval: Duration) {
-        self.core.rate_limiter.set_interval(interval);
-    }
-
     /// Maximum pages fetched per query (default 30).
     pub fn set_max_pages(&mut self, max_pages: usize) {
         self.core.max_pages = max_pages;
-    }
-
-    /// The newest release seen by the last RSS sync.
-    pub fn last_rss_release(&self) -> Option<ReleaseInfo> {
-        self.core
-            .last_rss_release
-            .lock()
-            .ok()
-            .and_then(|g| g.clone())
-    }
-
-    /// Restores the RSS sync state (e.g. from the indexer status table).
-    pub fn set_last_rss_release(&self, release: Option<ReleaseInfo>) {
-        if let Ok(mut g) = self.core.last_rss_release.lock() {
-            *g = release;
-        }
     }
 
     /// Page size from the indexer's capabilities (upstream `PageSize`).
@@ -115,11 +108,6 @@ impl Torznab {
         category_field_select_options(caps.as_ref().map(|c| c.categories.as_slice()))
     }
 
-    /// Settings validation (upstream `TorznabSettingsValidator`).
-    pub fn validate(&self) -> Vec<ValidationFailure> {
-        self.settings.validate()
-    }
-
     /// Upstream `JackettAll`: a warning when the settings point at Jackett's
     /// aggregate endpoint.
     pub fn jackett_all_warning(&self) -> Option<ValidationFailure> {
@@ -128,24 +116,22 @@ impl Torznab {
         let hit = MARKERS
             .iter()
             .any(|m| s.api_path.contains(m) || s.base_url.contains(m));
-        hit.then(|| ValidationFailure::warning("ApiPath", JACKETT_ALL_WARNING))
-    }
-
-    /// Like [`Indexer::test`], but also returns warnings (such as the
-    /// Jackett "all" endpoint warning) when the test passes.
-    pub async fn test_with_warnings(&self) -> Result<Vec<ValidationFailure>, IndexerError> {
-        self.core
-            .test_connection(&self.settings.newznab, &parse_torznab_response)
-            .await?;
-        let warnings: Vec<ValidationFailure> = self.jackett_all_warning().into_iter().collect();
-        self.core.test_capabilities(&self.settings.newznab).await?;
-        Ok(warnings)
+        hit.then(|| {
+            ValidationFailure::warning("ApiPath", JACKETT_ALL_WARNING)
+                .with_detailed_description(JACKETT_ALL_HELP_TEXT)
+        })
     }
 }
 
 #[async_trait]
 impl Indexer for Torznab {
+    delegate_to_base!(core.base);
+
     fn name(&self) -> &str {
+        Self::DISPLAY_NAME
+    }
+
+    fn implementation(&self) -> &'static str {
         Self::IMPLEMENTATION
     }
 
@@ -175,10 +161,19 @@ impl Indexer for Torznab {
             .await
     }
 
-    /// Tests connectivity and capabilities. The Jackett "all" endpoint is
-    /// only a warning upstream, so it does not fail this; see
-    /// [`Torznab::test_with_warnings`].
-    async fn test(&self) -> Result<(), IndexerError> {
-        self.test_with_warnings().await.map(|_| ())
+    /// Upstream `TorznabSettingsValidator`.
+    fn validate(&self) -> ValidationResult {
+        self.settings.validate()
+    }
+
+    /// Upstream `Torznab.Test`: `TestConnection`, then the Jackett "all"
+    /// endpoint warning, then `TestCapabilities`.
+    async fn test(&self) -> Result<Vec<ValidationFailure>, IndexerError> {
+        self.core
+            .test_connection(&self.settings.newznab, &parse_torznab_response)
+            .await?;
+        let warnings: Vec<ValidationFailure> = self.jackett_all_warning().into_iter().collect();
+        self.core.test_capabilities(&self.settings.newznab).await?;
+        Ok(warnings)
     }
 }

@@ -1,9 +1,7 @@
 //! BroadcasTheNet indexer (JSON-RPC API), ported from upstream
 //! `NzbDrone.Core/Indexers/BroadcastheNet`.
 
-pub(crate) mod support;
-
-use std::sync::{LazyLock, Mutex};
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -12,18 +10,17 @@ use serde::de::{MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
+use crate::common::dates::from_unix;
+use crate::common::json::{as_i32, as_i64, as_string, field, format_imdb};
+use crate::common::validation::{validate_not_empty, validate_root_url};
+use crate::common::{
+    null_as_default, HttpIndexerBase, IndexerRequest, IndexerResponse, PageableRequest,
+    RequestChain, RequestGenerator, SeedCriteriaSettings, ValidationFailure, ValidationResult,
+    MINIMUM_SEEDERS,
+};
 use crate::{
-    clean_scene_title, DownloadProtocol, Indexer, IndexerError, IndexerFlags, ReleaseInfo,
-    SearchCriteria, SearchCriteriaBase, SearchEpisodeInfo,
-};
-
-use support::{
-    as_i32, as_i64, as_string, field, format_imdb, from_unix, null_default, validate_root_url,
-    Fetcher, RecentState,
-};
-pub use support::{
-    escape_data_string, HttpMethod, HttpResponse, IndexerDefinition, IndexerRequest,
-    PageableRequest, RequestChain, SeedCriteriaSettings, ValidationFailure, MINIMUM_SEEDERS,
+    clean_scene_title, delegate_to_base, DownloadProtocol, Indexer, IndexerDefinition,
+    IndexerError, IndexerFlags, ReleaseInfo, SearchCriteria, SearchCriteriaBase, SearchEpisodeInfo,
 };
 
 /// Upstream `BroadcastheNet.PageSize`.
@@ -43,18 +40,21 @@ const DEFAULT_BASE_URL: &str = "https://api.broadcasthe.net/";
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct BroadcastheNetSettings {
-    #[serde(deserialize_with = "null_default")]
+    #[serde(deserialize_with = "null_as_default")]
     pub base_url: String,
-    #[serde(deserialize_with = "null_default")]
+    #[serde(deserialize_with = "null_as_default")]
     pub api_key: String,
+    #[serde(deserialize_with = "null_as_default")]
     pub minimum_seeders: i32,
-    #[serde(deserialize_with = "null_default")]
+    #[serde(deserialize_with = "null_as_default")]
     pub seed_criteria: SeedCriteriaSettings,
+    #[serde(deserialize_with = "null_as_default")]
     pub reject_blocklisted_torrent_hashes_while_grabbing: bool,
+    #[serde(deserialize_with = "null_as_default")]
     pub reject_torrent_files_with_blocked_extensions_while_grabbing: bool,
-    #[serde(deserialize_with = "null_default")]
+    #[serde(deserialize_with = "null_as_default")]
     pub multi_languages: Vec<i32>,
-    #[serde(deserialize_with = "null_default")]
+    #[serde(deserialize_with = "null_as_default")]
     pub fail_downloads: Vec<i32>,
 }
 
@@ -75,12 +75,15 @@ impl Default for BroadcastheNetSettings {
 
 impl BroadcastheNetSettings {
     /// Upstream `BroadcastheNetSettingsValidator`.
-    pub fn validate(&self) -> Vec<ValidationFailure> {
-        let mut out = validate_root_url("baseUrl", &self.base_url);
-        if self.api_key.trim().is_empty() {
-            out.push(ValidationFailure::error("apiKey", "must not be empty"));
-        }
-        out.extend(self.seed_criteria.validate(1.0, 24 * 60, 5 * 24 * 60));
+    pub fn validate(&self) -> ValidationResult {
+        let mut out = ValidationResult::new();
+        validate_root_url("BaseUrl", &self.base_url, &mut out);
+        validate_not_empty("ApiKey", &self.api_key, &mut out);
+        out.extend_nested(
+            "SeedCriteria",
+            self.seed_criteria
+                .validate_with_minimums(1.0, 24 * 60, 5 * 24 * 60),
+        );
         out
     }
 }
@@ -177,9 +180,11 @@ impl BroadcastheNetRequestGenerator {
             last_recent_torrent_id: None,
         }
     }
+}
 
+impl RequestGenerator for BroadcastheNetRequestGenerator {
     /// Upstream `GetRecentRequests`.
-    pub fn recent_requests(&self) -> RequestChain {
+    fn recent_requests(&self) -> RequestChain {
         let mut chain = RequestChain::new();
         if let Some(last) = self.last_recent_torrent_id.filter(|id| *id > 0) {
             chain.add(self.paged_requests(&BroadcastheNetTorrentQuery {
@@ -196,7 +201,7 @@ impl BroadcastheNetRequestGenerator {
     }
 
     /// Upstream `GetSearchRequests` for every criteria type.
-    pub fn search_requests(&self, criteria: &SearchCriteria) -> RequestChain {
+    fn search_requests(&self, criteria: &SearchCriteria) -> RequestChain {
         let mut chain = RequestChain::new();
         let base = criteria.base();
         let Some(params) = series_parameters(base) else {
@@ -268,7 +273,9 @@ impl BroadcastheNetRequestGenerator {
         }
         chain
     }
+}
 
+impl BroadcastheNetRequestGenerator {
     fn add_episode_fallbacks(
         &self,
         chain: &mut RequestChain,
@@ -294,7 +301,7 @@ impl BroadcastheNetRequestGenerator {
                     self.page_size,
                     rpc_id()
                 );
-                let mut req = IndexerRequest::post(self.settings.base_url.clone(), body);
+                let mut req = IndexerRequest::post(&self.settings.base_url, body);
                 req.content_type = Some("application/json".to_string());
                 req.suppress_http_error = true;
                 // Upstream's summary includes the API key; it is redacted here.
@@ -406,10 +413,7 @@ struct RpcResult {
 const LIMIT_MESSAGE: &str = "Cannot do more than 150 API requests per hour.";
 
 /// Upstream `BroadcastheNetParser.ParseResponse`.
-pub fn parse_response(
-    request: &IndexerRequest,
-    response: &HttpResponse,
-) -> Result<Vec<ReleaseInfo>, IndexerError> {
+pub fn parse_response(response: &IndexerResponse) -> Result<Vec<ReleaseInfo>, IndexerError> {
     match response.status {
         401 => {
             return Err(IndexerError::Auth(
@@ -482,7 +486,7 @@ pub fn parse_response(
         return Ok(Vec::new());
     }
 
-    let protocol = format!("{}:", request.scheme());
+    let protocol = format!("{}:", response.request.scheme());
     let mut out = Vec::new();
     for torrent in torrents.0 {
         let Some(obj) = torrent.as_object() else {
@@ -562,101 +566,60 @@ fn parse_torrent(obj: &serde_json::Map<String, Value>, protocol: &str) -> Releas
 
 /// The BroadcasTheNet indexer (upstream `BroadcastheNet`).
 pub struct BroadcastheNet {
-    definition: IndexerDefinition,
+    base: HttpIndexerBase,
     settings: BroadcastheNetSettings,
-    fetcher: Fetcher,
-    last_rss_release: Mutex<Option<ReleaseInfo>>,
 }
 
 impl BroadcastheNet {
+    /// Upstream implementation name (`Indexers.Implementation`).
+    pub const IMPLEMENTATION: &'static str = "BroadcastheNet";
+    /// Upstream `Name`.
+    pub const DISPLAY_NAME: &'static str = "BroadcasTheNet";
+
+    /// An indexer with upstream's 5s rate limit.
     pub fn new(
         definition: IndexerDefinition,
         settings: BroadcastheNetSettings,
-    ) -> Result<Self, IndexerError> {
-        Ok(Self {
-            definition,
+        client: reqwest::Client,
+    ) -> Self {
+        Self::from_base(
+            HttpIndexerBase::new(definition, client, DownloadProtocol::Torrent)
+                .with_rate_limit(RATE_LIMIT),
             settings,
-            fetcher: Fetcher::new(crate::common::http_client()?, RATE_LIMIT),
-            last_rss_release: Mutex::new(None),
-        })
+        )
     }
 
-    /// Replaces the HTTP client.
-    pub fn with_client(mut self, client: reqwest::Client) -> Self {
-        self.fetcher.set_client(client);
-        self
-    }
-
-    /// Overrides the minimum delay between requests (default 5s).
-    pub fn with_rate_limit(mut self, rate_limit: Duration) -> Self {
-        self.fetcher.set_rate_limit(rate_limit);
-        self
+    /// Wraps a prepared base (its rate limit is left as configured).
+    pub fn from_base(base: HttpIndexerBase, settings: BroadcastheNetSettings) -> Self {
+        Self { base, settings }
     }
 
     pub fn settings(&self) -> &BroadcastheNetSettings {
         &self.settings
     }
 
-    /// Sets the newest release of the previous RSS sync (upstream
-    /// `IndexerStatusService.GetLastRssSyncReleaseInfo`). Its `BTN-<id>`
-    /// guid narrows the next recent-feed query.
-    pub fn set_last_rss_sync_release(&self, release: Option<ReleaseInfo>) {
-        if let Ok(mut guard) = self.last_rss_release.lock() {
-            *guard = release;
-        }
-    }
-
-    /// The newest release seen by the last RSS sync, for persisting
-    /// (upstream `UpdateRssSyncStatus`).
-    pub fn last_rss_sync_release(&self) -> Option<ReleaseInfo> {
-        self.last_rss_release.lock().ok().and_then(|g| g.clone())
-    }
-
-    /// Upstream `GetRequestGenerator`.
+    /// Upstream `GetRequestGenerator`: the `BTN-<id>` guid of the previous
+    /// RSS sync's newest release narrows the next recent-feed query.
     pub fn request_generator(&self) -> BroadcastheNetRequestGenerator {
         let mut generator = BroadcastheNetRequestGenerator::new(self.settings.clone());
         generator.last_recent_torrent_id = self
+            .base
             .last_rss_sync_release()
             .and_then(|r| r.guid.replace("BTN-", "").parse::<i32>().ok());
         generator
-    }
-
-    async fn run(
-        &self,
-        chain: &RequestChain,
-        recent: bool,
-    ) -> Result<Vec<ReleaseInfo>, IndexerError> {
-        let last = if recent {
-            self.last_rss_sync_release()
-        } else {
-            None
-        };
-        let state = recent.then_some(RecentState {
-            last_release: last.as_ref(),
-        });
-        let mut releases = support::fetch_releases(
-            &self.fetcher,
-            chain,
-            PAGE_SIZE,
-            state,
-            &self.definition.name,
-            &parse_response,
-        )
-        .await?;
-        support::apply_definition(&mut releases, &self.definition, DownloadProtocol::Torrent);
-        if recent {
-            if let Some(newest) = support::newest_release(&releases) {
-                self.set_last_rss_sync_release(Some(newest));
-            }
-        }
-        Ok(releases)
     }
 }
 
 #[async_trait]
 impl Indexer for BroadcastheNet {
+    delegate_to_base!(base);
+
     fn name(&self) -> &str {
-        "BroadcasTheNet"
+        Self::DISPLAY_NAME
+    }
+
+    fn implementation(&self) -> &'static str {
+        Self::IMPLEMENTATION
     }
 
     fn protocol(&self) -> DownloadProtocol {
@@ -673,16 +636,42 @@ impl Indexer for BroadcastheNet {
 
     async fn fetch_recent(&self) -> Result<Vec<ReleaseInfo>, IndexerError> {
         let chain = self.request_generator().recent_requests();
-        self.run(&chain, true).await
+        self.base
+            .fetch_releases(&chain, PAGE_SIZE, true, &parse_response)
+            .await
     }
 
     async fn search(&self, criteria: &SearchCriteria) -> Result<Vec<ReleaseInfo>, IndexerError> {
         let chain = self.request_generator().search_requests(criteria);
-        self.run(&chain, false).await
+        self.base
+            .fetch_releases(&chain, PAGE_SIZE, false, &parse_response)
+            .await
     }
 
-    async fn test(&self) -> Result<(), IndexerError> {
+    fn validate(&self) -> ValidationResult {
+        self.settings.validate()
+    }
+
+    async fn test(&self) -> Result<Vec<ValidationFailure>, IndexerError> {
         let chain = self.request_generator().recent_requests();
-        support::test_connection(&self.fetcher, &chain, &parse_response).await
+        self.base.test_connection(&chain, &parse_response).await?;
+        Ok(Vec::new())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn uses_upstream_rate_limit() {
+        let btn = BroadcastheNet::new(
+            IndexerDefinition::new(1, "BTN"),
+            BroadcastheNetSettings::default(),
+            reqwest::Client::new(),
+        );
+        assert_eq!(btn.base.rate_limit(), Duration::from_secs(5));
+        btn.set_rate_limit(Duration::ZERO);
+        assert_eq!(btn.base.rate_limit(), Duration::ZERO);
     }
 }

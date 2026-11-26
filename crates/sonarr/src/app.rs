@@ -1,0 +1,408 @@
+//! The running application: databases, API state, HTTP server and shutdown
+//! (upstream `Bootstrap.CreateConsoleHostBuilder` + `Startup` + the host
+//! lifetime).
+
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::time::Duration;
+
+use chrono::{DateTime, TimeZone, Utc};
+use sonarr_api::config::{anonymous_token, ApiConfig};
+use sonarr_api::net::IpNetwork;
+use sonarr_api::resources::{
+    AuthenticationRequiredType as ApiAuthRequired, AuthenticationType as ApiAuthType,
+};
+use sonarr_api::AppState;
+use sonarr_db::{Database, DbError, SchemaOrigin};
+
+use crate::config::{AppConfig, AuthenticationRequiredType, AuthenticationType, LoadedConfig};
+use crate::health::{ConfigHealth, HealthInputs};
+use crate::server::{self, BindError};
+use crate::system::{HostInfo, RuntimeSystemInfo};
+
+/// How long in-flight requests may take to finish after SIGTERM/SIGINT.
+/// Docker sends SIGKILL 10 s after SIGTERM, so stay well below that.
+/// Upstream logs host lifetime messages as `Microsoft.Hosting.Lifetime`.
+const LIFETIME: &str = "sonarr::Microsoft.Hosting.Lifetime";
+
+pub const DRAIN_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// The version reported when the build sets no usable `SONARR_VERSION`.
+/// API clients (Prowlarr, Overseerr, the frontend) parse it as a .NET
+/// `Version`, so it must stay a dotted number.
+pub const DEFAULT_VERSION: &str = "4.0.0.0";
+
+/// Upstream's exit codes (`NzbDrone.Console.ConsoleApp.ExitCodes`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExitCode {
+    Normal = 0,
+    UnknownFailure = 1,
+    RecoverableFailure = 2,
+    NonRecoverableFailure = 3,
+}
+
+/// A startup failure with the exit code upstream would use.
+#[derive(Debug, thiserror::Error)]
+#[error("{message}")]
+pub struct Fatal {
+    pub code: ExitCode,
+    pub message: String,
+}
+
+impl Fatal {
+    pub fn non_recoverable(message: impl Into<String>) -> Self {
+        Self {
+            code: ExitCode::NonRecoverableFailure,
+            message: message.into(),
+        }
+    }
+}
+
+/// `BuildInfo`: version and build time.
+#[derive(Debug, Clone)]
+pub struct BuildInfo {
+    pub version: String,
+    pub build_time: DateTime<Utc>,
+}
+
+impl BuildInfo {
+    pub fn current() -> Self {
+        Self {
+            version: reported_version(option_env!("SONARR_VERSION")),
+            build_time: env!("SONARR_BUILD_EPOCH")
+                .parse::<i64>()
+                .ok()
+                .and_then(|s| Utc.timestamp_opt(s, 0).single())
+                .unwrap_or_default(),
+        }
+    }
+}
+
+/// `SONARR_VERSION` when it is a dotted number with 2–4 parts, else
+/// [`DEFAULT_VERSION`].
+pub fn reported_version(build: Option<&str>) -> String {
+    match build.map(str::trim) {
+        Some(v)
+            if (2..=4).contains(&v.split('.').count())
+                && v.split('.')
+                    .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())) =>
+        {
+            v.to_string()
+        }
+        _ => DEFAULT_VERSION.to_string(),
+    }
+}
+
+fn api_auth_type(t: AuthenticationType) -> ApiAuthType {
+    match t {
+        AuthenticationType::None => ApiAuthType::None,
+        AuthenticationType::Basic => ApiAuthType::Basic,
+        AuthenticationType::Forms => ApiAuthType::Forms,
+        AuthenticationType::External => ApiAuthType::External,
+        AuthenticationType::Oidc => ApiAuthType::Oidc,
+    }
+}
+
+fn api_auth_required(t: AuthenticationRequiredType) -> ApiAuthRequired {
+    match t {
+        AuthenticationRequiredType::Enabled => ApiAuthRequired::Enabled,
+        AuthenticationRequiredType::DisabledForLocalAddresses => {
+            ApiAuthRequired::DisabledForLocalAddresses
+        }
+        AuthenticationRequiredType::DisabledForLocalhost => ApiAuthRequired::DisabledForLocalhost,
+    }
+}
+
+/// `HashUtil.AnonymousToken()` inputs: processor count, `OSVersion.Platform`
+/// (`Unix` off Windows), machine name and user name.
+fn user_hash() -> String {
+    let cpus = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1);
+    let machine = std::fs::read_to_string("/proc/sys/kernel/hostname")
+        .map(|s| s.trim().to_string())
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .unwrap_or_default();
+    let user = std::env::var("USER").unwrap_or_default();
+    let platform = if cfg!(windows) { "Win32NT" } else { "Unix" };
+    anonymous_token(cpus, platform, &machine, &user)
+}
+
+/// The HTTP layer's view of the configuration.
+pub fn api_config(config: &AppConfig, build: &BuildInfo) -> ApiConfig {
+    ApiConfig {
+        api_key: config.api_key.expose().to_string(),
+        url_base: config.url_base.clone(),
+        instance_name: config.instance_name.clone(),
+        authentication_method: api_auth_type(config.authentication_method),
+        authentication_required: api_auth_required(config.authentication_required),
+        trust_cgnat_ip_addresses: config.trust_cgnat_ip_addresses,
+        trusted_networks: IpNetwork::parse_list(&config.trusted_networks),
+        version: build.version.clone(),
+        branch: config.branch.clone(),
+        build_time: build.build_time,
+        is_debug: cfg!(debug_assertions),
+        is_production: true,
+        theme: config.theme.clone(),
+        analytics_enabled: config.analytics_enabled,
+        user_hash: user_hash(),
+    }
+}
+
+/// Opened databases; closed (WAL checkpointed) on shutdown.
+pub struct Databases {
+    pub main: Database,
+    /// `None` when `LogDbEnabled` is false (upstream's dummy log database).
+    pub log: Option<Database>,
+}
+
+impl Databases {
+    pub async fn open(loaded: &LoadedConfig) -> anyhow::Result<Self> {
+        let config = loaded.file.config();
+        if config.postgres.is_configured() {
+            return Err(Fatal::non_recoverable(
+                "PostgreSQL is configured (PostgresHost or a Postgres connection string is set in \
+                 config.xml or SONARR__POSTGRES__* variables), but this build supports SQLite only. \
+                 Remove the Postgres settings to use sonarr.db in the data folder, or keep using \
+                 upstream Sonarr for a Postgres setup.",
+            )
+            .into());
+        }
+        let dir = loaded.folders.app_data();
+        let main = open_db(Database::open_main(dir).await, "sonarr.db")?;
+        let log = if config.log_db_enabled {
+            Some(open_db(Database::open_log(dir).await, "logs.db")?)
+        } else {
+            tracing::debug!(target: "sonarr::Bootstrap", "Log database disabled (LogDbEnabled=False)");
+            None
+        };
+        Ok(Self { main, log })
+    }
+
+    /// Checkpoints the WAL into the database files and closes every pool.
+    pub async fn close(&self) {
+        for db in std::iter::once(&self.main).chain(self.log.as_ref()) {
+            if let Err(e) = sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
+                .execute(db.pool())
+                .await
+            {
+                tracing::warn!(target: "sonarr::Database", "WAL checkpoint failed: {e}");
+            }
+            db.close().await;
+        }
+    }
+}
+
+fn open_db(result: Result<Database, DbError>, name: &str) -> anyhow::Result<Database> {
+    match result {
+        Ok(db) => {
+            // sonarr-db logs the creation of a new database itself.
+            if db.origin() == SchemaOrigin::Adopted {
+                tracing::info!(target: "sonarr::Database", "Opened existing database {name}");
+            }
+            if let Some(backup) = db.backup_written() {
+                tracing::info!(
+                    target: "sonarr::Database",
+                    "{name}: backup written to {} before migrating",
+                    backup.display()
+                );
+            }
+            Ok(db)
+        }
+        Err(
+            e @ (DbError::UpstreamSchemaTooOld { .. }
+            | DbError::UpstreamSchemaTooNew { .. }
+            | DbError::NotSonarrDatabase { .. }),
+        ) => Err(Fatal::non_recoverable(e.to_string()).into()),
+        Err(e) => Err(Fatal::non_recoverable(format!("Unable to open {name}: {e}")).into()),
+    }
+}
+
+/// Everything the HTTP server needs, ready to serve.
+pub struct Prepared {
+    pub state: AppState,
+    pub databases: Databases,
+}
+
+/// Opens the databases and builds the API state.
+pub async fn prepare(loaded: &LoadedConfig, start_time: DateTime<Utc>) -> anyhow::Result<Prepared> {
+    let config = loaded.file.config();
+    let build = BuildInfo::current();
+    let databases = Databases::open(loaded).await?;
+
+    let host = HostInfo::detect(loaded.folders.app_data(), start_time);
+    tracing::debug!(
+        target: "sonarr::OsInfo",
+        "OS: {} {} (docker: {}, containerized: {})",
+        host.os.name,
+        host.os.version,
+        host.os.is_docker,
+        host.os.is_containerized
+    );
+    let health = Arc::new(ConfigHealth::new(HealthInputs::new(config.clone(), &host)));
+    let system = match RuntimeSystemInfo::new(host, databases.main.clone()).await {
+        Ok(s) => s,
+        Err(e) => {
+            databases.close().await;
+            return Err(e);
+        }
+    };
+
+    let state = AppState::new(api_config(config, &build))
+        .with_system(Arc::new(system))
+        .with_health(health);
+    Ok(Prepared { state, databases })
+}
+
+/// Resolves when SIGTERM or SIGINT arrives.
+pub async fn shutdown_signal() {
+    let ctrl_c = async {
+        if tokio::signal::ctrl_c().await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    };
+    #[cfg(unix)]
+    let term = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut s) => {
+                s.recv().await;
+            }
+            Err(_) => std::future::pending::<()>().await,
+        }
+    };
+    #[cfg(not(unix))]
+    let term = std::future::pending::<()>();
+    tokio::select! {
+        _ = ctrl_c => {},
+        _ = term => {},
+    }
+}
+
+/// Starts the application and serves until `shutdown` resolves.
+pub async fn run(
+    loaded: LoadedConfig,
+    start_time: DateTime<Utc>,
+    shutdown: impl std::future::Future<Output = ()>,
+) -> anyhow::Result<()> {
+    let config = loaded.file.config().clone();
+    let prepared = prepare(&loaded, start_time).await?;
+
+    if config.enable_ssl {
+        tracing::warn!(
+            target: "sonarr::Bootstrap",
+            "EnableSsl is set, but HTTPS is not supported by this build yet; serving HTTP only on port {}",
+            config.port
+        );
+    }
+
+    let std_listener = match server::bind(&config.bind_address, config.port) {
+        Ok(l) => l,
+        Err(e) => {
+            prepared.databases.close().await;
+            let code = match e {
+                BindError::InvalidBindAddress(_) => ExitCode::NonRecoverableFailure,
+                _ => ExitCode::RecoverableFailure,
+            };
+            return Err(Fatal {
+                code,
+                message: format!(
+                    "{e} This can happen if another instance of Sonarr is already running another \
+                     application is using the same port (default: 8989) or the user has \
+                     insufficient permissions"
+                ),
+            }
+            .into());
+        }
+    };
+    let listener = tokio::net::TcpListener::from_std(std_listener)?;
+    let local = listener.local_addr()?;
+
+    let app = sonarr_api::router(prepared.state.clone())
+        .into_make_service_with_connect_info::<SocketAddr>();
+    let (stop_tx, mut stop_rx) = tokio::sync::watch::channel(false);
+    let server = axum::serve(listener, app).with_graceful_shutdown(async move {
+        let _ = stop_rx.wait_for(|stop| *stop).await;
+    });
+    let mut handle = tokio::spawn(std::future::IntoFuture::into_future(server));
+
+    tracing::info!(target: LIFETIME, "Now listening on: http://{}", server::display_addr(&local));
+    if !config.url_base.is_empty() {
+        tracing::info!(target: LIFETIME, "URL base: {}", config.url_base);
+    }
+    tracing::info!(target: LIFETIME, "Application started. Press Ctrl+C to shut down.");
+
+    let served = tokio::select! {
+        result = &mut handle => Some(result),
+        () = shutdown => None,
+    };
+    let result = match served {
+        Some(result) => {
+            // The server stopped by itself: an accept loop failure.
+            let message = match result {
+                Ok(Ok(())) => "the HTTP server stopped unexpectedly".to_string(),
+                Ok(Err(e)) => format!("the HTTP server failed: {e}"),
+                Err(e) => format!("the HTTP server task failed: {e}"),
+            };
+            Err(anyhow::anyhow!(message))
+        }
+        None => {
+            tracing::info!(target: LIFETIME, "Application is shutting down...");
+            let _ = stop_tx.send(true);
+            match tokio::time::timeout(DRAIN_TIMEOUT, &mut handle).await {
+                Ok(_) => {}
+                Err(_) => {
+                    tracing::warn!(
+                        target: LIFETIME,
+                        "In-flight requests did not finish within {} s; closing them",
+                        DRAIN_TIMEOUT.as_secs()
+                    );
+                    handle.abort();
+                }
+            }
+            Ok(())
+        }
+    };
+
+    prepared.databases.close().await;
+    if result.is_ok() {
+        tracing::info!(target: "sonarr::Bootstrap", "Sonarr has shut down completely");
+    }
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn version_validation() {
+        assert_eq!(reported_version(Some("4.0.12.2823")), "4.0.12.2823");
+        assert_eq!(reported_version(Some("5.0")), "5.0");
+        assert_eq!(reported_version(Some("dev")), DEFAULT_VERSION);
+        assert_eq!(reported_version(Some("1.2.3.4.5")), DEFAULT_VERSION);
+        assert_eq!(reported_version(Some("1..2")), DEFAULT_VERSION);
+        assert_eq!(reported_version(None), DEFAULT_VERSION);
+    }
+
+    #[test]
+    fn build_info_is_sane() {
+        let b = BuildInfo::current();
+        assert!(b.build_time.timestamp() > 1_600_000_000);
+    }
+
+    #[test]
+    fn api_config_from_app_config() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = crate::config::ConfigFile::load(
+            dir.path().join("config.xml"),
+            &crate::config::Env::from_pairs([("SONARR__SERVER__URLBASE", "/tv/")]),
+        )
+        .unwrap();
+        let c = api_config(file.config(), &BuildInfo::current());
+        assert_eq!(c.api_key, file.config().api_key.expose());
+        assert_eq!(c.url_base, "/tv");
+        assert_eq!(c.instance_name, "Sonarr");
+        assert_eq!(c.branch, "main");
+        assert_eq!(c.user_hash.len(), 8);
+    }
+}

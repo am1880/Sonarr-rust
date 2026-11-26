@@ -13,7 +13,16 @@ path = "src/main.rs"
 [dependencies]
 sonarr-api.workspace = true
 sonarr-core.workspace = true
+sonarr-db.workspace = true
 anyhow.workspace = true
+axum.workspace = true
+async-trait.workspace = true
+chrono.workspace = true
+fancy-regex.workspace = true
+rustix.workspace = true
+serde_json.workspace = true
+socket2 = "0.6"
+sqlx.workspace = true
 tokio.workspace = true
 clap.workspace = true
 tracing.workspace = true
@@ -25,6 +34,7 @@ uuid.workspace = true
 
 [dev-dependencies]
 tokio.workspace = true
+reqwest.workspace = true
 wiremock.workspace = true
 insta.workspace = true
 tempfile.workspace = true

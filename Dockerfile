@@ -20,6 +20,9 @@ ARG ALPINE_VERSION=3.22
 FROM --platform=$BUILDPLATFORM rust:${RUST_VERSION}-slim-trixie AS build
 
 ARG TARGETARCH
+# Reported by /api/v3/system/status when it is a dotted number (e.g.
+# 4.0.12.2823); anything else (e.g. "dev") reports the built-in default.
+ARG VERSION=dev
 ARG ZIG_VERSION=0.15.2
 ARG CARGO_ZIGBUILD_VERSION=0.23.4
 
@@ -45,7 +48,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
       arm64) triple=aarch64-unknown-linux-musl ;; \
       *) echo "unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
     esac; \
-    cargo zigbuild --release --locked -p sonarr --target "${triple}"; \
+    SONARR_VERSION="${VERSION}" cargo zigbuild --release --locked -p sonarr --target "${triple}"; \
     install -D -m 0755 "target/${triple}/release/sonarr" /out/sonarr
 
 # ---------------------------------------------------------------------------

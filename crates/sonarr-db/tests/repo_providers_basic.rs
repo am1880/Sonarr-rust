@@ -22,7 +22,11 @@ fn basic_list() -> Vec<ScheduledTaskRow> {
         .collect()
 }
 
-async fn repo_with_list() -> (sonarr_db::Database, ScheduledTaskRepository, Vec<ScheduledTaskRow>) {
+async fn repo_with_list() -> (
+    sonarr_db::Database,
+    ScheduledTaskRepository,
+    Vec<ScheduledTaskRow>,
+) {
     let db = main_db().await;
     let repo = ScheduledTaskRepository::new(db.pool());
     let mut list = basic_list();
@@ -247,7 +251,10 @@ async fn single_or_default() {
     assert_eq!(repo.single_or_default().await.unwrap(), None);
     let mut list = basic_list();
     repo.insert(&mut list[0]).await.unwrap();
-    assert_eq!(repo.single_or_default().await.unwrap(), Some(list[0].clone()));
+    assert_eq!(
+        repo.single_or_default().await.unwrap(),
+        Some(list[0].clone())
+    );
     repo.insert(&mut list[1]).await.unwrap();
     assert!(repo.single_or_default().await.is_err());
 }
@@ -314,7 +321,11 @@ async fn get_paged_should_work_with_null_sort_key() {
 #[tokio::test]
 async fn get_paged_accepts_table_qualified_and_lowercase_sort_keys() {
     let (_db, repo, _list) = repo_with_list().await;
-    for key in ["ScheduledTasks.Interval", "interval", "\"ScheduledTasks\".\"Interval\""] {
+    for key in [
+        "ScheduledTasks.Interval",
+        "interval",
+        "\"ScheduledTasks\".\"Interval\"",
+    ] {
         let spec = PagingSpec {
             sort_key: Some(key.into()),
             ..PagingSpec::default()
@@ -368,11 +379,15 @@ async fn set_last_execution_time_only_touches_those_columns() {
     list[0].last_start_time = Some(start);
     assert_eq!(repo.all().await.unwrap(), list);
     assert_eq!(
-        raw_text(&db, "ScheduledTasks", "LastExecution", 1).await.as_deref(),
+        raw_text(&db, "ScheduledTasks", "LastExecution", 1)
+            .await
+            .as_deref(),
         Some("2024-06-01 12:00:05.1234567Z")
     );
     assert_eq!(
-        raw_text(&db, "ScheduledTasks", "LastStartTime", 1).await.as_deref(),
+        raw_text(&db, "ScheduledTasks", "LastStartTime", 1)
+            .await
+            .as_deref(),
         Some("2024-06-01 12:00:00Z")
     );
 }

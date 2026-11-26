@@ -37,8 +37,8 @@ pub use definitions::{
 };
 pub use import_list_items::{ImportListItemRepository, ImportListItemRow};
 pub use logs::{
-    levels_for_filter, update_history_event_type, LogRepository, LogRow,
-    UpdateHistoryRepository, UpdateHistoryRow, LOG_LEVELS,
+    levels_for_filter, update_history_event_type, LogRepository, LogRow, UpdateHistoryRepository,
+    UpdateHistoryRow, LOG_LEVELS,
 };
 pub use status::{
     DownloadClientStatusRepository, DownloadClientStatusRow, ImportListStatusRepository,

@@ -53,10 +53,15 @@ async fn indexer_status_round_trip_and_provider_queries() {
     assert_eq!(repo.find_by_provider_id(3).await.unwrap(), None);
 
     assert_eq!(
-        raw_text(&db, "IndexerStatus", "MostRecentFailure", a.id).await.as_deref(),
+        raw_text(&db, "IndexerStatus", "MostRecentFailure", a.id)
+            .await
+            .as_deref(),
         Some("2024-05-01 11:00:00.5Z")
     );
-    assert_eq!(raw_text(&db, "IndexerStatus", "InitialFailure", b.id).await, None);
+    assert_eq!(
+        raw_text(&db, "IndexerStatus", "InitialFailure", b.id).await,
+        None
+    );
     assert_eq!(
         raw_text(&db, "IndexerStatus", "LastRssSyncReleaseInfo", b.id).await,
         None
@@ -168,9 +173,18 @@ async fn import_list_status_round_trip() {
         ..ImportListStatusRow::default()
     };
     repo.insert(&mut row).await.unwrap();
-    assert_eq!(repo.find_by_provider_id(3).await.unwrap(), Some(row.clone()));
     assert_eq!(
-        raw_int(&db, "ImportListStatus", "HasRemovedItemSinceLastClean", row.id).await,
+        repo.find_by_provider_id(3).await.unwrap(),
+        Some(row.clone())
+    );
+    assert_eq!(
+        raw_int(
+            &db,
+            "ImportListStatus",
+            "HasRemovedItemSinceLastClean",
+            row.id
+        )
+        .await,
         Some(1)
     );
     row.has_removed_item_since_last_clean = false;
@@ -201,7 +215,10 @@ async fn reads_upstream_import_list_status_row() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(row.last_info_sync, Some(utc_nanos(2024, 4, 4, 4, 4, 4, 100)));
+    assert_eq!(
+        row.last_info_sync,
+        Some(utc_nanos(2024, 4, 4, 4, 4, 4, 100))
+    );
     assert!(!row.has_removed_item_since_last_clean);
     assert_eq!(row.initial_failure, None);
 }
@@ -259,7 +276,10 @@ async fn reads_upstream_import_list_item_rows() {
                   (1, 'No Date', 1, NULL, NULL, NULL, NULL, NULL, '0001-01-01 00:00:00Z')"#,
     )
     .await;
-    let rows = ImportListItemRepository::new(db.pool()).all().await.unwrap();
+    let rows = ImportListItemRepository::new(db.pool())
+        .all()
+        .await
+        .unwrap();
     assert_eq!(rows[0].tvdb_id, 81189);
     assert_eq!(rows[0].imdb_id.as_deref(), Some("tt0903747"));
     assert_eq!(rows[0].release_date, Some(utc(2008, 1, 20, 0, 0, 0)));

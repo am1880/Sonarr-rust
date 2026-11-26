@@ -73,11 +73,15 @@ async fn command_round_trip() {
     assert_eq!(repo.get(row.id).await.unwrap(), row);
 
     assert_eq!(
-        raw_text(&db, "Commands", "Duration", row.id).await.as_deref(),
+        raw_text(&db, "Commands", "Duration", row.id)
+            .await
+            .as_deref(),
         Some("00:00:02.2500000")
     );
     assert_eq!(
-        raw_text(&db, "Commands", "QueuedAt", row.id).await.as_deref(),
+        raw_text(&db, "Commands", "QueuedAt", row.id)
+            .await
+            .as_deref(),
         Some("2024-05-01 12:00:00Z")
     );
     assert_eq!(raw_int(&db, "Commands", "Priority", row.id).await, Some(1));
@@ -135,7 +139,10 @@ async fn queued_returns_only_queued_commands() {
             .len(),
         1
     );
-    assert_eq!(repo.find_by_name("RefreshSeries").await.unwrap(), vec![rows[1].clone()]);
+    assert_eq!(
+        repo.find_by_name("RefreshSeries").await.unwrap(),
+        vec![rows[1].clone()]
+    );
 }
 
 #[tokio::test]
@@ -172,7 +179,13 @@ async fn trim_deletes_commands_ended_more_than_a_day_ago() {
     let mut rows = vec![old, recent, running];
     repo.insert_many(&mut rows).await.unwrap();
     assert_eq!(repo.trim().await.unwrap(), 1);
-    let names: Vec<String> = repo.all().await.unwrap().into_iter().map(|c| c.name).collect();
+    let names: Vec<String> = repo
+        .all()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|c| c.name)
+        .collect();
     assert_eq!(names, vec!["Recent", "Running"]);
 }
 
@@ -206,7 +219,9 @@ async fn start_and_end_write_only_their_fields() {
     assert_eq!(stored.exception.as_deref(), Some("boom"));
     assert_eq!(stored.result, command_result::UNKNOWN);
     assert_eq!(
-        raw_text(&db, "Commands", "Duration", row.id).await.as_deref(),
+        raw_text(&db, "Commands", "Duration", row.id)
+            .await
+            .as_deref(),
         Some("00:00:03")
     );
 }

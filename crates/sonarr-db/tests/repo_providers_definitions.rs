@@ -176,7 +176,10 @@ async fn writes_indexer_columns_as_upstream() {
     );
     assert_eq!(raw_type(&db, "Indexers", "EnableRss", 1).await, "integer");
     assert_eq!(raw_int(&db, "Indexers", "EnableRss", 1).await, Some(1));
-    assert_eq!(raw_int(&db, "Indexers", "EnableInteractiveSearch", 1).await, Some(0));
+    assert_eq!(
+        raw_int(&db, "Indexers", "EnableInteractiveSearch", 1).await,
+        Some(0)
+    );
 
     // Null settings in a nullable column are written as NULL; empty tags as [].
     let mut bare = newznab_indexer("Bare");
@@ -267,7 +270,9 @@ async fn download_client_null_settings_written_as_empty_object() {
     row.settings = Value::Null;
     repo.insert(&mut row).await.unwrap();
     assert_eq!(
-        raw_text(&db, "DownloadClients", "Settings", row.id).await.as_deref(),
+        raw_text(&db, "DownloadClients", "Settings", row.id)
+            .await
+            .as_deref(),
         Some("{}")
     );
 }
@@ -361,10 +366,7 @@ async fn reads_upstream_notification_row() {
 }', 'Email', 'EmailSettings', NULL, NULL, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)"#,
     )
     .await;
-    let row = NotificationRepository::new(db.pool())
-        .get(1)
-        .await
-        .unwrap();
+    let row = NotificationRepository::new(db.pool()).get(1).await.unwrap();
     assert_eq!(row.name, "Email");
     assert!(!row.on_grab);
     assert!(row.on_download);

@@ -6,8 +6,8 @@ mod repo_providers_common;
 use chrono::{TimeDelta, Utc};
 use repo_providers_common::*;
 use sonarr_db::repositories::providers::{
-    levels_for_filter, update_history_event_type, LogRepository, LogRow, PagingSpec,
-    SortDirection, UpdateHistoryRepository, UpdateHistoryRow,
+    levels_for_filter, update_history_event_type, LogRepository, LogRow, PagingSpec, SortDirection,
+    UpdateHistoryRepository, UpdateHistoryRow,
 };
 
 fn log(level: &str, minute: u32) -> LogRow {
@@ -60,13 +60,19 @@ async fn reads_rows_written_by_upstream_database_target() {
     assert_eq!(rows[0].time, utc_nanos(2024, 9, 1, 10, 0, 0, 551_234_500));
     assert_eq!(rows[0].exception, None);
     assert_eq!(rows[1].level, "Warn");
-    assert_eq!(rows[1].exception_type.as_deref(), Some("System.Net.WebException"));
+    assert_eq!(
+        rows[1].exception_type.as_deref(),
+        Some("System.Net.WebException")
+    );
 }
 
 #[test]
 fn level_filter_matches_upstream_log_controller() {
     assert_eq!(levels_for_filter("fatal"), Some(&["Fatal"][..]));
-    assert_eq!(levels_for_filter("warn"), Some(&["Fatal", "Error", "Warn"][..]));
+    assert_eq!(
+        levels_for_filter("warn"),
+        Some(&["Fatal", "Error", "Warn"][..])
+    );
     assert_eq!(levels_for_filter("trace").map(<[_]>::len), Some(6));
     assert_eq!(levels_for_filter("all"), None);
     assert_eq!(levels_for_filter("Warn"), None);
@@ -99,7 +105,13 @@ async fn paged_with_level_filter_and_sort() {
     assert_eq!(levels, vec!["Fatal", "Error"]);
 
     let page2 = repo
-        .paged_with_level(&PagingSpec { page: 2, ..spec.clone() }, Some("warn"))
+        .paged_with_level(
+            &PagingSpec {
+                page: 2,
+                ..spec.clone()
+            },
+            Some("warn"),
+        )
         .await
         .unwrap();
     let levels: Vec<&str> = page2.records.iter().map(|r| r.level.as_str()).collect();
@@ -109,7 +121,14 @@ async fn paged_with_level_filter_and_sort() {
     assert_eq!(info.total_records, 5);
 
     let all = repo
-        .paged_with_level(&PagingSpec { page_size: 50, sort_key: None, ..spec }, None)
+        .paged_with_level(
+            &PagingSpec {
+                page_size: 50,
+                sort_key: None,
+                ..spec
+            },
+            None,
+        )
         .await
         .unwrap();
     assert_eq!(all.total_records, 6);
@@ -142,7 +161,10 @@ async fn delete_up_to_and_clear() {
     let repo = LogRepository::new(db.pool());
     let mut rows = vec![log("Info", 0), log("Info", 1), log("Info", 2)];
     repo.insert_many(&mut rows).await.unwrap();
-    assert_eq!(repo.delete_up_to(utc(2024, 5, 1, 12, 1, 0)).await.unwrap(), 2);
+    assert_eq!(
+        repo.delete_up_to(utc(2024, 5, 1, 12, 1, 0)).await.unwrap(),
+        2
+    );
     repo.clear().await.unwrap();
     assert_eq!(repo.count().await.unwrap(), 0);
 }
@@ -176,12 +198,16 @@ async fn update_history_queries() {
         Some(rows[2].clone())
     );
     assert_eq!(
-        repo.installed_since(utc(2024, 6, 3, 10, 0, 0)).await.unwrap(),
+        repo.installed_since(utc(2024, 6, 3, 10, 0, 0))
+            .await
+            .unwrap(),
         vec![rows[2].clone(), rows[3].clone()]
     );
     assert_eq!(raw_int(&db, "UpdateHistory", "EventType", 1).await, Some(2));
     assert_eq!(
-        raw_text(&db, "UpdateHistory", "Version", 1).await.as_deref(),
+        raw_text(&db, "UpdateHistory", "Version", 1)
+            .await
+            .as_deref(),
         Some("4.0.0.1")
     );
 }
@@ -199,7 +225,10 @@ async fn update_history_orders_on_parsed_dates() {
     )
     .await;
     let repo = UpdateHistoryRepository::new(db.pool());
-    assert_eq!(repo.last_installed().await.unwrap().unwrap().version, "4.0.1.0");
+    assert_eq!(
+        repo.last_installed().await.unwrap().unwrap().version,
+        "4.0.1.0"
+    );
     assert_eq!(
         repo.previously_installed().await.unwrap().unwrap().version,
         "4.0.0.0"

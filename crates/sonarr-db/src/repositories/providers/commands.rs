@@ -93,7 +93,8 @@ pub type CommandRepository = Repository<CommandRow>;
 impl Repository<CommandRow> {
     /// Delete commands that ended more than a day ago (upstream `Trim`).
     pub async fn trim(&self) -> DbResult<u64> {
-        self.trim_ended_before(Utc::now() - TimeDelta::days(1)).await
+        self.trim_ended_before(Utc::now() - TimeDelta::days(1))
+            .await
     }
 
     /// Delete commands with `EndedAt < cutoff`.
@@ -108,14 +109,13 @@ impl Repository<CommandRow> {
     /// Mark every started command as orphaned, ending now (upstream
     /// `OrphanStarted`, run at start-up).
     pub async fn orphan_started(&self) -> DbResult<u64> {
-        let result = sqlx::query(
-            r#"UPDATE "Commands" SET "Status" = ?, "EndedAt" = ? WHERE "Status" = ?"#,
-        )
-        .bind(command_status::ORPHANED)
-        .bind(DbDateTime(Utc::now()))
-        .bind(command_status::STARTED)
-        .execute(self.pool())
-        .await?;
+        let result =
+            sqlx::query(r#"UPDATE "Commands" SET "Status" = ?, "EndedAt" = ? WHERE "Status" = ?"#)
+                .bind(command_status::ORPHANED)
+                .bind(DbDateTime(Utc::now()))
+                .bind(command_status::STARTED)
+                .execute(self.pool())
+                .await?;
         Ok(result.rows_affected())
     }
 

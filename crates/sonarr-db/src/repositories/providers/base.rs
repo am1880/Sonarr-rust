@@ -231,7 +231,11 @@ impl<R: Table> Repository<R> {
         let rows = self.find_many(ids).await?;
         if rows.len() != wanted.len() {
             let found: BTreeSet<i32> = rows.iter().map(Table::id).collect();
-            let missing = wanted.difference(&found).next().copied().unwrap_or_default();
+            let missing = wanted
+                .difference(&found)
+                .next()
+                .copied()
+                .unwrap_or_default();
             return Err(DbError::NotFound {
                 entity: R::TABLE,
                 id: i64::from(missing),
@@ -356,11 +360,7 @@ impl<R: Table> Repository<R> {
         let mut tx = self.pool.begin().await?;
         let mut ids = Vec::with_capacity(rows.len());
         for row in rows.iter() {
-            let query = Self::bind_all(
-                row,
-                R::COLUMNS,
-                sqlx::query(&sql),
-            );
+            let query = Self::bind_all(row, R::COLUMNS, sqlx::query(&sql));
             let result = query.execute(&mut *tx).await?;
             ids.push(
                 i32::try_from(result.last_insert_rowid())
@@ -422,8 +422,7 @@ impl<R: Table> Repository<R> {
         let sql = Self::update_sql(columns);
         let mut tx = self.pool.begin().await?;
         for row in rows {
-            let query = Self::bind_all(row, columns, sqlx::query(&sql))
-                .bind(row.id());
+            let query = Self::bind_all(row, columns, sqlx::query(&sql)).bind(row.id());
             query.execute(&mut *tx).await?;
         }
         tx.commit().await?;
@@ -467,9 +466,7 @@ impl<R: Table> Repository<R> {
     /// Delete every row, optionally followed by `VACUUM` (upstream `Purge`).
     pub async fn purge(&self, vacuum: bool) -> DbResult<()> {
         let sql = format!("DELETE FROM \"{}\"", R::TABLE);
-        sqlx::query(&sql)
-            .execute(&self.pool)
-            .await?;
+        sqlx::query(&sql).execute(&self.pool).await?;
         if vacuum {
             self.vacuum().await?;
         }
@@ -587,7 +584,12 @@ pub(crate) struct Plain;
 
 impl<T> Codec<T> for Plain
 where
-    T: Clone + for<'q> Encode<'q, Sqlite> + for<'r> Decode<'r, Sqlite> + Type<Sqlite> + Send + 'static,
+    T: Clone
+        + for<'q> Encode<'q, Sqlite>
+        + for<'r> Decode<'r, Sqlite>
+        + Type<Sqlite>
+        + Send
+        + 'static,
 {
     type Db = T;
     fn encode(value: &T) -> T {
@@ -789,7 +791,11 @@ impl Formatter for StjFormatter {
     fn end_array<W: ?Sized + io::Write>(&mut self, w: &mut W) -> io::Result<()> {
         self.pretty.end_array(w)
     }
-    fn begin_array_value<W: ?Sized + io::Write>(&mut self, w: &mut W, first: bool) -> io::Result<()> {
+    fn begin_array_value<W: ?Sized + io::Write>(
+        &mut self,
+        w: &mut W,
+        first: bool,
+    ) -> io::Result<()> {
         self.pretty.begin_array_value(w, first)
     }
     fn end_array_value<W: ?Sized + io::Write>(&mut self, w: &mut W) -> io::Result<()> {
@@ -801,7 +807,11 @@ impl Formatter for StjFormatter {
     fn end_object<W: ?Sized + io::Write>(&mut self, w: &mut W) -> io::Result<()> {
         self.pretty.end_object(w)
     }
-    fn begin_object_key<W: ?Sized + io::Write>(&mut self, w: &mut W, first: bool) -> io::Result<()> {
+    fn begin_object_key<W: ?Sized + io::Write>(
+        &mut self,
+        w: &mut W,
+        first: bool,
+    ) -> io::Result<()> {
         self.pretty.begin_object_key(w, first)
     }
     fn begin_object_value<W: ?Sized + io::Write>(&mut self, w: &mut W) -> io::Result<()> {
@@ -818,8 +828,8 @@ impl Formatter for StjFormatter {
     ) -> io::Result<()> {
         let mut start = 0;
         for (i, ch) in fragment.char_indices() {
-            let escape = !ch.is_ascii()
-                || matches!(ch, '<' | '>' | '&' | '\'' | '+' | '`' | '\u{7f}');
+            let escape =
+                !ch.is_ascii() || matches!(ch, '<' | '>' | '&' | '\'' | '+' | '`' | '\u{7f}');
             if escape {
                 writer.write_all(&fragment.as_bytes()[start..i])?;
                 let mut units = [0u16; 2];

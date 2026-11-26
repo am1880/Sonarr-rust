@@ -26,7 +26,10 @@ async fn user_round_trip_and_lookups() {
     repo.insert(&mut row).await.unwrap();
     assert_eq!(repo.get(row.id).await.unwrap(), row);
 
-    assert_eq!(repo.find_by_username("admin").await.unwrap(), Some(row.clone()));
+    assert_eq!(
+        repo.find_by_username("admin").await.unwrap(),
+        Some(row.clone())
+    );
     // Case-sensitive, as upstream's repository (the service lower-cases).
     assert_eq!(repo.find_by_username("Admin").await.unwrap(), None);
 

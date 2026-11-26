@@ -6,6 +6,8 @@
 //! - [`dotnet`]: .NET / Newtonsoft-style formatting;
 //! - [`language`]: the upstream language table;
 //! - [`links`]: the metadata link generator;
+//! - `simple`: the shared `Notification` impl of the title + message
+//!   push services;
 //! - [`os_path`] and [`update_queue`]: media-server path mapping and the
 //!   library update queue used by Plex, Emby / Jellyfin and Kodi.
 
@@ -16,6 +18,7 @@ pub(crate) mod http;
 pub mod language;
 pub mod links;
 pub(crate) mod os_path;
+pub(crate) mod simple;
 pub mod titles;
 pub(crate) mod update_queue;
 pub mod validation;

@@ -50,6 +50,11 @@ fn every_stored_implementation_name_is_registered() {
         "Apprise",
         "Notifiarr",
         "PushBullet",
+        "MailGun",
+        "SendGrid",
+        "Signal",
+        "Simplepush",
+        "Prowl",
     ] {
         let n = build(name);
         assert_eq!(n.definition().map(|d| d.id), Some(7), "{name}");

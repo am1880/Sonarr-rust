@@ -232,4 +232,97 @@ mod tests {
         assert!(text.contains("<Port>9000</Port>"));
         assert!(text.contains("<InstanceName>Sonarr 4K</InstanceName>"));
     }
+
+    /// `PUT /api/v3/config/host/1` through the real router writes
+    /// `config.xml`, and `GET` reads it back.
+    #[tokio::test]
+    async fn host_config_round_trip_through_the_router() {
+        use axum::body::Body;
+        use axum::http::Request;
+        use tower::ServiceExt as _;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.xml");
+        let file = ConfigFile::load(&path, &Env::from_pairs::<&str, &str>([])).unwrap();
+        let key = file.config().api_key.expose().to_string();
+        let build = BuildInfo::current();
+        let db = Database::open_in_memory(sonarr_db::DbKind::Main).await.unwrap();
+        let core = sonarr_core::app::AppContext::new(
+            db.clone(),
+            None,
+            dir.path(),
+            reqwest::Client::new(),
+        );
+        let (frontend, sessions) = build_frontend(&file, dir.path(), &build).await;
+        let state = sonarr_api::AppState::new(api_config(file.config(), &build))
+            .with_ui_sessions(sessions)
+            .with_core(core);
+        let app = sonarr_api::router(state).layer(axum::Extension(frontend));
+
+        let call = |method: &str, body: Option<String>| {
+            let b = Request::builder()
+                .method(method)
+                .uri(if method == "GET" {
+                    "/api/v3/config/host"
+                } else {
+                    "/api/v3/config/host/1"
+                })
+                .header("X-Api-Key", key.as_str());
+            match body {
+                Some(b2) => b
+                    .header("Content-Type", "application/json")
+                    .body(Body::from(b2))
+                    .unwrap(),
+                None => b.body(Body::empty()).unwrap(),
+            }
+        };
+        let res = app.clone().oneshot(call("GET", None)).await.unwrap();
+        assert_eq!(res.status(), 200);
+        let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let mut v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(v["authenticationMethod"], "none");
+        assert_eq!(v["port"], 8989);
+        v["authenticationMethod"] = "forms".into();
+        v["username"] = "Admin".into();
+        v["password"] = "pw123456".into();
+        v["passwordConfirmation"] = "pw123456".into();
+        v["port"] = 9090.into();
+        v["instanceName"] = "Sonarr TV".into();
+        let res = app
+            .clone()
+            .oneshot(call("PUT", Some(v.to_string())))
+            .await
+            .unwrap();
+        assert_eq!(res.status(), 202);
+
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("<AuthenticationMethod>Forms</AuthenticationMethod>"));
+        assert!(text.contains("<Port>9090</Port>"));
+        assert!(text.contains("<InstanceName>Sonarr TV</InstanceName>"));
+        assert!(text.contains(&format!("<ApiKey>{key}</ApiKey>")));
+        assert!(!text.contains("pw123456"), "the password is not in config.xml");
+        assert!(UserService::new(&db)
+            .find_user_by_credentials("admin", "pw123456")
+            .await
+            .unwrap()
+            .is_some());
+
+        let res = app.oneshot(call("GET", None)).await.unwrap();
+        let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(v["port"], 9090);
+        assert_eq!(v["password"], "********");
+    }
+
+    async fn build_frontend(
+        file: &ConfigFile,
+        dir: &Path,
+        build_info: &BuildInfo,
+    ) -> (Arc<Frontend>, Arc<FormsSessions>) {
+        build(file, dir, None, build_info).await.unwrap()
+    }
 }

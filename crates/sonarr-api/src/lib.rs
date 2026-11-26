@@ -82,8 +82,9 @@ pub fn router(state: AppState) -> Router {
 
 /// Unmatched requests. `/api/*` and `/feed/*` are excluded from upstream's
 /// static-file catch-all, so they are a bare 404. Other paths fall to the
-/// frontend catch-all (UI policy), which is not served yet: outside the URL
-/// base they get the URL-base redirect after the UI check, otherwise 404.
+/// frontend catch-all (UI policy): outside the URL base they get the
+/// URL-base redirect after the UI check, otherwise
+/// [`controllers::frontend::dispatch`] serves them.
 async fn fallback(State(state): State<AppState>, req: Request) -> Response {
     let Some(ctx) = req
         .extensions()
@@ -93,8 +94,11 @@ async fn fallback(State(state): State<AppState>, req: Request) -> Response {
         return StatusCode::NOT_FOUND.into_response();
     };
     let excluded = ctx.is_api || middleware::strip_segments(&ctx.path, "/feed").is_some();
-    if excluded || !ctx.outside_url_base {
+    if excluded {
         return StatusCode::NOT_FOUND.into_response();
+    }
+    if !ctx.outside_url_base {
+        return controllers::frontend::dispatch(state, req).await;
     }
     let config = state.config();
     let client = req

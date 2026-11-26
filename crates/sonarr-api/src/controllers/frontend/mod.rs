@@ -2,13 +2,14 @@
 //! (upstream `StaticResourceController` and mappers), Forms login
 //! (`AuthenticationController`) and `config/host`.
 //!
-//! Routing: `POST /login` and `GET /logout` are explicit anonymous routes;
-//! every other non-API path reaches one catch-all (anonymous group) that
-//! applies upstream's per-route policy itself — `/login` and `/content/**`
-//! anonymous, everything else under the UI policy — because ASP.NET matches
-//! those routes case-insensitively and `/api/*`, `/feed/*` must stay 404.
-//! Routes registered by other controllers (e.g. `/initialize.json`,
-//! `/MediaCover/*`) take precedence over the catch-all.
+//! Routing: `GET`/`POST /login` and `GET /logout` are explicit anonymous
+//! routes. Every other unmatched path reaches the router's fallback, which
+//! keeps `/api/*` and `/feed/*` a bare 404, handles requests outside the URL
+//! base, and hands the rest to [`dispatch`]: upstream's static-resource
+//! catch-all, applying the per-route policy itself (`/login` and
+//! `/content/**` anonymous, everything else under the UI policy), since
+//! ASP.NET matches those routes case-insensitively. Routes registered by
+//! other controllers (e.g. `/initialize.json`, `/MediaCover/*`) win.
 
 pub mod context;
 pub mod host_config;
@@ -20,8 +21,8 @@ use std::sync::Arc;
 use axum::extract::{Request, State};
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{any, get};
-use axum::{Extension, Router};
+use axum::routing::get;
+use axum::Router;
 use chrono::Utc;
 
 pub use context::{FormsSessions, Frontend, HostConfigStore};
@@ -46,18 +47,18 @@ pub fn ui_routes() -> Router<AppState> {
 /// Routes reachable without authentication.
 pub fn anonymous_routes() -> Router<AppState> {
     Router::new()
-        .route("/login", get(dispatch).post(login::login))
+        .route("/login", get(login_page).post(login::login))
         .route("/logout", get(login::logout))
-        .route("/", any(dispatch))
-        .route("/{*path}", any(dispatch))
 }
 
-/// The static-resource catch-all.
-async fn dispatch(
-    State(state): State<AppState>,
-    frontend: Option<Extension<Arc<Frontend>>>,
-    req: Request,
-) -> Response {
+async fn login_page(State(state): State<AppState>, req: Request) -> Response {
+    dispatch(state, req).await
+}
+
+/// The static-resource catch-all for unmatched paths inside the URL base
+/// (called from the router's fallback).
+pub async fn dispatch(state: AppState, req: Request) -> Response {
+    let frontend = req.extensions().get::<Arc<Frontend>>().cloned();
     let Some(ctx) = req.extensions().get::<RequestContext>().cloned() else {
         return StatusCode::NOT_FOUND.into_response();
     };
@@ -66,10 +67,9 @@ async fn dispatch(
         return StatusCode::NOT_FOUND.into_response();
     }
     if req.method() != Method::GET && req.method() != Method::HEAD {
-        return StatusCode::METHOD_NOT_ALLOWED.into_response();
+        return StatusCode::NOT_FOUND.into_response();
     }
     let config = state.config();
-    let frontend = frontend.map(|Extension(f)| f);
     let path = ctx.path.clone();
 
     // `[AllowAnonymous] login` and `/content/{**path}`.

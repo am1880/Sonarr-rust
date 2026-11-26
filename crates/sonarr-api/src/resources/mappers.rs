@@ -872,32 +872,21 @@ pub struct SpecificationSchema {
     pub fields: Vec<api::Field>,
 }
 
-/// `CustomFormatSpecificationSchemaMapper.ToSchema`. The stored body's
-/// `name`, `negate` and `required` are read here; fields come from
+/// `CustomFormatSpecificationSchemaMapper.ToSchema`. Fields come from
 /// `describe`.
 pub fn custom_format_specification_schema(
     spec: &sonarr_core::custom_formats::Specification,
     describe: &dyn Fn(&sonarr_core::custom_formats::Specification) -> SpecificationSchema,
 ) -> api::CustomFormatSpecificationSchema {
-    let body = &spec.body;
     let details = describe(spec);
     api::CustomFormatSpecificationSchema {
         id: 0,
-        name: body
-            .get("name")
-            .and_then(|v| v.as_str())
-            .map(str::to_string),
-        implementation: Some(spec.type_name.clone()),
+        name: Some(spec.name.clone()),
+        implementation: Some(spec.kind.type_name().to_string()),
         implementation_name: details.implementation_name,
         info_link: details.info_link,
-        negate: body
-            .get("negate")
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(false),
-        required: body
-            .get("required")
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(false),
+        negate: spec.negate,
+        required: spec.required,
         fields: Some(details.fields),
         presets: None,
     }

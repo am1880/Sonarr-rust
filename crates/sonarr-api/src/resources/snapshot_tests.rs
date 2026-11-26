@@ -293,14 +293,16 @@ fn release_profile_resource_snapshot() {
 
 #[test]
 fn custom_format_resource_snapshot() {
+    let spec = sonarr_core::custom_formats::Specification::from_stored_json(&serde_json::json!({
+        "type": "ReleaseTitleSpecification",
+        "body": {"name": "x264", "negate": false, "required": true, "value": "[xh][ .]?264"},
+    }))
+    .unwrap();
     let cf = core::CustomFormat {
         id: CustomFormatId::new(3),
         name: "x264".into(),
         include_custom_format_when_renaming: false,
-        specifications: vec![sonarr_core::custom_formats::Specification {
-            type_name: "ReleaseTitleSpecification".into(),
-            body: serde_json::json!({"name": "x264", "negate": false, "required": true, "value": "[xh][ .]?264"}),
-        }],
+        specifications: vec![spec],
     };
     let describe = |spec: &sonarr_core::custom_formats::Specification| SpecificationSchema {
         implementation_name: Some("Release Title".into()),
@@ -310,7 +312,7 @@ fn custom_format_resource_snapshot() {
             name: Some("value".into()),
             label: Some("Regular Expression".into()),
             help_text: Some("Custom Format RegEx is Case Insensitive".into()),
-            value: spec.body.get("value").cloned(),
+            value: spec.to_stored_json()["body"].get("value").cloned(),
             r#type: Some("textbox".into()),
             ..Default::default()
         }],

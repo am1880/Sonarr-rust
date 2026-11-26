@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use sonarr_db::encoding::{Json, StringList};
+use sonarr_db::encoding::Json;
 use sonarr_db::repositories::media::{
     EpisodeFileRow, EpisodeRow, QualityModel as DbQualityModel, Revision as DbRevision, SeriesRow,
 };
@@ -14,10 +14,9 @@ use sonarr_db::repositories::profiles::{CustomFormatRow, QualityProfileRow};
 use sonarr_parser::{IndexerFlags, Language, Quality, QualityModel, ReleaseType, Revision};
 
 use crate::custom_formats::Specification;
-use crate::ids::{CustomFormatId, EpisodeFileId, EpisodeId, QualityProfileId, SeriesId, TagId};
+use crate::ids::{CustomFormatId, EpisodeFileId, EpisodeId, QualityProfileId, SeriesId};
 use crate::models::{
-    CustomFormat, Episode, EpisodeFile, NewItemMonitorType, ProfileFormatItem, QualityProfile,
-    Series, SeriesStatus, SeriesType,
+    CustomFormat, Episode, EpisodeFile, ProfileFormatItem, QualityProfile, Series,
 };
 
 /// Decodes an embedded document, falling back to the default when it is
@@ -181,67 +180,11 @@ pub fn episode_file_to_row(f: &EpisodeFile) -> EpisodeFileRow {
     }
 }
 
-// ---- Series (read-only, duplicated from the series area) -----------------------
+// ---- Series ---------------------------------------------------------------------
 
-/// `Series` row → model, for embedding series in episode resources and for
-/// custom-format / cutoff calculation. The series area owns the full
-/// mapping (including writes); this one only reads.
+/// `Series` row → model; the series area owns the mapping.
 pub fn series_from_row(row: &SeriesRow) -> Series {
-    Series {
-        id: SeriesId::new(row.id),
-        tvdb_id: row.tvdb_id,
-        tv_rage_id: row.tv_rage_id,
-        tv_maze_id: row.tv_maze_id,
-        imdb_id: row.imdb_id.clone(),
-        tmdb_id: row.tmdb_id,
-        mal_ids: row.mal_ids.0.clone(),
-        ani_list_ids: row.ani_list_ids.0.clone(),
-        title: row.title.clone(),
-        clean_title: row.clean_title.clone(),
-        sort_title: row.sort_title.clone().unwrap_or_default(),
-        status: SeriesStatus::from_i32(row.status).unwrap_or_default(),
-        overview: row.overview.clone(),
-        air_time: row.air_time.clone(),
-        monitored: row.monitored,
-        monitor_new_items: NewItemMonitorType::from_i32(row.monitor_new_items).unwrap_or_default(),
-        quality_profile_id: QualityProfileId::new(row.quality_profile_id),
-        season_folder: row.season_folder,
-        last_info_sync: row.last_info_sync,
-        runtime: row.runtime,
-        images: doc(Some(&row.images), "Series.Images"),
-        series_type: SeriesType::from_i32(row.series_type).unwrap_or_default(),
-        network: row.network.clone(),
-        use_scene_numbering: row.use_scene_numbering,
-        title_slug: row.title_slug.clone().unwrap_or_default(),
-        path: row.path.clone(),
-        pending_path: row.pending_path.clone(),
-        year: row.year,
-        ratings: doc(row.ratings.as_ref(), "Series.Ratings"),
-        genres: {
-            let StringList(genres) = &row.genres;
-            genres.clone()
-        },
-        actors: doc(row.actors.as_ref(), "Series.Actors"),
-        certification: row.certification.clone(),
-        root_folder_path: None,
-        added: row.added,
-        first_aired: row.first_aired,
-        last_aired: row.last_aired,
-        original_language: Language::find_by_id(row.original_language).unwrap_or(Language::UNKNOWN),
-        original_country: row.original_country.clone(),
-        original_title: row.original_title.clone(),
-        clean_original_title: row.clean_original_title.clone(),
-        season_type: row.season_type.clone(),
-        season_types: doc(row.season_types.as_ref(), "Series.SeasonTypes"),
-        translations: Vec::new(),
-        seasons: doc(row.seasons.as_ref(), "Series.Seasons"),
-        tags: row.tags.0.iter().copied().map(TagId::new).collect(),
-        add_options: row
-            .add_options
-            .as_ref()
-            .filter(|v| !v.is_null())
-            .and_then(|v| serde_json::from_value(v.clone()).ok()),
-    }
+    crate::services::series::mapping::series_from_row(row)
 }
 
 // ---- Profiles and custom formats (read-only, duplicated from settings) ---------

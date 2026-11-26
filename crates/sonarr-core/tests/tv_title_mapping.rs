@@ -70,17 +70,27 @@ fn maps_titles_languages_and_translations() {
     let series = map_series(&remote);
     assert_eq!(series.clean_title, "atoz");
     assert_eq!(series.sort_title, "a to z");
-    assert_eq!(series.clean_original_title.as_deref(), Some("shingekinokyojin"));
+    assert_eq!(
+        series.clean_original_title.as_deref(),
+        Some("shingekinokyojin")
+    );
     assert_eq!(series.original_language, Language::JAPANESE);
     assert_eq!(series.status, SeriesStatus::Ended);
     assert_eq!(series.series_type, SeriesType::Daily);
     assert_eq!(series.title_slug, "a-to-z");
     assert_eq!(
-        series.seasons.iter().map(|s| s.season_number).collect::<Vec<_>>(),
+        series
+            .seasons
+            .iter()
+            .map(|s| s.season_number)
+            .collect::<Vec<_>>(),
         vec![0, 1, 2]
     );
     assert!(!series.seasons[0].monitored);
-    assert_eq!(series.mal_ids.iter().copied().collect::<Vec<_>>(), vec![1, 3]);
+    assert_eq!(
+        series.mal_ids.iter().copied().collect::<Vec<_>>(),
+        vec![1, 3]
+    );
     assert_eq!(series.translations.len(), 1);
     assert_eq!(series.translations[0].language, Language::ENGLISH);
     assert_eq!(series.translations[0].clean_title, "thetitle");
@@ -135,7 +145,9 @@ fn maps_episodes_keeping_null_titles_distinct() {
     assert!(info.episodes[0].has_title);
     assert!(!info.episodes[1].has_title);
     assert_eq!(
-        IncomingEpisode::from(map_episode(&with_title)).episode.title,
+        IncomingEpisode::from(map_episode(&with_title))
+            .episode
+            .title,
         "S1E2"
     );
 }

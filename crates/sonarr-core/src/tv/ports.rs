@@ -34,7 +34,12 @@ pub trait SeriesStore: Send + Sync {
     async fn set_pending_paths(&self, series: &[(SeriesId, Option<String>)]) -> TvResult<()>;
     /// Upstream `AllSeriesTvdbIds` (series id, tvdb id).
     async fn all_tvdb_ids(&self) -> TvResult<Vec<(SeriesId, i32)>> {
-        Ok(self.all().await?.iter().map(|s| (s.id, s.tvdb_id)).collect())
+        Ok(self
+            .all()
+            .await?
+            .iter()
+            .map(|s| (s.id, s.tvdb_id))
+            .collect())
     }
     /// Upstream `AllSeriesPaths` (series id, path).
     async fn all_paths(&self) -> TvResult<Vec<(SeriesId, String)>> {

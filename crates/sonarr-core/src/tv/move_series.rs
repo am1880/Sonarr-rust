@@ -88,7 +88,9 @@ impl MoveSeriesService {
         let mut series = self.series_service.get_series(series_id).await?;
         series.path = path.to_string();
         series.pending_path = None;
-        self.series_service.update_series(series, true, true).await?;
+        self.series_service
+            .update_series(series, true, true)
+            .await?;
         Ok(())
     }
 
@@ -104,7 +106,12 @@ impl MoveSeriesService {
         } else {
             self.fs.folder_exists(destination_path).await
         };
-        let plan = plan_move(source_path, destination_path, source_exists, destination_exists);
+        let plan = plan_move(
+            source_path,
+            destination_path,
+            source_exists,
+            destination_exists,
+        );
 
         let mut outcome = MoveOutcome {
             series_id: series.id,
@@ -138,7 +145,11 @@ impl MoveSeriesService {
                 );
             }
             MovePlan::SameLocation => {
-                tracing::info!("{} is already in the specified location '{}'.", series, destination_path);
+                tracing::info!(
+                    "{} is already in the specified location '{}'.",
+                    series,
+                    destination_path
+                );
             }
             MovePlan::Move { parent } => {
                 tracing::info!(
@@ -158,7 +169,11 @@ impl MoveSeriesService {
 
                 match result {
                     Ok(()) => {
-                        tracing::info!("{} moved successfully to {}", series.title, destination_path);
+                        tracing::info!(
+                            "{} moved successfully to {}",
+                            series.title,
+                            destination_path
+                        );
                         self.update_path(series.id, destination_path).await?;
                         self.series_service.events.publish(TvEvent::SeriesMoved {
                             series: series.clone(),
@@ -206,8 +221,11 @@ impl MoveSeriesService {
         let mut outcomes = Vec::with_capacity(command.series.len());
         for item in &command.series {
             let series = self.series_service.get_series(item.series_id).await?;
-            let destination =
-                bulk_destination_path(&command.destination_root_folder, &series, self.namer.as_ref());
+            let destination = bulk_destination_path(
+                &command.destination_root_folder,
+                &series,
+                self.namer.as_ref(),
+            );
             outcomes.push(
                 self.move_single(&series, &item.source_path, &destination)
                     .await?,

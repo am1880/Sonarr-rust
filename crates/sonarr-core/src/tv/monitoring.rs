@@ -244,7 +244,10 @@ impl EpisodeMonitoredService {
         now: DateTime<Utc>,
     ) -> TvResult<MonitoringOutcome> {
         let Some(options) = options else {
-            *series = self.series_service.update_series(series.clone(), false, true).await?;
+            *series = self
+                .series_service
+                .update_series(series.clone(), false, true)
+                .await?;
             return Ok(MonitoringOutcome::SeriesOnly);
         };
 
@@ -252,7 +255,10 @@ impl EpisodeMonitoredService {
             let mut episodes = self.episodes.by_series(series.id).await?;
             legacy_set_episode_monitored(series, &mut episodes, &options, now);
             self.episodes.update_many(&episodes).await?;
-            *series = self.series_service.update_series(series.clone(), false, true).await?;
+            *series = self
+                .series_service
+                .update_series(series.clone(), false, true)
+                .await?;
             return Ok(MonitoringOutcome::Legacy);
         }
 
@@ -269,8 +275,13 @@ impl EpisodeMonitoredService {
 
         let mut episodes = self.episodes.by_series(series.id).await?;
         let before: Vec<bool> = episodes.iter().map(|e| e.monitored).collect();
-        let monitored_seasons =
-            apply_monitor_type(&mut episodes, options.monitor, first_season, last_season, now);
+        let monitored_seasons = apply_monitor_type(
+            &mut episodes,
+            options.monitor,
+            first_season,
+            last_season,
+            now,
+        );
 
         let mut to_monitor: Vec<EpisodeId> = Vec::new();
         let mut to_unmonitor: Vec<EpisodeId> = Vec::new();
@@ -292,7 +303,10 @@ impl EpisodeMonitoredService {
 
         recalculate_season_monitoring(series, options.monitor, &monitored_seasons);
 
-        *series = self.series_service.update_series(series.clone(), false, true).await?;
+        *series = self
+            .series_service
+            .update_series(series.clone(), false, true)
+            .await?;
         Ok(MonitoringOutcome::Applied)
     }
 }

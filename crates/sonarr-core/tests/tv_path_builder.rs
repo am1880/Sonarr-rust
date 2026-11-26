@@ -23,7 +23,9 @@ fn builder(existing_root: Option<&str>) -> SeriesPathBuilder {
     SeriesPathBuilder::new(
         title_namer(),
         Arc::new(StaticRootFolders {
-            paths: existing_root.map(|r| vec![r.to_string()]).unwrap_or_default(),
+            paths: existing_root
+                .map(|r| vec![r.to_string()])
+                .unwrap_or_default(),
         }),
     )
 }
@@ -43,7 +45,10 @@ async fn should_reuse_existing_relative_folder_name() {
     let mut s = setup();
     s.root_folder_path = Some("/C/Test/TV2".into());
 
-    let path = builder(Some("/C/Test/TV")).build_path(&s, true).await.unwrap();
+    let path = builder(Some("/C/Test/TV"))
+        .build_path(&s, true)
+        .await
+        .unwrap();
 
     assert_eq!(path, "/C/Test/TV2/Series.Title");
 }
@@ -54,7 +59,10 @@ async fn should_reuse_existing_relative_folder_structure() {
     s.root_folder_path = Some("/C/Test/TV2".into());
     s.path = "/C/Test/TV/S/Series.Title".into();
 
-    let path = builder(Some("/C/Test/TV")).build_path(&s, true).await.unwrap();
+    let path = builder(Some("/C/Test/TV"))
+        .build_path(&s, true)
+        .await
+        .unwrap();
 
     assert_eq!(path, "/C/Test/TV2/S/Series.Title");
 }
@@ -76,7 +84,10 @@ async fn should_fall_back_to_folder_name_without_matching_root_folder() {
     s.root_folder_path = Some("/C/Test/TV2".into());
     s.path = "/elsewhere/S/Series.Title".into();
 
-    let path = builder(Some("/C/Test/TV")).build_path(&s, true).await.unwrap();
+    let path = builder(Some("/C/Test/TV"))
+        .build_path(&s, true)
+        .await
+        .unwrap();
 
     assert_eq!(path, "/C/Test/TV2/Series.Title");
 }

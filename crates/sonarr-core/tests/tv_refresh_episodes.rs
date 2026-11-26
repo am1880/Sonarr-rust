@@ -35,7 +35,10 @@ fn should_create_all_when_no_existing_episodes() {
     assert!(result.updated.is_empty());
     assert!(result.removed.is_empty());
     // ExpectedWarns(1)
-    assert!(matches!(result.warning, Some(OldEpisodesWarning::Unmonitored { .. })));
+    assert!(matches!(
+        result.warning,
+        Some(OldEpisodesWarning::Unmonitored { .. })
+    ));
     assert!(result.added.iter().all(|e| !e.monitored));
 }
 
@@ -105,7 +108,10 @@ fn should_not_set_monitored_status_for_old_episodes_to_false_if_episodes_existed
     assert_eq!(inserted.len(), 4);
     assert!(inserted.iter().all(|e| e.monitored));
     // ExpectedWarns(1)
-    assert!(matches!(result.warning, Some(OldEpisodesWarning::Appeared { .. })));
+    assert!(matches!(
+        result.warning,
+        Some(OldEpisodesWarning::Appeared { .. })
+    ));
 }
 
 #[test]
@@ -127,7 +133,10 @@ fn should_remove_duplicate_remote_episodes_before_processing() {
 fn should_set_absolute_episode_number_for_anime() {
     let result = refresh(&anime_series(), Vec::new(), episodes(3));
 
-    assert!(result.added.iter().all(|e| e.absolute_episode_number.is_some()));
+    assert!(result
+        .added
+        .iter()
+        .all(|e| e.absolute_episode_number.is_some()));
     assert!(result.updated.is_empty());
     assert!(result.removed.is_empty());
 }
@@ -143,7 +152,10 @@ fn should_set_absolute_episode_number_even_if_not_previously_set_for_anime() {
     let result = refresh(&anime_series(), existing, episodes);
 
     assert!(result.added.is_empty());
-    assert!(result.updated.iter().all(|e| e.absolute_episode_number.is_some()));
+    assert!(result
+        .updated
+        .iter()
+        .all(|e| e.absolute_episode_number.is_some()));
     assert!(result.removed.is_empty());
 }
 
@@ -206,7 +218,10 @@ fn should_update_air_date_when_multiple_episodes_air_on_the_same_day() {
     let first = result.added.first().and_then(|e| e.air_date_utc);
     let last = result.added.last().and_then(|e| e.air_date_utc);
     assert_eq!(first, Some(now));
-    assert_eq!(last, Some(now + Duration::minutes(i64::from(series.runtime))));
+    assert_eq!(
+        last,
+        Some(now + Duration::minutes(i64::from(series.runtime)))
+    );
 }
 
 #[test]
@@ -244,12 +259,18 @@ fn should_match_anime_episodes_by_season_and_episode_numbers() {
     let updated = &result.updated[0];
     assert_eq!(updated.season_number, episodes[0].season_number);
     assert_eq!(updated.episode_number, episodes[0].episode_number);
-    assert_eq!(updated.absolute_episode_number, episodes[0].absolute_episode_number);
+    assert_eq!(
+        updated.absolute_episode_number,
+        episodes[0].absolute_episode_number
+    );
 
     let inserted = &result.added[0];
     assert_eq!(inserted.season_number, episodes[1].season_number);
     assert_eq!(inserted.episode_number, episodes[1].episode_number);
-    assert_eq!(inserted.absolute_episode_number, episodes[1].absolute_episode_number);
+    assert_eq!(
+        inserted.absolute_episode_number,
+        episodes[1].absolute_episode_number
+    );
 }
 
 #[test]

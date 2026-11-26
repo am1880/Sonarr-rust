@@ -7,8 +7,8 @@ mod tv_common;
 use sonarr_core::ids::{EpisodeId, SeriesId};
 use sonarr_core::models::Episode;
 use sonarr_core::tv::episode_service::{
-    find_episode_by_title, find_one_by_air_date, set_episode_monitored, set_monitored,
-    ClearFileId, DeleteMediaFileReason, MissingFileUnmonitorTracker,
+    find_episode_by_title, find_one_by_air_date, set_episode_monitored, set_monitored, ClearFileId,
+    DeleteMediaFileReason, MissingFileUnmonitorTracker,
 };
 use sonarr_core::tv::events::TvEvent;
 use sonarr_core::tv::memory::{EpisodeStoreCall, MemoryEpisodeStore, RecordingEventSink};
@@ -92,8 +92,11 @@ fn should_find_episode_by_title() {
     let expected = "A Journey to the Highlands";
     let episodes = with_titles(&[expected]);
     assert_eq!(
-        found_title(&episodes, "Downton.Abbey.A.Journey.To.The.Highlands.720p.BluRay.x264-aAF")
-            .as_deref(),
+        found_title(
+            &episodes,
+            "Downton.Abbey.A.Journey.To.The.Highlands.720p.BluRay.x264-aAF"
+        )
+        .as_deref(),
         Some(expected)
     );
 }
@@ -171,7 +174,11 @@ fn should_handle_special() {
         let mut titles: Vec<&str> = rejected.to_vec();
         titles.push(expected);
         let episodes = with_titles(&titles);
-        assert_eq!(found_title(&episodes, release).as_deref(), Some(expected), "{release}");
+        assert_eq!(
+            found_title(&episodes, release).as_deref(),
+            Some(expected),
+            "{release}"
+        );
     }
 }
 
@@ -180,7 +187,11 @@ fn should_handle_special_with_apostrophe_in_title() {
     let title = "An Inside Look- Sweet Petes";
     let episodes = with_titles(&[title]);
     assert_eq!(
-        found_title(&episodes, "The.Profit.S06E00.An.Inside.Look-Sweet.Petes.720p.HDTV.").as_deref(),
+        found_title(
+            &episodes,
+            "The.Profit.S06E00.An.Inside.Look-Sweet.Petes.720p.HDTV."
+        )
+        .as_deref(),
         Some(title)
     );
 }
@@ -198,14 +209,22 @@ fn file_episodes(n: i32) -> Vec<Episode> {
 #[test]
 fn should_set_episode_file_id_to_zero() {
     let tracker = MissingFileUnmonitorTracker::new();
-    let clears = tracker.on_file_deleted(&file_episodes(1), DeleteMediaFileReason::MissingFromDisk, false);
+    let clears = tracker.on_file_deleted(
+        &file_episodes(1),
+        DeleteMediaFileReason::MissingFromDisk,
+        false,
+    );
     assert_eq!(clears.len(), 1);
 }
 
 #[test]
 fn should_update_each_episode_for_file() {
     let tracker = MissingFileUnmonitorTracker::new();
-    let clears = tracker.on_file_deleted(&file_episodes(2), DeleteMediaFileReason::MissingFromDisk, false);
+    let clears = tracker.on_file_deleted(
+        &file_episodes(2),
+        DeleteMediaFileReason::MissingFromDisk,
+        false,
+    );
     assert_eq!(clears.len(), 2);
 }
 
@@ -255,7 +274,11 @@ fn should_leave_monitored_to_true_if_auto_unmonitor_is_true_and_is_for_an_upgrad
 #[test]
 fn should_leave_monitored_to_true_if_auto_unmonitor_is_true_and_is_for_manual_override() {
     let tracker = MissingFileUnmonitorTracker::new();
-    let clears = tracker.on_file_deleted(&file_episodes(1), DeleteMediaFileReason::ManualOverride, true);
+    let clears = tracker.on_file_deleted(
+        &file_episodes(1),
+        DeleteMediaFileReason::ManualOverride,
+        true,
+    );
     assert!(clears.iter().all(|c| !c.unmonitor));
 }
 
@@ -311,7 +334,9 @@ async fn should_publish_event_with_series_id_when_setting_single_episode() {
 
     assert_eq!(
         events.events(),
-        vec![TvEvent::SeriesEpisodesMonitoredChanged(vec![SeriesId::new(5)])]
+        vec![TvEvent::SeriesEpisodesMonitoredChanged(vec![
+            SeriesId::new(5)
+        ])]
     );
     assert!(store.snapshot()[0].monitored);
 }

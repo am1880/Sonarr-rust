@@ -5,7 +5,6 @@
 
 mod tv_common;
 
-use std::collections::BTreeMap;
 use chrono::Duration;
 use sonarr_core::ids::{EpisodeFileId, EpisodeId};
 use sonarr_core::models::{Episode, MonitorType, Series, SeriesStatus};
@@ -14,6 +13,7 @@ use sonarr_core::tv::monitoring::{
     apply_monitor_type, first_and_last_season, legacy_set_episode_monitored,
     recalculate_season_monitoring, EpisodeMonitoredService, MonitoringOptions, MonitoringOutcome,
 };
+use std::collections::BTreeMap;
 use tv_common::*;
 
 // --- SetEpisodeMontitoredFixture -------------------------------------------
@@ -27,7 +27,10 @@ fn monitored_series() -> Series {
 }
 
 fn season_monitored(series: &Series, number: i32) -> bool {
-    series.season(number).map(|s| s.monitored).unwrap_or_default()
+    series
+        .season(number)
+        .map(|s| s.monitored)
+        .unwrap_or_default()
 }
 
 fn harness_with(series: Series) -> (Harness, EpisodeMonitoredService) {
@@ -41,7 +44,10 @@ async fn should_update_series_without_changing_episodes_when_options_are_null() 
     let mut s = monitored_series();
     let (h, svc) = harness_with(s.clone());
 
-    let outcome = svc.set_episode_monitored_status(&mut s, None, now()).await.unwrap();
+    let outcome = svc
+        .set_episode_monitored_status(&mut s, None, now())
+        .await
+        .unwrap();
 
     assert_eq!(outcome, MonitoringOutcome::SeriesOnly);
     assert_eq!(h.series.updates().len(), 1);
@@ -54,7 +60,11 @@ async fn should_do_nothing_when_skip() {
     let (h, svc) = harness_with(s.clone());
 
     let outcome = svc
-        .set_episode_monitored_status(&mut s, Some(MonitoringOptions::new(MonitorType::Skip)), now())
+        .set_episode_monitored_status(
+            &mut s,
+            Some(MonitoringOptions::new(MonitorType::Skip)),
+            now(),
+        )
         .await
         .unwrap();
 
@@ -142,7 +152,11 @@ async fn applies_monitor_type_to_stored_episodes_and_seasons() {
     let svc = EpisodeMonitoredService::new(h.service.clone(), h.episodes.clone());
 
     let outcome = svc
-        .set_episode_monitored_status(&mut s, Some(MonitoringOptions::new(MonitorType::Missing)), now())
+        .set_episode_monitored_status(
+            &mut s,
+            Some(MonitoringOptions::new(MonitorType::Missing)),
+            now(),
+        )
         .await
         .unwrap();
 
@@ -153,8 +167,8 @@ async fn applies_monitor_type_to_stored_episodes_and_seasons() {
         .iter()
         .map(|e| (e.season_number, e.monitored))
         .collect();
-    assert_eq!(stored[&1], true);
-    assert_eq!(stored[&2], false);
+    assert!(stored[&1]);
+    assert!(!stored[&2]);
     assert!(season_monitored(&s, 1));
     assert!(!season_monitored(&s, 2));
     assert!(h
@@ -221,7 +235,9 @@ async fn should_be_able_to_monitor_series_without_changing_episodes() {
     let mut s = l.series.clone();
     let (h, svc) = harness_with(s.clone());
 
-    svc.set_episode_monitored_status(&mut s, None, now()).await.unwrap();
+    svc.set_episode_monitored_status(&mut s, None, now())
+        .await
+        .unwrap();
 
     assert_eq!(h.series.updates().len(), 1);
     assert!(h.episodes.calls().is_empty());
@@ -248,8 +264,16 @@ fn should_be_able_to_monitor_missing_episodes_only() {
     let mut l = legacy_setup();
     run_legacy(&mut l, options(true, false));
 
-    assert!(l.episodes.iter().filter(|e| !e.has_file()).all(|e| e.monitored));
-    assert!(l.episodes.iter().filter(|e| e.has_file()).all(|e| !e.monitored));
+    assert!(l
+        .episodes
+        .iter()
+        .filter(|e| !e.has_file())
+        .all(|e| e.monitored));
+    assert!(l
+        .episodes
+        .iter()
+        .filter(|e| e.has_file())
+        .all(|e| !e.monitored));
 }
 
 #[test]
@@ -280,7 +304,11 @@ fn should_not_monitor_missing_specials() {
     let mut l = legacy_setup();
     given_specials(&mut l);
     run_legacy(&mut l, options(true, false));
-    assert!(l.episodes.iter().filter(|e| e.season_number == 0).all(|e| !e.monitored));
+    assert!(l
+        .episodes
+        .iter()
+        .filter(|e| e.season_number == 0)
+        .all(|e| !e.monitored));
 }
 
 #[test]
@@ -288,7 +316,11 @@ fn should_not_monitor_new_specials() {
     let mut l = legacy_setup();
     given_specials(&mut l);
     run_legacy(&mut l, options(true, true));
-    assert!(l.episodes.iter().filter(|e| e.season_number == 0).all(|e| !e.monitored));
+    assert!(l
+        .episodes
+        .iter()
+        .filter(|e| e.season_number == 0)
+        .all(|e| !e.monitored));
 }
 
 #[test]
@@ -338,8 +370,16 @@ fn should_should_not_monitor_episodes_if_season_is_not_monitored() {
 
     run_legacy(&mut l, options(true, false));
 
-    assert!(l.episodes.iter().filter(|e| e.season_number == 1).all(|e| e.monitored));
-    assert!(l.episodes.iter().filter(|e| e.season_number == 2).all(|e| !e.monitored));
+    assert!(l
+        .episodes
+        .iter()
+        .filter(|e| e.season_number == 1)
+        .all(|e| e.monitored));
+    assert!(l
+        .episodes
+        .iter()
+        .filter(|e| e.season_number == 2)
+        .all(|e| !e.monitored));
     assert!(season_monitored(&l.series, 1));
     assert!(!season_monitored(&l.series, 2));
 }

@@ -118,10 +118,14 @@ pub fn apply_new_series_choices(mut from_metadata: Series, new_series: &Series) 
     from_metadata.monitored = new_series.monitored;
     from_metadata.monitor_new_items = new_series.monitor_new_items;
     from_metadata.series_type = new_series.series_type;
-    from_metadata.root_folder_path.clone_from(&new_series.root_folder_path);
+    from_metadata
+        .root_folder_path
+        .clone_from(&new_series.root_folder_path);
     from_metadata.tags.clone_from(&new_series.tags);
     from_metadata.add_options = new_series.add_options;
-    from_metadata.season_type.clone_from(&new_series.season_type);
+    from_metadata
+        .season_type
+        .clone_from(&new_series.season_type);
     from_metadata
 }
 
@@ -131,7 +135,10 @@ pub fn apply_new_series_choices(mut from_metadata: Series, new_series: &Series) 
 pub fn set_add_defaults(series: &mut Series, namer: &dyn SeriesFolderNamer, now: DateTime<Utc>) {
     if series.path.trim().is_empty() {
         let folder = namer.series_folder(series);
-        series.path = combine(series.root_folder_path.as_deref().unwrap_or_default(), &folder);
+        series.path = combine(
+            series.root_folder_path.as_deref().unwrap_or_default(),
+            &folder,
+        );
     }
 
     series.clean_title = clean_title(&series.title);
@@ -163,7 +170,11 @@ impl AddSeriesService {
 
         let info = self
             .metadata
-            .get_series_info(new_series.tvdb_id, metadata_language_code(language), &season_type)
+            .get_series_info(
+                new_series.tvdb_id,
+                metadata_language_code(language),
+                &season_type,
+            )
             .await
             .map_err(map_metadata_error);
 
@@ -186,7 +197,10 @@ impl AddSeriesService {
             Err(e) => return Err(e),
         };
 
-        Ok(apply_new_series_choices(map_series(&info.series), new_series))
+        Ok(apply_new_series_choices(
+            map_series(&info.series),
+            new_series,
+        ))
     }
 
     async fn set_properties_and_validate(

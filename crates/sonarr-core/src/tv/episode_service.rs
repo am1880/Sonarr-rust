@@ -16,7 +16,10 @@ use crate::models::Episode;
 /// Upstream `FindEpisodeByTitle`, over the episodes of the season: the
 /// episode whose normalised title occurs leftmost (then longest) in the
 /// normalised release title.
-pub fn find_episode_by_title<'a>(episodes: &'a [Episode], release_title: &str) -> Option<&'a Episode> {
+pub fn find_episode_by_title<'a>(
+    episodes: &'a [Episode],
+    release_title: &str,
+) -> Option<&'a Episode> {
     let normalized_release = normalize_episode_title(release_title);
     let clean_normalized_release = clean_series_title(&normalized_release);
 
@@ -138,7 +141,10 @@ impl MissingFileUnmonitorTracker {
                 if reason == DeleteMediaFileReason::MissingFromDisk
                     && auto_unmonitor_previously_downloaded
                 {
-                    pending.entry(episode.series_id).or_default().insert(episode.id);
+                    pending
+                        .entry(episode.series_id)
+                        .or_default()
+                        .insert(episode.id);
                 }
 
                 ClearFileId {
@@ -186,7 +192,9 @@ pub async fn set_episode_monitored(
 ) -> TvResult<()> {
     let episode = store.get(episode_id).await?;
     store.set_monitored(&[episode_id], monitored).await?;
-    events.publish(TvEvent::SeriesEpisodesMonitoredChanged(vec![episode.series_id]));
+    events.publish(TvEvent::SeriesEpisodesMonitoredChanged(vec![
+        episode.series_id,
+    ]));
     Ok(())
 }
 

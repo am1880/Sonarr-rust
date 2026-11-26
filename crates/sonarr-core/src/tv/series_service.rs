@@ -11,7 +11,9 @@ use super::commands::{
 use super::error::TvResult;
 use super::events::TvEvent;
 use super::path_builder::SeriesPathBuilder;
-use super::ports::{AutoTagger, EpisodeStore, SeriesStore, TagChanges, TvCommandQueue, TvEventSink};
+use super::ports::{
+    AutoTagger, EpisodeStore, SeriesStore, TagChanges, TvCommandQueue, TvEventSink,
+};
 use crate::ids::SeriesId;
 use crate::models::{Series, SeriesTranslation};
 use sonarr_parser::title::clean_series_title;
@@ -81,10 +83,13 @@ pub fn find_by_title_inexact<'a>(candidates: &'a [Series], title: &str) -> Optio
 
     let mut matches: Vec<(usize, usize, usize)> = Vec::new(); // (position, length, index)
     for (index, series) in candidates.iter().enumerate() {
-        for t in [Some(series.clean_title.as_str()), series.clean_original_title.as_deref()]
-            .into_iter()
-            .flatten()
-            .filter(|t| !t.trim().is_empty())
+        for t in [
+            Some(series.clean_title.as_str()),
+            series.clean_original_title.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        .filter(|t| !t.trim().is_empty())
         {
             if let Some(position) = clean_title.find(t) {
                 matches.push((position, t.len(), index));
@@ -113,7 +118,11 @@ pub fn find_by_title_inexact<'a>(candidates: &'a [Series], title: &str) -> Optio
 pub fn stale_pending_paths(series: &[Series], pending_moves: &BTreeSet<SeriesId>) -> Vec<SeriesId> {
     series
         .iter()
-        .filter(|s| s.pending_path.as_deref().is_some_and(|p| !p.trim().is_empty()))
+        .filter(|s| {
+            s.pending_path
+                .as_deref()
+                .is_some_and(|p| !p.trim().is_empty())
+        })
         .filter(|s| !pending_moves.contains(&s.id))
         .map(|s| s.id)
         .collect()
@@ -228,8 +237,9 @@ impl SeriesService {
     /// Upstream `AddSeries(list)`: inserts and publishes `SeriesImported`.
     pub async fn add_many_series(&self, series: Vec<Series>) -> TvResult<Vec<Series>> {
         let series = self.series.insert_many(series).await?;
-        self.events
-            .publish(TvEvent::SeriesImported(series.iter().map(|s| s.id).collect()));
+        self.events.publish(TvEvent::SeriesImported(
+            series.iter().map(|s| s.id).collect(),
+        ));
         Ok(series)
     }
 
@@ -328,7 +338,8 @@ impl SeriesService {
         }
 
         self.series.update_many(&series).await?;
-        self.events.publish(TvEvent::SeriesBulkEdited(series.clone()));
+        self.events
+            .publish(TvEvent::SeriesBulkEdited(series.clone()));
 
         if !move_queue.is_empty() {
             self.commands

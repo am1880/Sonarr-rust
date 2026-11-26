@@ -25,7 +25,9 @@ pub fn now() -> DateTime<Utc> {
 }
 
 pub fn fixed_now() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2024, 6, 15, 12, 0, 0).single().unwrap_or_default()
+    Utc.with_ymd_and_hms(2024, 6, 15, 12, 0, 0)
+        .single()
+        .unwrap_or_default()
 }
 
 /// NBuilder-style episode `i` (1-based): sequential numbers and titles.
@@ -94,7 +96,10 @@ pub fn got_series() -> Series {
 pub fn got_episodes() -> Vec<Episode> {
     let counts = [10, 10, 10, 10, 10, 10, 7, 6];
     let mut out = Vec::new();
-    let mut day = Utc.with_ymd_and_hms(2011, 4, 18, 1, 0, 0).single().unwrap_or_default();
+    let mut day = Utc
+        .with_ymd_and_hms(2011, 4, 18, 1, 0, 0)
+        .single()
+        .unwrap_or_default();
     let mut tvdb = 1000;
     for (s, count) in counts.iter().enumerate() {
         for e in 1..=*count {
@@ -182,6 +187,7 @@ pub fn remote_episode(season: i32, episode: i32) -> RemoteEpisode {
 
 /// What the fake metadata source answers.
 #[derive(Debug, Clone)]
+#[allow(clippy::large_enum_variant)]
 pub enum MetadataAnswer {
     Info(SeriesInfo),
     NotFound,

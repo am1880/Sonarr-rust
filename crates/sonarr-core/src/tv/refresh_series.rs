@@ -11,7 +11,9 @@ use sonarr_parser::Language;
 use super::commands::{CommandTrigger, RefreshSeriesCommand};
 use super::error::{TvError, TvResult};
 use super::events::{SeriesScanSkippedReason, TvEvent};
-use super::mapping::{map_metadata_error, map_series_info, metadata_language_code, IncomingEpisode};
+use super::mapping::{
+    map_metadata_error, map_series_info, metadata_language_code, IncomingEpisode,
+};
 use super::ports::{EpisodeStore, SeriesScanner, SeriesTranslationStore};
 use super::refresh_episodes::{refresh_episode_info, EpisodeRefreshChanges};
 use super::series_service::{translation_changes, SeriesService};
@@ -71,7 +73,9 @@ pub fn apply_series_info(series: &mut Series, info: &Series, now: DateTime<Utc>)
     series.certification.clone_from(&info.certification);
     series.original_country.clone_from(&info.original_country);
     series.original_title.clone_from(&info.original_title);
-    series.clean_original_title.clone_from(&info.clean_original_title);
+    series
+        .clean_original_title
+        .clone_from(&info.clean_original_title);
     series.season_types.clone_from(&info.season_types);
 
     if !series.path.trim().is_empty() {
@@ -227,7 +231,11 @@ impl RefreshSeriesService {
 
         let info = self
             .metadata
-            .get_series_info(series.tvdb_id, metadata_language_code(self.language), &season_type)
+            .get_series_info(
+                series.tvdb_id,
+                metadata_language_code(self.language),
+                &season_type,
+            )
             .await
             .map_err(map_metadata_error);
 
@@ -236,7 +244,10 @@ impl RefreshSeriesService {
             Err(TvError::MetadataSeriesNotFound(tvdb_id)) => {
                 if series.status != SeriesStatus::Deleted {
                     series.status = SeriesStatus::Deleted;
-                    let series = self.series_service.update_series(series, true, false).await?;
+                    let series = self
+                        .series_service
+                        .update_series(series, true, false)
+                        .await?;
                     tracing::debug!("Series marked as deleted on tvdb for {}", series.title);
                     self.series_service
                         .events
@@ -249,13 +260,17 @@ impl RefreshSeriesService {
 
         apply_series_info(&mut series, &info.series, now);
 
-        let series = self.series_service.update_series(series, true, false).await?;
+        let series = self
+            .series_service
+            .update_series(series, true, false)
+            .await?;
 
         let existing = self.translations.by_series(series.id).await?;
         let changes = translation_changes(series.id, existing, &info.series.translations);
         self.translations.apply(series.id, &changes).await?;
 
-        self.refresh_episode_info(&series, info.episodes, now).await?;
+        self.refresh_episode_info(&series, info.episodes, now)
+            .await?;
 
         tracing::debug!("Finished series refresh for {}", series.title);
         self.series_service
@@ -342,18 +357,19 @@ impl RefreshSeriesService {
             all.sort_by(|a, b| a.sort_title.cmp(&b.sort_title));
 
             for mut series in all {
-                let refresh = trigger == CommandTrigger::Manual || {
-                    match self.episodes.by_series(series.id).await {
-                        Ok(episodes) => should_refresh_series(&series, &episodes, now),
-                        Err(e) => {
-                            tracing::error!(
+                let refresh = trigger == CommandTrigger::Manual
+                    || {
+                        match self.episodes.by_series(series.id).await {
+                            Ok(episodes) => should_refresh_series(&series, &episodes, now),
+                            Err(e) => {
+                                tracing::error!(
                                 "Unable to determine if series should refresh, will try to refresh: {}",
                                 e
                             );
-                            true
+                                true
+                            }
                         }
-                    }
-                };
+                    };
 
                 if refresh {
                     match self.refresh_series_info(series.id, now).await {

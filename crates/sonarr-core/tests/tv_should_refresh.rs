@@ -8,11 +8,7 @@ use sonarr_core::tv::should_refresh::should_refresh_series;
 use tv_common::*;
 
 fn today() -> chrono::DateTime<Utc> {
-    now()
-        .date_naive()
-        .and_hms_opt(0, 0, 0)
-        .unwrap()
-        .and_utc()
+    now().date_naive().and_hms_opt(0, 0, 0).unwrap().and_utc()
 }
 
 fn setup() -> (Series, Vec<Episode>) {

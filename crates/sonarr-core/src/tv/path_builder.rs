@@ -4,7 +4,9 @@ use std::sync::Arc;
 
 use super::error::{TvError, TvResult};
 use super::ports::{RootFolderLookup, SeriesFolderNamer};
-use crate::disk::path_ext::{combine, get_directory_name_component, get_relative_path, is_parent_path};
+use crate::disk::path_ext::{
+    combine, get_directory_name_component, get_relative_path, is_parent_path,
+};
 use crate::models::Series;
 
 /// The folder of `series_path` relative to its root folder (upstream
@@ -59,7 +61,10 @@ impl SeriesPathBuilder {
             .ok_or(TvError::RootFolderNotProvided)?;
 
         if use_existing_relative_folder && !series.path.trim().is_empty() {
-            let best = self.root_folders.best_root_folder_path(&series.path).await?;
+            let best = self
+                .root_folders
+                .best_root_folder_path(&series.path)
+                .await?;
             let relative = existing_relative_path(&series.path, best.as_deref());
             return Ok(combine(root, &relative));
         }

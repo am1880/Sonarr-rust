@@ -10,8 +10,8 @@ use sonarr_parser::Language;
 use super::error::TvError;
 use super::title::{clean_original_title, clean_title, normalize_sort_title};
 use crate::models::{
-    Actor, Episode, MediaCover, MediaCoverType, Ratings, Season, SeasonType, Series,
-    SeriesStatus, SeriesTranslation, SeriesType,
+    Actor, Episode, MediaCover, MediaCoverType, Ratings, Season, SeasonType, Series, SeriesStatus,
+    SeriesTranslation, SeriesType,
 };
 
 /// The metadata language code to request for a series language (upstream
@@ -257,6 +257,10 @@ pub struct MappedSeriesInfo {
 pub fn map_series_info(info: &meta::SeriesInfo) -> MappedSeriesInfo {
     MappedSeriesInfo {
         series: map_series(&info.series),
-        episodes: info.episodes.iter().map(IncomingEpisode::from_remote).collect(),
+        episodes: info
+            .episodes
+            .iter()
+            .map(IncomingEpisode::from_remote)
+            .collect(),
     }
 }

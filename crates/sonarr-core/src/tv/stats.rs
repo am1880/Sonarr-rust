@@ -196,7 +196,10 @@ pub fn map_series_statistics(
     release_types.sort_by_key(|t| t.as_i32());
 
     let mut qualities: Vec<Quality> = Vec::new();
-    for q in seasons.iter().flat_map(SeasonStatistics::episode_file_qualities) {
+    for q in seasons
+        .iter()
+        .flat_map(SeasonStatistics::episode_file_qualities)
+    {
         if !qualities.contains(&q) {
             qualities.push(q);
         }
@@ -205,7 +208,10 @@ pub fn map_series_statistics(
         qualities.sort_by_key(|q| profile.get_index(q.id, false).index);
     }
 
-    let next_airing = seasons.iter().filter_map(SeasonStatistics::next_airing).min();
+    let next_airing = seasons
+        .iter()
+        .filter_map(SeasonStatistics::next_airing)
+        .min();
     let previous_airing = seasons
         .iter()
         .filter_map(SeasonStatistics::previous_airing)

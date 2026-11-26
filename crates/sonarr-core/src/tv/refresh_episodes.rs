@@ -61,7 +61,9 @@ pub fn refresh_episode_info(
 
     let mut episodes_per_season: BTreeMap<i32, usize> = BTreeMap::new();
     for e in &ordered {
-        *episodes_per_season.entry(e.episode.season_number).or_default() += 1;
+        *episodes_per_season
+            .entry(e.episode.season_number)
+            .or_default() += 1;
     }
 
     let latest_season = series.seasons.iter().map(|s| s.season_number).max();

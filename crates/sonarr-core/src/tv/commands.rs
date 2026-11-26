@@ -90,13 +90,21 @@ pub enum TvCommand {
     MoveSeries(MoveSeriesCommand),
     BulkMoveSeries(BulkMoveSeriesCommand),
     /// Upstream `SeriesSearchCommand`.
-    SeriesSearch { series_id: SeriesId },
+    SeriesSearch {
+        series_id: SeriesId,
+    },
     /// Upstream `MissingEpisodeSearchCommand(seriesId)`.
-    MissingEpisodeSearch { series_id: SeriesId },
+    MissingEpisodeSearch {
+        series_id: SeriesId,
+    },
     /// Upstream `CutoffUnmetEpisodeSearchCommand(seriesId)`.
-    CutoffUnmetEpisodeSearch { series_id: SeriesId },
+    CutoffUnmetEpisodeSearch {
+        series_id: SeriesId,
+    },
     /// Upstream `EpisodeSearchCommand(episodeIds)`.
-    EpisodeSearch { episode_ids: Vec<EpisodeId> },
+    EpisodeSearch {
+        episode_ids: Vec<EpisodeId>,
+    },
 }
 
 impl TvCommand {
@@ -126,7 +134,9 @@ impl TvCommand {
 /// Upstream `SeriesService.GetSeriesIdsWithPendingMove`: series with a
 /// queued or started (bulk) move. `active_commands` must only hold commands
 /// whose status is queued or started.
-pub fn series_ids_with_pending_move<'a, I>(active_commands: I) -> std::collections::BTreeSet<SeriesId>
+pub fn series_ids_with_pending_move<'a, I>(
+    active_commands: I,
+) -> std::collections::BTreeSet<SeriesId>
 where
     I: IntoIterator<Item = &'a TvCommand>,
 {

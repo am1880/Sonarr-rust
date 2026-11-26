@@ -99,11 +99,12 @@ pub fn episodes_to_search_after_refresh(
         |e: &&Episode| e.monitored && e.air_date_utc.is_some_and(|a| a >= start && a <= end);
 
     let mut ids: Vec<EpisodeId> = Vec::new();
-    for e in added
-        .iter()
-        .filter(recently_aired)
-        .chain(updated.iter().filter(|e| e.absolute_episode_number_added).filter(recently_aired))
-    {
+    for e in added.iter().filter(recently_aired).chain(
+        updated
+            .iter()
+            .filter(|e| e.absolute_episode_number_added)
+            .filter(recently_aired),
+    ) {
         if !ids.contains(&e.id) {
             ids.push(e.id);
         }
@@ -200,7 +201,9 @@ impl SeriesScannedHandler {
                     .search(series.id, self.episodes.as_ref())
                     .await?
                 {
-                    self.commands.push(command, CommandTrigger::Unspecified).await?;
+                    self.commands
+                        .push(command, CommandTrigger::Unspecified)
+                        .await?;
                 }
             }
             ScanFollowUp::PostAdd {

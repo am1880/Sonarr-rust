@@ -88,7 +88,10 @@ async fn should_monitor_new_seasons_automatically_if_monitor_new_items_is_all() 
     s.monitor_new_items = NewItemMonitorType::All;
     let c = ctx(s.clone(), answer(info(&s, &[1, 2])));
 
-    c.svc.execute(&targeted(&s), CommandTrigger::Manual, now()).await.unwrap();
+    c.svc
+        .execute(&targeted(&s), CommandTrigger::Manual, now())
+        .await
+        .unwrap();
 
     let updated = last_update(&c);
     assert_eq!(updated.seasons.len(), 2);
@@ -101,7 +104,10 @@ async fn should_not_monitor_new_seasons_automatically_if_monitor_new_items_is_no
     s.monitor_new_items = NewItemMonitorType::None;
     let c = ctx(s.clone(), answer(info(&s, &[1, 2])));
 
-    c.svc.execute(&targeted(&s), CommandTrigger::Manual, now()).await.unwrap();
+    c.svc
+        .execute(&targeted(&s), CommandTrigger::Manual, now())
+        .await
+        .unwrap();
 
     let updated = last_update(&c);
     assert_eq!(updated.seasons.len(), 2);
@@ -113,7 +119,10 @@ async fn should_not_monitor_new_special_season_automatically() {
     let s = base_series();
     let c = ctx(s.clone(), answer(info(&s, &[1, 0])));
 
-    c.svc.execute(&targeted(&s), CommandTrigger::Manual, now()).await.unwrap();
+    c.svc
+        .execute(&targeted(&s), CommandTrigger::Manual, now())
+        .await
+        .unwrap();
 
     let updated = last_update(&c);
     assert_eq!(updated.seasons.len(), 2);
@@ -127,7 +136,10 @@ async fn should_update_tvrage_id_if_changed() {
     remote.tv_rage_id = s.tv_rage_id + 1;
     let c = ctx(s.clone(), answer(remote));
 
-    c.svc.execute(&targeted(&s), CommandTrigger::Manual, now()).await.unwrap();
+    c.svc
+        .execute(&targeted(&s), CommandTrigger::Manual, now())
+        .await
+        .unwrap();
 
     assert_eq!(last_update(&c).tv_rage_id, s.tv_rage_id + 1);
 }
@@ -139,7 +151,10 @@ async fn should_update_tvmaze_id_if_changed() {
     remote.tv_maze_id = s.tv_maze_id + 1;
     let c = ctx(s.clone(), answer(remote));
 
-    c.svc.execute(&targeted(&s), CommandTrigger::Manual, now()).await.unwrap();
+    c.svc
+        .execute(&targeted(&s), CommandTrigger::Manual, now())
+        .await
+        .unwrap();
 
     assert_eq!(last_update(&c).tv_maze_id, s.tv_maze_id + 1);
 }
@@ -151,7 +166,10 @@ async fn should_update_tmdb_id_if_changed() {
     remote.tmdb_id = s.tmdb_id + 1;
     let c = ctx(s.clone(), answer(remote));
 
-    c.svc.execute(&targeted(&s), CommandTrigger::Manual, now()).await.unwrap();
+    c.svc
+        .execute(&targeted(&s), CommandTrigger::Manual, now())
+        .await
+        .unwrap();
 
     assert_eq!(last_update(&c).tmdb_id, s.tmdb_id + 1);
 }
@@ -161,7 +179,11 @@ async fn should_log_error_if_tvdb_id_not_found() {
     let s = base_series();
     let c = ctx(s.clone(), MetadataAnswer::NotFound);
 
-    let report = c.svc.execute(&targeted(&s), CommandTrigger::Manual, now()).await.unwrap();
+    let report = c
+        .svc
+        .execute(&targeted(&s), CommandTrigger::Manual, now())
+        .await
+        .unwrap();
 
     assert!(report.indeterminate);
     assert_eq!(report.failed, vec![s.id]);
@@ -175,7 +197,10 @@ async fn should_mark_as_deleted_if_tvdb_id_not_found() {
     let s = base_series();
     let c = ctx(s.clone(), MetadataAnswer::NotFound);
 
-    c.svc.execute(&targeted(&s), CommandTrigger::Manual, now()).await.unwrap();
+    c.svc
+        .execute(&targeted(&s), CommandTrigger::Manual, now())
+        .await
+        .unwrap();
 
     assert_eq!(c.h.series.snapshot()[0].status, SeriesStatus::Deleted);
     assert!(c
@@ -192,7 +217,10 @@ async fn should_not_remark_as_deleted_if_tvdb_id_not_found() {
     s.status = SeriesStatus::Deleted;
     let c = ctx(s.clone(), MetadataAnswer::NotFound);
 
-    c.svc.execute(&targeted(&s), CommandTrigger::Manual, now()).await.unwrap();
+    c.svc
+        .execute(&targeted(&s), CommandTrigger::Manual, now())
+        .await
+        .unwrap();
 
     assert!(c.h.series.updates().is_empty());
 }
@@ -204,7 +232,10 @@ async fn should_update_if_tvdb_id_changed() {
     remote.tvdb_id = s.tvdb_id + 1;
     let c = ctx(s.clone(), answer(remote));
 
-    c.svc.execute(&targeted(&s), CommandTrigger::Manual, now()).await.unwrap();
+    c.svc
+        .execute(&targeted(&s), CommandTrigger::Manual, now())
+        .await
+        .unwrap();
 
     assert_eq!(last_update(&c).tvdb_id, s.tvdb_id + 1);
 }
@@ -216,7 +247,10 @@ async fn should_not_throw_if_duplicate_season_is_in_existing_info() {
     s.seasons.push(season(2, false));
     let c = ctx(s.clone(), answer(info(&s, &[1, 2])));
 
-    c.svc.execute(&targeted(&s), CommandTrigger::Manual, now()).await.unwrap();
+    c.svc
+        .execute(&targeted(&s), CommandTrigger::Manual, now())
+        .await
+        .unwrap();
 
     assert_eq!(last_update(&c).seasons.len(), 2);
 }
@@ -226,7 +260,10 @@ async fn should_filter_duplicate_seasons() {
     let s = base_series();
     let c = ctx(s.clone(), answer(info(&s, &[1, 2, 2])));
 
-    c.svc.execute(&targeted(&s), CommandTrigger::Manual, now()).await.unwrap();
+    c.svc
+        .execute(&targeted(&s), CommandTrigger::Manual, now())
+        .await
+        .unwrap();
 
     assert_eq!(last_update(&c).seasons.len(), 2);
 }
@@ -236,7 +273,11 @@ async fn should_rescan_series_if_updating_fails() {
     let s = base_series();
     let c = ctx(s.clone(), MetadataAnswer::Unavailable);
 
-    let report = c.svc.execute(&targeted(&s), CommandTrigger::Manual, now()).await.unwrap();
+    let report = c
+        .svc
+        .execute(&targeted(&s), CommandTrigger::Manual, now())
+        .await
+        .unwrap();
 
     assert_eq!(c.scanner.scanned(), vec![s.id]);
     assert!(report.indeterminate);
@@ -247,7 +288,10 @@ async fn should_not_rescan_series_if_updating_fails_with_series_not_found() {
     let s = base_series();
     let c = ctx(s.clone(), MetadataAnswer::NotFound);
 
-    c.svc.execute(&targeted(&s), CommandTrigger::Manual, now()).await.unwrap();
+    c.svc
+        .execute(&targeted(&s), CommandTrigger::Manual, now())
+        .await
+        .unwrap();
 
     assert!(c.scanner.scanned().is_empty());
 }
@@ -269,16 +313,18 @@ async fn should_update_tags_on_refreshed_series_when_refreshing_all_series() {
 
     let report = c
         .svc
-        .execute(&RefreshSeriesCommand::all(), CommandTrigger::Scheduled, now())
+        .execute(
+            &RefreshSeriesCommand::all(),
+            CommandTrigger::Scheduled,
+            now(),
+        )
         .await
         .unwrap();
 
     assert_eq!(report.refreshed, vec![s.id]);
     // Tags were applied to the refreshed series, not the stale one.
     let updates = c.h.series.updates();
-    assert!(updates
-        .iter()
-        .all(|u| u.title == "Refreshed Title"));
+    assert!(updates.iter().all(|u| u.title == "Refreshed Title"));
     assert!(last_update(&c).tags.contains(&TagId::new(5)));
 }
 
@@ -290,7 +336,11 @@ async fn refresh_all_skips_series_that_do_not_need_refresh() {
 
     let report = c
         .svc
-        .execute(&RefreshSeriesCommand::all(), CommandTrigger::Scheduled, now())
+        .execute(
+            &RefreshSeriesCommand::all(),
+            CommandTrigger::Scheduled,
+            now(),
+        )
         .await
         .unwrap();
 
@@ -318,7 +368,11 @@ async fn refresh_stores_episodes_and_translations() {
     );
 
     c.svc
-        .execute(&RefreshSeriesCommand::new(vec![s.id], true), CommandTrigger::Manual, now())
+        .execute(
+            &RefreshSeriesCommand::new(vec![s.id], true),
+            CommandTrigger::Manual,
+            now(),
+        )
         .await
         .unwrap();
 
@@ -329,13 +383,24 @@ async fn refresh_stores_episodes_and_translations() {
     assert_eq!(c.translations.snapshot(s.id)[0].language, Language::FRENCH);
 
     let events = c.h.events.events();
-    assert!(matches!(events.first(), Some(TvEvent::SeriesRefreshStarting { manual_trigger: true })));
-    assert!(matches!(events.last(), Some(TvEvent::SeriesRefreshComplete)));
+    assert!(matches!(
+        events.first(),
+        Some(TvEvent::SeriesRefreshStarting {
+            manual_trigger: true
+        })
+    ));
+    assert!(matches!(
+        events.last(),
+        Some(TvEvent::SeriesRefreshComplete)
+    ));
     assert!(events.iter().any(|e| matches!(
         e,
         TvEvent::EpisodeInfoRefreshed { added, .. } if added.len() == 2 && added.iter().all(|a| a.id.get() > 0)
     )));
-    assert_eq!(c.metadata.calls(), vec![(s.tvdb_id, "eng".into(), "official".into())]);
+    assert_eq!(
+        c.metadata.calls(),
+        vec![(s.tvdb_id, "eng".into(), "official".into())]
+    );
 }
 
 #[test]
@@ -369,8 +434,14 @@ fn rescan_rules() {
     use CommandTrigger::*;
     use RescanAfterRefresh::*;
 
-    assert_eq!(rescan_decision(true, Never, Scheduled), RescanDecision::Scan);
-    assert_eq!(rescan_decision(false, Always, Scheduled), RescanDecision::Scan);
+    assert_eq!(
+        rescan_decision(true, Never, Scheduled),
+        RescanDecision::Scan
+    );
+    assert_eq!(
+        rescan_decision(false, Always, Scheduled),
+        RescanDecision::Scan
+    );
     assert_eq!(
         rescan_decision(false, Never, Manual),
         RescanDecision::Skip(SeriesScanSkippedReason::NeverRescanAfterRefresh)
@@ -379,5 +450,8 @@ fn rescan_rules() {
         rescan_decision(false, AfterManual, Scheduled),
         RescanDecision::Skip(SeriesScanSkippedReason::RescanAfterManualRefreshOnly)
     );
-    assert_eq!(rescan_decision(false, AfterManual, Manual), RescanDecision::Scan);
+    assert_eq!(
+        rescan_decision(false, AfterManual, Manual),
+        RescanDecision::Scan
+    );
 }

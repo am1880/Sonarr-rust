@@ -15,9 +15,7 @@ use sonarr_core::tv::commands::{
 use sonarr_core::tv::events::TvEvent;
 use sonarr_core::tv::memory::{EpisodeStoreCall, RecordingCommandQueue};
 use sonarr_core::tv::ports::TagChanges;
-use sonarr_core::tv::series_service::{
-    find_by_title_inexact, path_changes, translation_changes,
-};
+use sonarr_core::tv::series_service::{find_by_title_inexact, path_changes, translation_changes};
 use sonarr_parser::Language;
 use tv_common::*;
 
@@ -63,7 +61,10 @@ async fn should_update_series_when_it_changes() {
     fake.seasons[0].monitored = false;
     let h = Harness::new(vec![existing], Vec::new());
 
-    h.service.update_series(fake.clone(), true, true).await.unwrap();
+    h.service
+        .update_series(fake.clone(), true, true)
+        .await
+        .unwrap();
 
     assert_eq!(
         season_calls(&h),
@@ -189,10 +190,15 @@ async fn should_queue_move_when_pending_path_is_stale() {
         .await
         .unwrap();
 
-    assert_eq!(result.pending_path.as_deref(), Some("/C/Test/new-destination"));
+    assert_eq!(
+        result.pending_path.as_deref(),
+        Some("/C/Test/new-destination")
+    );
     let pushed = h.commands.pushed();
     assert_eq!(pushed.len(), 1);
-    assert!(matches!(&pushed[0], (TvCommand::MoveSeries(c), CommandTrigger::Manual) if c.series_id == s.id));
+    assert!(
+        matches!(&pushed[0], (TvCommand::MoveSeries(c), CommandTrigger::Manual) if c.series_id == s.id)
+    );
 }
 
 #[tokio::test]
@@ -285,7 +291,10 @@ async fn should_call_repo_update_many() {
     let series = many();
     let h = Harness::new(series.clone(), Vec::new());
 
-    h.service.update_many_series(series.clone(), true).await.unwrap();
+    h.service
+        .update_many_series(series.clone(), true)
+        .await
+        .unwrap();
 
     assert_eq!(h.series.updates().len(), series.len());
     assert!(h
@@ -310,7 +319,11 @@ async fn should_not_update_path_directly_when_deferring() {
     let series = with_root(many());
     let h = Harness::new(series.clone(), Vec::new());
 
-    let result = h.service.update_many_series(series.clone(), true).await.unwrap();
+    let result = h
+        .service
+        .update_many_series(series.clone(), true)
+        .await
+        .unwrap();
 
     for (r, s) in result.iter().zip(&series) {
         assert_eq!(r.path, s.path);
@@ -322,7 +335,11 @@ async fn should_not_update_path_when_deferred_and_root_folder_path_is_empty() {
     let series = many();
     let h = Harness::new(series.clone(), Vec::new());
 
-    let result = h.service.update_many_series(series.clone(), true).await.unwrap();
+    let result = h
+        .service
+        .update_many_series(series.clone(), true)
+        .await
+        .unwrap();
 
     for (r, s) in result.iter().zip(&series) {
         assert_eq!(r.path, s.path);
@@ -392,9 +409,10 @@ async fn should_set_pending_path_when_deferring() {
 
     let result = h.service.update_many_series(series, true).await.unwrap();
 
-    assert!(result
-        .iter()
-        .all(|s| s.pending_path.as_deref().is_some_and(|p| p.starts_with(NEW_ROOT))));
+    assert!(result.iter().all(|s| s
+        .pending_path
+        .as_deref()
+        .is_some_and(|p| p.starts_with(NEW_ROOT))));
 }
 
 #[tokio::test]
@@ -402,7 +420,10 @@ async fn should_push_bulk_move_command_when_deferring() {
     let series = with_root(many());
     let h = Harness::new(series.clone(), Vec::new());
 
-    h.service.update_many_series(series.clone(), true).await.unwrap();
+    h.service
+        .update_many_series(series.clone(), true)
+        .await
+        .unwrap();
 
     let pushed = h.commands.pushed();
     assert_eq!(pushed.len(), 1);
@@ -442,7 +463,8 @@ async fn should_not_push_bulk_move_command_when_not_deferring() {
 }
 
 #[tokio::test]
-async fn should_not_touch_path_or_pending_path_for_series_with_genuine_pending_move_when_not_moving_files() {
+async fn should_not_touch_path_or_pending_path_for_series_with_genuine_pending_move_when_not_moving_files(
+) {
     let mut series = many();
     for s in &mut series {
         s.pending_path = Some("/C/Test/TV3/name".into());
@@ -458,7 +480,11 @@ async fn should_not_touch_path_or_pending_path_for_series_with_genuine_pending_m
         },
     );
 
-    let result = h.service.update_many_series(series.clone(), false).await.unwrap();
+    let result = h
+        .service
+        .update_many_series(series.clone(), false)
+        .await
+        .unwrap();
 
     for (r, s) in result.iter().zip(&series) {
         assert_eq!(r.path, s.path);
@@ -554,7 +580,10 @@ fn should_return_series_when_its_title_and_original_title_are_the_same() {
 
 #[test]
 fn should_return_null_when_multiple_series_match_equally() {
-    let candidates = [named(1, "Show", "show", None), named(2, "Show", "show", None)];
+    let candidates = [
+        named(1, "Show", "show", None),
+        named(2, "Show", "show", None),
+    ];
     assert!(find_by_title_inexact(&candidates, "Show.Special.Title").is_none());
 }
 

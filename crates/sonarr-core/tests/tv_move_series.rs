@@ -80,7 +80,10 @@ async fn should_update_series_path_after_successful_move() {
     let c = ctx(series(), both_exist());
     c.svc.execute_move(&command()).await.unwrap();
 
-    assert_eq!(c.fs.moves(), vec![(SOURCE.to_string(), DESTINATION.to_string())]);
+    assert_eq!(
+        c.fs.moves(),
+        vec![(SOURCE.to_string(), DESTINATION.to_string())]
+    );
     let updates = c.h.series.updates();
     assert_eq!(updates.len(), 1);
     assert_eq!(updates[0].path, DESTINATION);
@@ -104,7 +107,10 @@ async fn should_use_destination_path() {
 
     c.svc.execute_move(&command()).await.unwrap();
 
-    assert_eq!(c.fs.moves(), vec![(SOURCE.to_string(), DESTINATION.to_string())]);
+    assert_eq!(
+        c.fs.moves(),
+        vec![(SOURCE.to_string(), DESTINATION.to_string())]
+    );
     assert!(!called.load(std::sync::atomic::Ordering::SeqCst));
 }
 
@@ -113,7 +119,10 @@ async fn should_build_new_path_when_root_folder_is_provided() {
     let c = ctx(series(), both_exist());
     c.svc.execute_bulk_move(&bulk_command()).await.unwrap();
 
-    assert_eq!(c.fs.moves(), vec![(SOURCE.to_string(), "/C/Test/TV2/Series".to_string())]);
+    assert_eq!(
+        c.fs.moves(),
+        vec![(SOURCE.to_string(), "/C/Test/TV2/Series".to_string())]
+    );
 }
 
 #[tokio::test]

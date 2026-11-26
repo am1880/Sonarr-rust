@@ -7,9 +7,7 @@ use std::sync::Arc;
 
 use sonarr_core::ids::SeriesId;
 use sonarr_core::models::{AddSeriesOptions, MonitorType, Series};
-use sonarr_core::tv::add::{
-    validate_series_path, AddSeriesService, AddSeriesValidationFailure,
-};
+use sonarr_core::tv::add::{validate_series_path, AddSeriesService, AddSeriesValidationFailure};
 use sonarr_core::tv::events::TvEvent;
 use sonarr_core::tv::memory::{RecordingCommandQueue, StaticRootFolders};
 use sonarr_core::tv::TvError;
@@ -26,7 +24,10 @@ fn fake_info(tvdb_id: i32) -> MetadataAnswer {
     })
 }
 
-fn service(answer: MetadataAnswer, existing: Vec<Series>) -> (Harness, Arc<FakeMetadata>, AddSeriesService) {
+fn service(
+    answer: MetadataAnswer,
+    existing: Vec<Series>,
+) -> (Harness, Arc<FakeMetadata>, AddSeriesService) {
     let h = Harness::build(
         existing,
         Vec::new(),
@@ -57,7 +58,10 @@ fn new_series() -> Series {
 async fn should_be_able_to_add_a_series_without_passing_in_title() {
     let (_h, _m, add) = service(fake_info(1), Vec::new());
 
-    let series = add.add_series(new_series(), Language::ENGLISH, now()).await.unwrap();
+    let series = add
+        .add_series(new_series(), Language::ENGLISH, now())
+        .await
+        .unwrap();
 
     assert_eq!(series.title, FAKE_TITLE);
 }
@@ -66,7 +70,10 @@ async fn should_be_able_to_add_a_series_without_passing_in_title() {
 async fn should_have_proper_path() {
     let (h, _m, add) = service(fake_info(1), Vec::new());
 
-    let series = add.add_series(new_series(), Language::ENGLISH, now()).await.unwrap();
+    let series = add
+        .add_series(new_series(), Language::ENGLISH, now())
+        .await
+        .unwrap();
 
     assert_eq!(series.path, format!("/C/Test/TV/{FAKE_TITLE}"));
     assert!(h
@@ -92,7 +99,10 @@ async fn should_throw_if_series_validation_fails() {
         ..Default::default()
     };
 
-    let err = add.add_series(s, Language::ENGLISH, now()).await.unwrap_err();
+    let err = add
+        .add_series(s, Language::ENGLISH, now())
+        .await
+        .unwrap_err();
 
     assert!(matches!(
         err,
@@ -109,7 +119,10 @@ async fn should_throw_if_series_cannot_be_found() {
         ..Default::default()
     };
 
-    let err = add.add_series(s, Language::ENGLISH, now()).await.unwrap_err();
+    let err = add
+        .add_series(s, Language::ENGLISH, now())
+        .await
+        .unwrap_err();
 
     match err {
         TvError::Validation(failures) => {
@@ -128,9 +141,14 @@ async fn should_throw_if_series_cannot_be_found() {
 async fn should_fetch_series_info_using_the_language_on_the_series() {
     let (_h, metadata, add) = service(fake_info(1), Vec::new());
 
-    add.add_series(new_series(), Language::SPANISH, now()).await.unwrap();
+    add.add_series(new_series(), Language::SPANISH, now())
+        .await
+        .unwrap();
 
-    assert_eq!(metadata.calls(), vec![(1, "spa".to_string(), "official".to_string())]);
+    assert_eq!(
+        metadata.calls(),
+        vec![(1, "spa".to_string(), "official".to_string())]
+    );
 }
 
 #[tokio::test]
@@ -165,7 +183,10 @@ async fn rejects_series_already_in_library() {
     };
     let (_h, _m, add) = service(fake_info(1), vec![existing]);
 
-    let err = add.add_series(new_series(), Language::ENGLISH, now()).await.unwrap_err();
+    let err = add
+        .add_series(new_series(), Language::ENGLISH, now())
+        .await
+        .unwrap_err();
 
     assert!(matches!(
         err,
@@ -185,7 +206,10 @@ async fn bulk_add_skips_existing_and_duplicates_and_ignores_errors() {
 
     let added = add
         .add_many_series(
-            vec![(new_series(), Language::ENGLISH), (new_series(), Language::ENGLISH)],
+            vec![
+                (new_series(), Language::ENGLISH),
+                (new_series(), Language::ENGLISH),
+            ],
             true,
             now(),
         )

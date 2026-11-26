@@ -135,7 +135,9 @@ pub async fn prepare_request(
             headers.insert("X-Application-Version", v);
         }
     }
-    if method != Method::OPTIONS {
+    // Upstream sets these before the handler runs, so a handler's own
+    // cache headers (e.g. `DisableCache()` for HTML pages) win.
+    if method != Method::OPTIONS && !headers.contains_key(header::CACHE_CONTROL) {
         if cacheable {
             enable_cache(headers, &config.build_time);
         } else {

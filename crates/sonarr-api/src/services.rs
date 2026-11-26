@@ -199,11 +199,13 @@ impl LocalizationProvider for EnglishLocalization {
 }
 
 /// Validates UI sessions for Forms authentication (upstream's
-/// `{instanceName}Auth` cookie, signed by ASP.NET Data Protection).
+/// `{instanceName}Auth` cookie).
 ///
-/// Forms login (`POST /login`, `/logout`) is not implemented yet; the
-/// default [`NoUiSessions`] accepts no session, so with Forms auth the UI is
-/// only reachable through the local-address bypass.
+/// The binary installs
+/// [`FormsSessions`](crate::controllers::frontend::FormsSessions), which
+/// `POST /login` issues cookies for. The default [`NoUiSessions`] accepts
+/// no session, so with Forms auth the UI is then only reachable through the
+/// local-address bypass.
 pub trait UiSessionValidator: Send + Sync {
     /// Whether the request carries a valid, unexpired UI session.
     fn is_authenticated(&self, headers: &HeaderMap) -> bool;

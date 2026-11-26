@@ -2244,9 +2244,12 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
+ "base64 0.22.1",
  "chrono",
  "insta",
+ "md-5",
  "pretty_assertions",
+ "regex",
  "serde",
  "serde_json",
  "sonarr-core",

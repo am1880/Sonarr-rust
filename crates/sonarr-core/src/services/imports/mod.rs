@@ -26,6 +26,7 @@ pub mod env;
 pub mod error;
 pub mod events;
 pub mod import_approved;
+pub mod manual;
 pub mod specifications;
 pub mod types;
 
@@ -38,7 +39,64 @@ pub use types::{
     RejectionType,
 };
 
-use crate::services::commands::HandlerRegistry;
+use crate::app::AppContext;
+use crate::services::commands::{CommandError, CommandModel, HandlerRegistry};
 
-/// Registers this area's command handlers.
-pub fn register_handlers(_registry: &mut HandlerRegistry) {}
+async fn env(ctx: &AppContext) -> Result<ImportEnv, CommandError> {
+    ImportEnv::load(ctx).await.map_err(CommandError::from)
+}
+
+/// `RescanSeriesCommand`.
+pub async fn rescan_series(ctx: AppContext, command: CommandModel) -> Result<(), CommandError> {
+    disk_scan::rescan_series(&env(&ctx).await?, &command).await
+}
+
+/// `DownloadedEpisodesScanCommand`.
+pub async fn downloaded_episodes_scan(
+    ctx: AppContext,
+    command: CommandModel,
+) -> Result<(), CommandError> {
+    completed::downloaded_episodes_scan(&env(&ctx).await?, &command).await
+}
+
+/// `ManualImportCommand`.
+pub async fn manual_import(ctx: AppContext, command: CommandModel) -> Result<(), CommandError> {
+    manual::manual_import(&env(&ctx).await?, &command).await
+}
+
+/// `ProcessMonitoredDownloadsCommand`.
+pub async fn process_monitored_downloads(
+    ctx: AppContext,
+    _command: CommandModel,
+) -> Result<(), CommandError> {
+    completed::process_monitored_downloads(&ctx)
+        .await
+        .map_err(CommandError::from)
+}
+
+/// `RefreshMonitoredDownloadsCommand` / `CheckForFinishedDownloadCommand`.
+pub async fn refresh_monitored_downloads(
+    ctx: AppContext,
+    _command: CommandModel,
+) -> Result<(), CommandError> {
+    crate::services::activity::refresh_monitored_downloads(&ctx)
+        .await
+        .map_err(|e| CommandError::Failed(e.to_string()))
+}
+
+/// Registers this area's command handlers: `RescanSeries`,
+/// `DownloadedEpisodesScan`, `ManualImport`, `ProcessMonitoredDownloads`,
+/// and (replacing the activity area's) `RefreshMonitoredDownloads` /
+/// `CheckForFinishedDownload`, which now also run the completed-download
+/// check and queue `ProcessMonitoredDownloads`.
+pub fn register_handlers(registry: &mut HandlerRegistry) {
+    registry.register_fn("RescanSeries", rescan_series);
+    registry.register_fn("DownloadedEpisodesScan", downloaded_episodes_scan);
+    registry.register_fn("ManualImport", manual_import);
+    registry.register_fn("ProcessMonitoredDownloads", process_monitored_downloads);
+    registry.register_fn("RefreshMonitoredDownloads", refresh_monitored_downloads);
+    registry.register_fn("CheckForFinishedDownload", |ctx, command| async move {
+        tracing::warn!("A third party app used the deprecated CheckForFinishedDownload command, it should be updated RefreshMonitoredDownloads instead");
+        refresh_monitored_downloads(ctx, command).await
+    });
+}

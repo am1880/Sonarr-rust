@@ -204,6 +204,9 @@ pub struct Series {
     pub first_aired: Option<DateTime<Utc>>,
     pub last_aired: Option<DateTime<Utc>>,
     pub original_language: Language,
+    /// Metadata language chosen for the series (upstream `Series.Language`,
+    /// column `Language`; NULL reads as Unknown).
+    pub language: Language,
     pub original_country: Option<String>,
     pub original_title: Option<String>,
     pub clean_original_title: Option<String>,

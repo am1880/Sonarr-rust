@@ -39,8 +39,10 @@ pub use common::validation::ValidationFailure;
 pub use common::version::Version;
 pub use error::DownloadClientError;
 pub use ports::{ClientPorts, SeedConfigProvider, TorrentBlocklist};
-pub use registry::{create_download_client, implementations, ImplementationInfo};
-pub use schema::{settings_schema, FieldSchema, FieldType, PrivacyLevel, SelectOption};
+pub use registry::{create_download_client, default_settings, implementations, ImplementationInfo};
+pub use schema::{
+    settings_fields, settings_schema, FieldSchema, FieldType, PrivacyLevel, SelectOption,
+};
 pub use types::{
     DownloadClientDefinition, DownloadClientInfo, DownloadClientItem, DownloadClientItemClientInfo,
     DownloadItemStatus, DownloadProtocol, ReleaseSeriesInfo, RemoteRelease,

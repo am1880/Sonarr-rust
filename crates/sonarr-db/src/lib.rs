@@ -21,16 +21,30 @@
 //!   `enablecompleteddownloadhandling`, the default `DelayProfiles` row) and one
 //!   `VersionInfo` row per upstream migration, as upstream's FluentMigrator
 //!   would have written them. Upstream Sonarr can open the result.
-//! * **upstream database at version 241** — adopted unchanged.
-//! * **older upstream version** — [`DbError::UpstreamSchemaTooOld`]: the user has
-//!   to run upstream Sonarr once to upgrade it (we do not port the 230
-//!   historical migrations).
+//! * **upstream database at version 241** with every upstream migration
+//!   recorded — adopted unchanged.
+//! * **upstream database at 217..=241 lacking some upstream migrations** —
+//!   upgraded ([`SchemaOrigin::Upgraded`]). Stable Sonarr v4, which every
+//!   real user runs, stops at 217 and also lacks develop's 207 and 208. We
+//!   first write `<config>/Backups/<stem>_pre_upgrade_from_v<N>_<timestamp>.db`,
+//!   then apply our ports of the missing upstream migrations (schema changes
+//!   and data conversions) in one transaction, appending to `VersionInfo` as
+//!   upstream's FluentMigrator would; on any error everything is rolled back
+//!   and [`DbError::UpstreamUpgradeFailed`] is returned. Afterwards upstream
+//!   stable v4 can no longer open the database (the backup is the way back),
+//!   which is logged as a warning.
+//! * **older upstream version** (below [`UPSTREAM_MIN_SCHEMA_VERSION`], 217) —
+//!   [`DbError::UpstreamSchemaTooOld`]: the user has to update upstream Sonarr
+//!   to the latest v4 release and run it once (we do not port the older
+//!   historical migrations). A database missing one of those older migrations
+//!   gets [`DbError::UpstreamHistoryIncomplete`].
 //! * **newer upstream version** — [`DbError::UpstreamSchemaTooNew`].
 //! * anything else — [`DbError::NotSonarrDatabase`].
 //!
 //! # Our own migrations
 //!
-//! Upstream's `VersionInfo` table is never written after creation: it keeps
+//! Apart from the upstream upgrade above (which writes exactly the rows
+//! upstream would), we never write upstream's `VersionInfo` table: it keeps
 //! meaning "upstream schema version", so upstream's runner sees an up-to-date
 //! database and does nothing. Our schema changes are ordinary sqlx migrations
 //! in `migrations/main/NNNN_description.sql` and `migrations/log/…`
@@ -53,7 +67,9 @@
 //! `<config>/Backups/<stem>_pre_migration_m<version>_<timestamp>.db`. At most one
 //! backup is written per pending migration, so restarting after a failed
 //! migration does not pile up copies. Freshly created databases are not
-//! backed up.
+//! backed up. The pre-upgrade copy of an upstream database is retaken on every
+//! upgrade attempt (replacing an older one with the same name prefix), so it
+//! always shows the database right before the upgrade.
 //!
 //! # Connections
 //!
@@ -77,8 +93,10 @@ pub mod encoding;
 mod error;
 pub mod repositories;
 mod schema;
+mod upstream_migrations;
 
 pub use backup::backup_once;
 pub use database::{Database, SchemaOrigin};
 pub use error::{DbError, DbResult};
 pub use schema::{DbKind, UPSTREAM_MIGRATION_COUNT, UPSTREAM_SCHEMA_VERSION};
+pub use upstream_migrations::UPSTREAM_MIN_SCHEMA_VERSION;

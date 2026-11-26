@@ -1,24 +1,30 @@
 #!/usr/bin/env python3
-"""Write migrations/<kind>/baseline/upstream_v<N>.sql from an emulated db."""
-import os
-import re
+"""Write migrations/<kind>/baseline/upstream_v<N>.sql from an emulated db.
+
+Usage: gen_baseline.py <migration_dir> <main|log> <emulated.db> <out.sql>
+                       [--purpose baseline|fixture] [--source TEXT]
+
+The version list (and so N) is read from the emulated database's VersionInfo,
+so databases emulated with ``emulate.py --max-version`` / ``--start`` produce
+the matching file. ``--purpose fixture`` marks the output as a test fixture
+(a schema an upstream build leaves behind, which this app never creates).
+"""
+import argparse
 import sqlite3
-import sys
 
-MIGDIR, KIND, DB, OUT = sys.argv[1:5]
-
-versions = []
-for f in os.listdir(MIGDIR):
-    if not f.endswith(".cs"):
-        continue
-    src = open(os.path.join(MIGDIR, f), encoding="utf-8-sig").read()
-    m = re.search(r"\[Migration\((\d+)\)\]", src)
-    if m:
-        versions.append((int(m.group(1)), re.search(r"public class (\w+)", src).group(1)))
-versions.sort()
-latest = versions[-1][0]
+_ap = argparse.ArgumentParser()
+_ap.add_argument("migdir")
+_ap.add_argument("kind", choices=["main", "log"])
+_ap.add_argument("db")
+_ap.add_argument("out")
+_ap.add_argument("--purpose", choices=["baseline", "fixture"], default="baseline")
+_ap.add_argument("--source", default=None)
+_args = _ap.parse_args()
+MIGDIR, KIND, DB, OUT = _args.migdir, _args.kind, _args.db, _args.out
 
 c = sqlite3.connect(DB)
+versions = sorted(c.execute('SELECT "Version", "Description" FROM "VersionInfo"'))
+latest = versions[-1][0]
 rows = list(
     c.execute(
         "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' "
@@ -32,10 +38,22 @@ out.append("--")
 out.append("-- GENERATED: produced by replaying every upstream FluentMigrator migration")
 out.append("-- (src/NzbDrone.Core/Datastore/Migration/*.cs, %s path) against SQLite with" % ("MainDbUpgrade" if KIND == "main" else "LogDbUpgrade"))
 out.append("-- the semantics of FluentMigrator's SQLite generator and Sonarr's")
-out.append("-- NzbDroneSQLiteProcessor (table rebuilds drop column DEFAULTs). Do not edit by")
-out.append("-- hand; our own schema changes go in ../NNNN_description.sql forward migrations.")
-out.append("--")
-out.append("-- Executed once, in a single transaction, when a fresh database is created.")
+if _args.purpose == "baseline":
+    out.append("-- NzbDroneSQLiteProcessor (table rebuilds drop column DEFAULTs). Do not edit by")
+    out.append("-- hand; our own schema changes go in ../NNNN_description.sql forward migrations.")
+    if _args.source:
+        out.append("-- Source: %s." % _args.source)
+    out.append("--")
+    out.append("-- Executed once, in a single transaction, when a fresh database is created.")
+else:
+    out.append("-- NzbDroneSQLiteProcessor (table rebuilds drop column DEFAULTs).")
+    if _args.source:
+        out.append("-- Source: %s." % _args.source)
+    out.append("-- Do not edit by hand (see crates/sonarr-db/SCHEMA.md, \"Regenerating\").")
+    out.append("--")
+    out.append("-- TEST FIXTURE ONLY: the database an upstream build leaves behind at this")
+    out.append("-- version. The app never creates it; tests start from it to exercise the")
+    out.append("-- upgrade to the current baseline.")
 out.append("")
 cur = None
 for typ, name, tbl, sql in rows:

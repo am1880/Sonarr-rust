@@ -1,6 +1,6 @@
 //! Opening, creating, adopting and migrating the SQLite databases.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::time::Duration;
@@ -13,6 +13,7 @@ use sqlx::sqlite::{
 use crate::backup;
 use crate::error::{DbError, DbResult};
 use crate::schema::{DbKind, UPSTREAM_SCHEMA_VERSION};
+use crate::upstream_migrations::{self, Plan, UPSTREAM_MIN_SCHEMA_VERSION};
 
 /// Upstream's busy timeout is 1000 ms (`ConnectionStringFactory`). It is a
 /// per-connection setting, not stored in the file, so we use a more forgiving
@@ -31,6 +32,14 @@ pub enum SchemaOrigin {
     Created,
     /// An existing database at [`UPSTREAM_SCHEMA_VERSION`] was adopted as-is.
     Adopted,
+    /// An existing upstream database at schema version `from` (stable v4's
+    /// [`UPSTREAM_MIN_SCHEMA_VERSION`] or a later develop version) was
+    /// upgraded to [`UPSTREAM_SCHEMA_VERSION`] by applying the upstream
+    /// migrations it lacked; a backup was written first (file databases).
+    Upgraded {
+        /// `MAX("Version")` of `VersionInfo` before the upgrade.
+        from: i64,
+    },
 }
 
 /// An open, migrated Sonarr database (`sonarr.db` or `logs.db`).
@@ -44,6 +53,7 @@ pub struct Database {
 }
 
 /// Where a pre-migration backup goes.
+#[derive(Clone, Copy)]
 struct BackupTarget<'a> {
     dir: &'a Path,
     stem: &'a str,
@@ -135,6 +145,7 @@ impl Database {
         migrator: &Migrator,
     ) -> DbResult<Self> {
         let state = inspect(&pool, kind, path).await?;
+        let mut backup_path = None;
         let origin = match state {
             DbState::Empty => {
                 create_baseline(&pool, kind).await?;
@@ -144,26 +155,39 @@ impl Database {
                 );
                 SchemaOrigin::Created
             }
-            DbState::Upstream(version) if version < UPSTREAM_SCHEMA_VERSION => {
+            DbState::Upstream { version, .. } if version < UPSTREAM_MIN_SCHEMA_VERSION => {
                 return Err(DbError::UpstreamSchemaTooOld {
                     database: kind.file_name(),
                     found: version,
-                    required: UPSTREAM_SCHEMA_VERSION,
+                    required: UPSTREAM_MIN_SCHEMA_VERSION,
                 });
             }
-            DbState::Upstream(version) if version > UPSTREAM_SCHEMA_VERSION => {
+            DbState::Upstream { version, .. } if version > UPSTREAM_SCHEMA_VERSION => {
                 return Err(DbError::UpstreamSchemaTooNew {
                     database: kind.file_name(),
                     found: version,
                     supported: UPSTREAM_SCHEMA_VERSION,
                 });
             }
-            DbState::Upstream(_) => SchemaOrigin::Adopted,
+            DbState::Upstream { version, applied } => match upstream_migrations::plan(&applied) {
+                Plan::UpToDate => SchemaOrigin::Adopted,
+                Plan::Incomplete(missing) => {
+                    return Err(DbError::UpstreamHistoryIncomplete {
+                        database: kind.file_name(),
+                        missing,
+                    });
+                }
+                Plan::Upgrade(steps) => {
+                    backup_path =
+                        upgrade_upstream(&pool, kind, version, &steps, backup_target).await?;
+                    SchemaOrigin::Upgraded { from: version }
+                }
+            },
         };
 
         let pending = pending_migrations(&pool, migrator).await?;
-        let mut backup_path = None;
         if let Some(first) = pending.first() {
+            // An upgraded database was already backed up, before any change.
             if origin == SchemaOrigin::Adopted {
                 if let Some(target) = backup_target {
                     let tag = format!("m{first}");
@@ -202,7 +226,8 @@ impl Database {
         self.path.as_deref()
     }
 
-    /// Whether we created the schema or adopted an existing upstream one.
+    /// Whether we created the schema, adopted an existing upstream one or
+    /// upgraded an older upstream one.
     pub fn origin(&self) -> SchemaOrigin {
         self.origin
     }
@@ -240,12 +265,71 @@ fn upstream_pragmas(options: SqliteConnectOptions) -> SqliteConnectOptions {
         .pragma("cache_size", CACHE_SIZE)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum DbState {
     /// No tables at all: a brand-new file.
     Empty,
-    /// Upstream schema at this `VersionInfo` version.
-    Upstream(i64),
+    /// Upstream schema: `MAX("Version")` and every version in `VersionInfo`.
+    Upstream {
+        version: i64,
+        applied: BTreeSet<i64>,
+    },
+}
+
+/// Back up, then apply the upstream migrations `steps` to a database at
+/// upstream schema `from`. Returns the backup's path (file databases).
+async fn upgrade_upstream(
+    pool: &SqlitePool,
+    kind: DbKind,
+    from: i64,
+    steps: &[i64],
+    backup_target: Option<BackupTarget<'_>>,
+) -> DbResult<Option<PathBuf>> {
+    let db = kind.file_name();
+    tracing::info!(
+        db,
+        from,
+        to = UPSTREAM_SCHEMA_VERSION,
+        migrations = ?steps,
+        "upgrading upstream Sonarr database from schema version {from} to {UPSTREAM_SCHEMA_VERSION}"
+    );
+
+    // The backup comes first: nothing has been changed yet.
+    let backup = match backup_target {
+        Some(target) => {
+            let path = backup::backup_before_upgrade(pool, target.dir, target.stem, from).await?;
+            tracing::info!(
+                db,
+                backup = %path.display(),
+                "backup of {db} at upstream schema version {from} written to {}",
+                path.display()
+            );
+            Some(path)
+        }
+        None => None,
+    };
+    match &backup {
+        Some(path) => tracing::warn!(
+            db,
+            backup = %path.display(),
+            "after this upgrade upstream Sonarr v4 can no longer open {db}; to go back to \
+             upstream Sonarr v4, stop this app and restore {} as {db}",
+            path.display()
+        ),
+        None => tracing::warn!(
+            db,
+            "after this upgrade upstream Sonarr v4 can no longer open {db}"
+        ),
+    }
+
+    upstream_migrations::run(pool, kind, from, steps).await?;
+    tracing::info!(
+        db,
+        from,
+        to = UPSTREAM_SCHEMA_VERSION,
+        "upgraded {db} from upstream schema version {from} to {UPSTREAM_SCHEMA_VERSION}"
+    );
+    Ok(backup)
 }
 
 async fn inspect(pool: &SqlitePool, kind: DbKind, path: &Path) -> DbResult<DbState> {
@@ -272,7 +356,15 @@ async fn inspect(pool: &SqlitePool, kind: DbKind, path: &Path) -> DbResult<DbSta
         .fetch_one(pool)
         .await?;
     match version {
-        Some(v) => Ok(DbState::Upstream(v)),
+        Some(version) => {
+            let applied: BTreeSet<i64> =
+                sqlx::query_scalar::<_, i64>(r#"SELECT "Version" FROM "VersionInfo""#)
+                    .fetch_all(pool)
+                    .await?
+                    .into_iter()
+                    .collect();
+            Ok(DbState::Upstream { version, applied })
+        }
         // FluentMigrator creates VersionInfo before running the first
         // migration; a crash right then leaves it empty and alone.
         None if tables.len() == 1 => {

@@ -77,10 +77,95 @@ Written by `EmbeddedDocumentConverter` (System.Text.Json):
   `"AppliedOn" DATETIME` (written as `yyyy-MM-ddTHH:mm:ss`), `"Description" TEXT`
   (the migration's C# class name), unique index `UC_Version`. Both databases
   hold one row per upstream migration (231 rows, versions 1–241 with gaps:
-  80, 133, 213, 216, 222, 228, 229, 235, 238, 239 do not exist). **Never write to it**;
-  it is upstream's schema version.
+  80, 133, 213, 216, 222, 228, 229, 235, 238, 239 do not exist). **Never write to it**
+  except through the upstream upgrade below (which appends exactly the rows
+  upstream would); it is upstream's schema version.
 * `_sqlx_migrations` — created by sqlx once we ship our first forward
   migration (`migrations/<db>/NNNN_*.sql`); upstream ignores it.
+
+## Supported upstream versions and the upgrade path
+
+| `MAX("Version")` of `VersionInfo` | What happens |
+|---|---|
+| no tables | baseline created (`SchemaOrigin::Created`) |
+| < 217 | refused, `UpstreamSchemaTooOld`: update upstream Sonarr to the latest v4 release and start it once |
+| 217..=241, upstream migrations missing | **upgraded** (`SchemaOrigin::Upgraded { from }`), see below |
+| 241, nothing missing | adopted unchanged (`SchemaOrigin::Adopted`) |
+| > 241 | refused, `UpstreamSchemaTooNew` |
+
+**Why 217.** Upstream's latest stable release, Sonarr v4 (branch `main`),
+ends at migration 217 (`add_mal_and_anilist_ids`); 241 is the schema of the
+unreleased develop (v5) branch. So every real user's database is at 217.
+Stable v4's migrations 1..217 are identical to develop's except that develop
+also has **207** (`add_size_to_quality_profiles`) and **208**
+(`metadata_translations`), which v4 never had. (Five other files differ only
+cosmetically: `000`, `057`, `163`, `184`, `192`; `034` additionally re-states
+`TvRageId` as `AsInt32()` in develop, which re-emits the same
+`"TvRageId" INTEGER NOT NULL` column.)
+
+**How upstream upgrades.** FluentMigrator applies every migration whose
+number is missing from `VersionInfo`, in version order, also below the
+current maximum. Opening a v4 database, develop therefore applies 207, 208,
+218, 219, 220, 221, 223, 224, 225, 226, 227, 230, 231, 232, 233, 234, 236, 237,
+240, 241 — in `logs.db` too (none of them has a `LogDbUpgrade` part, so only
+the `VersionInfo` rows are added there).
+
+**How we upgrade** (`src/upstream_migrations/`):
+
+1. `plan` compares `VersionInfo` with upstream's full list
+   (`history.rs`). Missing migrations that we have not ported (any below 217
+   except 207/208) → `UpstreamHistoryIncomplete`, nothing touched.
+2. A backup is written with `VACUUM INTO` to
+   `<config>/Backups/<stem>_pre_upgrade_from_v<N>_<yyyy.MM.dd_HH.mm.ss>.db`
+   (retaken on every attempt; an older copy with the same prefix is removed
+   once the new one is complete).
+3. In **one transaction per database** each missing migration runs (`steps.rs`,
+   one function per upstream class) followed by its `VersionInfo` row
+   (`AppliedOn` = UTC now as `yyyy-MM-ddTHH:mm:ss`, `Description` = class name).
+   Any error rolls everything back: `UpstreamUpgradeFailed` names the
+   migration, the file is unchanged.
+4. A warning is logged that upstream stable v4 cannot open the database any
+   more, naming the backup as the way back.
+
+Schema changes follow FluentMigrator's SQLite generator and
+`NzbDroneSQLiteProcessor` exactly (`schema_ops.rs`: `ALTER TABLE … ADD COLUMN`,
+and for alter/delete column the `<table>_temp` rebuild that drops every
+column's `DEFAULT` and recreates the indexes). Data conversions:
+
+| # | Migration | Data |
+|---|---|---|
+| 207 | `add_size_to_quality_profiles` | each quality item (and grouped sub-item) of every `QualityProfiles.Items` gets `minSize`/`maxSize`/`preferredSize` from `QualityDefinitions`; items are re-serialised as upstream's `ProfileItem207` (Newtonsoft, indented; `id` omitted when 0, nulls omitted, unknown properties dropped); then `MinSize`, `MaxSize`, `PreferredSize` are dropped from `QualityDefinitions` (three rebuilds) |
+| 208 | `metadata_translations` | `ImportLists.Language`, `Series.Language` (default 1), `OriginalTitle`, `CleanOriginalTitle`, `SeasonType` (`'official'`), `SeasonTypes` (`'[]'`), `SeriesTranslations` table; **every series' `LastInfoSync` set to `2026-01-01 00:00:00`** (forces a metadata refresh) |
+| 218 | `telegram_link_preview` | every Telegram notification gets `linkPreview` = first `metadataLinks` entry that is not TheTVDB (1), else -1 (None); document re-serialised (Newtonsoft, indented, order kept) |
+| 219 | `nzb_su_url_to_nzb_life` | Newznab settings: `//api.nzb.su` → `//api.nzb.life` (SQL `replace`) |
+| 220 | `enable_season_pack_seeding_goal` | indexers whose `seedCriteria` has `seasonPackSeedTime` get `seasonPackSeedGoal: 1` and `seasonPackSeedRatio` = `seedRatio`; top-level keys camel-cased (Newtonsoft dictionary) |
+| 224 | `release_profile_indexer_ids` | `IndexerId` (0 = any) → `IndexerIds` JSON list; `IndexerId` dropped (rebuild) |
+| 225 | `mediainfo_multiple_streams` | `EpisodeFiles.MediaInfo`: `audioLanguages` + the single-track `audio*` fields → `audioStreams` (first stream carries format/codec/profile/bitrate/channels/positions; no languages → one `und` stream), `subtitles` → `subtitleStreams`; System.Text.Json compact output; unparsable JSON or non-array language lists → `NULL` |
+| 236 | `import_list_tag_existing_type` | `ImportLists.TagExisting` becomes `INTEGER NOT NULL DEFAULT 0` (rebuild; values unchanged) |
+| 237 | `pending_releases_season_numbers` | `PendingReleases.ParsedEpisodeInfo.seasonNumber` → `seasonNumbers` (the title re-parsed with `sonarr-parser` when its first season matches, e.g. `S01-S03` → `[1,2,3]`; else `[seasonNumber]`, `[]` for null) |
+| 221, 223, 226, 227, 230–234, 240, 241 | | schema only (new columns with defaults, `QualityProfileQualityRanks` and the three `json_extract` quality-id indexes, `IX_Series_TitleSlug` no longer unique, `OidcLogouts`) |
+
+Where upstream's C# would throw on a malformed row (non-JSON settings, a
+non-string language, …) the step fails and the whole upgrade is rolled back,
+as upstream's own upgrade would abort.
+
+**Result.** The upgraded schema is exactly what upstream develop produces
+from a v4 database (`tests/fixtures/upgrade/main/upgraded_from_v217.sql`,
+emulated independently). It equals the fresh baseline except for the column
+*order* of `Series`: 208's columns come after 217's `MalIds`/`AniListIds`
+instead of before them — the same for every upstream user who upgrades.
+Upgrades from every intermediate develop version (218..240) produce the
+baseline exactly.
+
+**Adding the next upstream migration** (say 242): add its row to
+`history.rs` (regenerate from the new baseline), regenerate the baselines and
+fixtures (below; `upstream_v242.sql`, bump `UPSTREAM_SCHEMA_VERSION`,
+`UPSTREAM_MIGRATION_COUNT` and `MAIN_BASELINE`/`LOG_BASELINE` in `schema.rs`),
+write the step in `steps.rs` (schema with `schema_ops`, data conversions
+ported line by line from the C#, including where it throws), add it to
+`PORTED` and `apply` in `upstream_migrations/mod.rs`, port its
+`*Fixture.cs` cases into `tests/upgrade_data.rs`, and add `develop_v241.sql`
+to `MAIN_DEVELOP` in `tests/upgrade_support/mod.rs`.
 
 ## Rows seeded by migrations
 
@@ -978,3 +1063,21 @@ python3 tools/gen_baseline.py "$M" log  /tmp/log.db  ../../migrations/log/baseli
 
 `Execute.WithConnection` migrations are listed for review, not executed; the
 seed rows they produce are hard-coded in `gen_baseline.py`.
+
+`emulate.py --max-version N` stops after migration N (the schema upstream
+leaves at version N); `emulate.py <develop dir> … --start <v4 dir>` replays the
+v4 migrations and then the develop migrations v4 lacks, as upstream's runner
+does when develop opens a v4 database. `gen_baseline.py` reads the version
+list from the emulated database's `VersionInfo`; `--purpose fixture` marks
+the output as a test fixture. The upgrade baselines and fixtures are written
+by one script, given a develop and a stable (`main`) checkout:
+
+```sh
+tools/gen_upgrade_fixtures.sh <upstream develop checkout> <upstream v4 checkout>
+```
+
+It writes `migrations/{main,log}/baseline/upstream_v217.sql` (stable v4's
+schema; a **test fixture source**, never executed by the app),
+`tests/fixtures/upgrade/main/upgraded_from_v217.sql` (develop's result of
+upgrading it) and `tests/fixtures/upgrade/main/develop_vNNN.sql` for every
+intermediate develop version.

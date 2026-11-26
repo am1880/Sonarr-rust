@@ -9,6 +9,12 @@ use sonarr_notify::{
     DownloadMessage, EpisodeFileInfo, Notification, NotifyError, SeriesDeleteMessage, SeriesInfo,
 };
 
+/// Serialises the tests in this file. Each one writes a script and then runs
+/// it; if another test spawns a process while the script is still open for
+/// writing, the child briefly inherits that handle and running the script
+/// fails with "Text file busy".
+static SCRIPT_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// Writes a fake `synoindex` that appends its arguments (one per line, then
 /// `--`) to `log` and prints `stdout` / `stderr`.
 fn fake_synoindex(dir: &Path, stdout: &str, stderr: &str) -> (PathBuf, PathBuf) {
@@ -46,6 +52,7 @@ fn file(relative: &str) -> EpisodeFileInfo {
 
 #[tokio::test]
 async fn upgrade_deletes_old_files_then_adds_the_new_one() {
+    let _guard = SCRIPT_LOCK.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let (script, log) = fake_synoindex(dir.path(), "", "");
     let n = SynologyIndexer::new(SynologyIndexerSettings::default())
@@ -67,6 +74,7 @@ async fn upgrade_deletes_old_files_then_adds_the_new_one() {
 
 #[tokio::test]
 async fn series_delete_only_with_files_and_library_updates() {
+    let _guard = SCRIPT_LOCK.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let (script, log) = fake_synoindex(dir.path(), "", "");
     let n = SynologyIndexer::new(SynologyIndexerSettings::default())
@@ -94,6 +102,7 @@ async fn series_delete_only_with_files_and_library_updates() {
 
 #[tokio::test]
 async fn output_is_an_error_except_for_help() {
+    let _guard = SCRIPT_LOCK.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let (script, _) = fake_synoindex(dir.path(), "usage: synoindex", "");
     let n = SynologyIndexer::new(SynologyIndexerSettings::default())

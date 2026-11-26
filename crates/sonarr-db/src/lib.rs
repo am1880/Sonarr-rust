@@ -77,8 +77,10 @@ pub mod encoding;
 mod error;
 pub mod repositories;
 mod schema;
+mod upstream_migrations;
 
 pub use backup::backup_once;
 pub use database::{Database, SchemaOrigin};
 pub use error::{DbError, DbResult};
 pub use schema::{DbKind, UPSTREAM_MIGRATION_COUNT, UPSTREAM_SCHEMA_VERSION};
+pub use upstream_migrations::UPSTREAM_MIN_SCHEMA_VERSION;

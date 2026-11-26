@@ -36,18 +36,48 @@ pub enum DbError {
     #[error("i/o error: {0}")]
     Io(#[from] std::io::Error),
 
-    /// The database was written by an upstream Sonarr that is older than the
-    /// schema this build understands. We do not port upstream's historical
-    /// migrations; the user has to let upstream Sonarr upgrade it first.
+    /// The database was written by an upstream Sonarr older than its latest
+    /// stable release (v4, schema 217), the oldest schema we can upgrade. We
+    /// do not port upstream's older migrations; the user has to let upstream
+    /// Sonarr v4 upgrade it first.
     #[error(
-        "{database} is at upstream Sonarr schema version {found}, but version {required} is \
-         required. Start the latest upstream Sonarr (v4 or newer, schema migration {required}) \
-         once with this /config so it upgrades the database, then switch back to this image"
+        "{database} is at upstream Sonarr schema version {found}, which is too old to upgrade: \
+         version {required} or newer is required. Update your upstream Sonarr to the latest v4 \
+         release, start it once with this /config so it upgrades the database, then switch back \
+         to this image"
     )]
     UpstreamSchemaTooOld {
         database: &'static str,
         found: i64,
         required: i64,
+    },
+
+    /// The database's `VersionInfo` lacks upstream migrations that every
+    /// release since v4 has applied, and that this build cannot apply.
+    #[error(
+        "{database} is missing upstream Sonarr migrations {missing:?} in its VersionInfo table, \
+         which this build cannot apply. Start the latest upstream Sonarr v4 release once with \
+         this /config so it completes the migration history, then switch back to this image"
+    )]
+    UpstreamHistoryIncomplete {
+        database: &'static str,
+        missing: Vec<i64>,
+    },
+
+    /// Upgrading an upstream database to the supported schema failed. The
+    /// upgrade runs in one transaction, so the database is left unchanged.
+    #[error(
+        "upgrading {database} from upstream schema version {from} failed at upstream migration \
+         {version} ({migration}): {source}. The upgrade was rolled back and the database is \
+         unchanged"
+    )]
+    UpstreamUpgradeFailed {
+        database: &'static str,
+        from: i64,
+        version: i64,
+        migration: &'static str,
+        #[source]
+        source: Box<DbError>,
     },
 
     /// The database was written by an upstream Sonarr newer than this build

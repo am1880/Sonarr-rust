@@ -3,7 +3,8 @@
 use std::path::{Path, PathBuf};
 
 use sonarr_db::{
-    Database, DbError, DbKind, SchemaOrigin, UPSTREAM_MIGRATION_COUNT, UPSTREAM_SCHEMA_VERSION,
+    Database, DbError, DbKind, SchemaOrigin, UPSTREAM_MIGRATION_COUNT,
+    UPSTREAM_MIN_SCHEMA_VERSION, UPSTREAM_SCHEMA_VERSION,
 };
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::SqliteConnectOptions;
@@ -258,13 +259,16 @@ async fn older_upstream_version_is_rejected() {
         } => {
             assert_eq!(*database, "sonarr.db");
             assert_eq!(*found, 200);
-            assert_eq!(*required, UPSTREAM_SCHEMA_VERSION);
+            // Anything from stable v4's schema on is upgraded (see
+            // tests/upgrade_*.rs); only older databases are refused.
+            assert_eq!(*required, UPSTREAM_MIN_SCHEMA_VERSION);
         }
         other => panic!("unexpected error {other:?}"),
     }
     let message = err.to_string();
     assert!(message.contains("upstream Sonarr"), "{message}");
-    assert!(message.contains("241"), "{message}");
+    assert!(message.contains("217"), "{message}");
+    assert!(message.contains("latest v4 release"), "{message}");
     assert!(backups(&dir.path().join("Backups")).is_empty());
 }
 

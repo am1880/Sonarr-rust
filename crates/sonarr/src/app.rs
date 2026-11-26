@@ -358,6 +358,10 @@ fn command_handlers() -> sonarr_core::services::commands::HandlerRegistry {
             .await
             .map_err(failed)
     });
+    sonarr_core::services::library::register_handlers(&mut registry);
+    sonarr_core::services::releases::register_handlers(&mut registry);
+    sonarr_core::services::imports::register_handlers(&mut registry);
+    sonarr_core::services::maintenance::register_handlers(&mut registry);
     registry
 }
 

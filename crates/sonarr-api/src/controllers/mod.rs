@@ -23,7 +23,11 @@ pub mod activity;
 pub mod commands;
 pub mod episodes;
 pub mod frontend;
+pub mod imports;
+pub mod library;
+pub mod maintenance;
 pub mod providers;
+pub mod releases;
 pub mod series;
 pub mod settings;
 
@@ -41,6 +45,10 @@ pub fn v3_routes() -> Router<AppState> {
         .merge(commands::v3_routes())
         .merge(activity::v3_routes())
         .merge(frontend::v3_routes())
+        .merge(library::v3_routes())
+        .merge(releases::v3_routes())
+        .merge(imports::v3_routes())
+        .merge(maintenance::v3_routes())
 }
 
 /// Other routes under the API-key fallback policy (`GET /api`).
@@ -59,6 +67,10 @@ pub fn anonymous_routes() -> Router<AppState> {
         .merge(commands::anonymous_routes())
         .merge(activity::anonymous_routes())
         .merge(frontend::anonymous_routes())
+        .merge(library::anonymous_routes())
+        .merge(releases::anonymous_routes())
+        .merge(imports::anonymous_routes())
+        .merge(maintenance::anonymous_routes())
 }
 
 /// `[Authorize(Policy = "UI")]` routes (frontend).
@@ -72,4 +84,8 @@ pub fn ui_routes() -> Router<AppState> {
         .merge(commands::ui_routes())
         .merge(activity::ui_routes())
         .merge(frontend::ui_routes())
+        .merge(library::ui_routes())
+        .merge(releases::ui_routes())
+        .merge(imports::ui_routes())
+        .merge(maintenance::ui_routes())
 }

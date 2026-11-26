@@ -29,8 +29,11 @@
 //! Everything here does blocking file I/O: call it before the async runtime
 //! starts serving, or through `tokio::task::spawn_blocking`.
 
-// main.rs does not use this module yet; the controller wires it up.
-#![allow(dead_code, unused_imports)]
+
+// Parts of this module (saving settings, `reset_api_key`, the upstream
+// config dictionary, restore paths) are for the config/host API endpoints
+// and the restart path, which are not wired up yet.
+#![allow(dead_code)]
 
 mod cli;
 mod env;
@@ -41,13 +44,16 @@ mod xml;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+#[allow(unused_imports)]
 pub use cli::{ParsedArgs, StartupArgs};
 pub use env::{Env, EnvOverrides};
 pub use folders::{AppFolders, APP_NAME};
+#[allow(unused_imports)]
 pub use types::{
     AuthenticationRequiredType, AuthenticationType, ConsoleLogFormat, LogLevel, ParseEnumError,
     Secret, UpdateMechanism,
 };
+#[allow(unused_imports)]
 pub use xml::{ConfigDocument, CONFIG_ELEMENT_NAME};
 
 /// Configuration errors.

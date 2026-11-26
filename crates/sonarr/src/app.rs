@@ -212,7 +212,9 @@ fn open_db(result: Result<Database, DbError>, name: &str) -> anyhow::Result<Data
         Err(
             e @ (DbError::UpstreamSchemaTooOld { .. }
             | DbError::UpstreamSchemaTooNew { .. }
-            | DbError::NotSonarrDatabase { .. }),
+            | DbError::NotSonarrDatabase { .. }
+            | DbError::UpstreamUpgradeFailed { .. }
+            | DbError::UpstreamHistoryIncomplete { .. }),
         ) => Err(Fatal::non_recoverable(e.to_string()).into()),
         Err(e) => Err(Fatal::non_recoverable(format!("Unable to open {name}: {e}")).into()),
     }
@@ -224,6 +226,8 @@ pub struct Prepared {
     pub databases: Databases,
     /// UI folder, sessions and the `config/host` store (an axum extension).
     pub frontend: Arc<sonarr_api::controllers::frontend::Frontend>,
+    /// Databases, event bus and per-process services.
+    pub core: sonarr_core::app::AppContext,
 }
 
 impl Prepared {
@@ -268,6 +272,11 @@ pub async fn prepare(loaded: &LoadedConfig, start_time: DateTime<Utc>) -> anyhow
         http,
     );
 
+    if let Err(e) = seed_and_recover(&core).await {
+        databases.close().await;
+        return Err(e);
+    }
+
     crate::frontend::ensure_initial_user(&loaded.file, &databases.main).await;
     let exe = std::env::current_exe().ok();
     let ui = crate::frontend::ui_folder(&crate::config::Env::from_process(), exe.as_deref());
@@ -284,12 +293,72 @@ pub async fn prepare(loaded: &LoadedConfig, start_time: DateTime<Utc>) -> anyhow
         .with_system(Arc::new(system))
         .with_health(health)
         .with_ui_sessions(sessions)
-        .with_core(core);
+        .with_core(core.clone());
     Ok(Prepared {
         state,
         databases,
         frontend,
+        core,
     })
+}
+
+/// Start-up work upstream does on `ApplicationStartedEvent`: seeds default
+/// quality definitions, profiles and metadata consumers, clears stale state
+/// and recovers the command queue.
+async fn seed_and_recover(core: &sonarr_core::app::AppContext) -> anyhow::Result<()> {
+    use sonarr_core::services;
+    services::settings::on_startup(core)
+        .await
+        .map_err(|e| anyhow::anyhow!("failed to seed default settings: {e}"))?;
+    services::series::on_startup(core)
+        .await
+        .map_err(|e| anyhow::anyhow!("failed to clear stale series state: {e}"))?;
+    services::providers::on_startup(core)
+        .await
+        .map_err(|e| anyhow::anyhow!("failed to initialise providers: {e}"))?;
+    services::activity::on_startup(core).await;
+    services::commands::CommandRuntime::on_startup(core)
+        .await
+        .map_err(|e| anyhow::anyhow!("failed to recover the command queue: {e}"))?;
+    Ok(())
+}
+
+/// Handlers for the commands whose work exists so far; every other command
+/// fails with a "not implemented yet" message the UI shows.
+fn command_handlers() -> sonarr_core::services::commands::HandlerRegistry {
+    use sonarr_core::services::activity;
+    use sonarr_core::services::commands::{CommandError, HandlerRegistry};
+
+    fn failed(e: impl std::fmt::Display) -> CommandError {
+        CommandError::Failed(e.to_string())
+    }
+
+    let mut registry = HandlerRegistry::with_builtin();
+    registry.register_fn("RefreshMonitoredDownloads", |ctx, _| async move {
+        activity::refresh_monitored_downloads(&ctx)
+            .await
+            .map_err(failed)
+    });
+    registry.register_fn("CheckForFinishedDownload", |ctx, _| async move {
+        activity::refresh_monitored_downloads(&ctx)
+            .await
+            .map_err(failed)
+    });
+    registry.register_fn("ClearBlocklist", |ctx, _| async move {
+        activity::clear_blocklist(&ctx).await.map_err(failed)
+    });
+    registry.register_fn("ClearLog", |ctx, _| async move {
+        activity::clear_log(&ctx).await.map_err(failed)
+    });
+    registry.register_fn("DeleteLogFiles", |ctx, _| async move {
+        activity::delete_log_files(&ctx).await.map_err(failed)
+    });
+    registry.register_fn("DeleteUpdateLogFiles", |ctx, _| async move {
+        activity::delete_update_log_files(&ctx)
+            .await
+            .map_err(failed)
+    });
+    registry
 }
 
 /// Resolves when SIGTERM or SIGINT arrives.
@@ -368,6 +437,11 @@ pub async fn run(
     if !config.url_base.is_empty() {
         tracing::info!(target: LIFETIME, "URL base: {}", config.url_base);
     }
+    let commands = sonarr_core::services::commands::CommandRuntime::start(
+        &prepared.core,
+        command_handlers(),
+        std::future::pending::<()>(),
+    );
     tracing::info!(target: LIFETIME, "Application started. Press Ctrl+C to shut down.");
 
     let served = tokio::select! {
@@ -402,6 +476,7 @@ pub async fn run(
         }
     };
 
+    commands.stop().await;
     prepared.databases.close().await;
     if result.is_ok() {
         tracing::info!(target: "sonarr::Bootstrap", "Sonarr has shut down completely");

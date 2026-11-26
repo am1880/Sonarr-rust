@@ -399,7 +399,7 @@ fn old_upstream_database_is_refused() {
         "{output}"
     );
     assert!(
-        output.contains("Start the latest upstream Sonarr"),
+        output.contains("start it once with this /config so it upgrades the database"),
         "{output}"
     );
 }

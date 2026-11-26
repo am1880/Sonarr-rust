@@ -18,7 +18,10 @@
 //! ported yet.
 
 pub mod aggregation;
+pub mod completed;
 pub mod decision_maker;
+pub mod disk_scan;
+pub mod downloaded;
 pub mod env;
 pub mod error;
 pub mod events;

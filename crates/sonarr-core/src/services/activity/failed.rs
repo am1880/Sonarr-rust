@@ -3,8 +3,9 @@
 //! `DownloadIgnoredEvent` handlers (history, blocklist, download history,
 //! removal from the client).
 //!
-//! Re-downloading after a failure (`RedownloadFailedDownloadService`) needs
-//! episode search and is not done yet.
+//! Re-downloading after a failure (`RedownloadFailedDownloadService`) queues
+//! the episode / season search command; the search itself belongs to the
+//! releases area.
 
 use sonarr_download::DownloadItemStatus;
 
@@ -85,13 +86,15 @@ fn failed_event(
 }
 
 /// Publishes a `DownloadFailedEvent`: history, blocklist and download
-/// history entries, then removal from the client when the client removes
-/// failed downloads and the item can be removed.
+/// history entries, removal from the client when the client removes failed
+/// downloads and the item can be removed, then the re-download search
+/// (`RedownloadFailedDownloadService`, handled last). Returns whether the
+/// item was removed from the client.
 pub async fn publish_download_failed(
     ctx: &AppContext,
     event: &DownloadFailed,
     tracked: Option<&TrackedDownload>,
-) -> ActivityResult<()> {
+) -> ActivityResult<bool> {
     HistoryService::new(ctx).record_failed(event).await?;
     BlocklistService::new(ctx).record_failed(event).await?;
     DownloadHistoryService::new(ctx)
@@ -99,16 +102,107 @@ pub async fn publish_download_failed(
         .await?;
 
     // DownloadEventHub.Handle(DownloadFailedEvent)
-    if let Some(t) = tracked.filter(|t| t.download_item.can_be_removed) {
+    let mut removed = false;
+    if let Some(t) = tracked.filter(|t| t.download_item.can_be_removed && !t.removed) {
         if let Some(client) = client_by_id(ctx, t.download_client).await? {
             if client.definition().remove_failed_downloads {
-                if let Err(e) = client.remove_item(&t.download_item, true).await {
-                    tracing::warn!(title = %t.download_item.title, error = %e, "couldn't remove item from client");
+                // The client deletes the data at the item's output path,
+                // which must be the local path.
+                let local =
+                    crate::services::imports::completed::local_item(ctx, &t.download_item).await;
+                match client.remove_item(&local, true).await {
+                    Ok(()) => removed = true,
+                    Err(e) => {
+                        tracing::warn!(title = %t.download_item.title, error = %e, "couldn't remove item from client")
+                    }
                 }
             }
         }
     }
-    Ok(())
+
+    redownload(ctx, event).await;
+    Ok(removed)
+}
+
+/// `RedownloadFailedDownloadService.Handle(DownloadFailedEvent)`: queues a
+/// search for the failed episodes when configured.
+pub async fn redownload(ctx: &AppContext, event: &DownloadFailed) {
+    use crate::services::commands::types::{EpisodeSearch, SeasonSearch};
+    use crate::services::commands::{
+        CommandBody, CommandPriority, CommandQueueManager, CommandTrigger,
+    };
+
+    if event.skip_redownload {
+        tracing::debug!("Skip redownloading requested by user");
+        return;
+    }
+    let config = match crate::services::settings::ConfigService::new(ctx).load().await {
+        Ok(c) => c,
+        Err(e) => {
+            tracing::warn!("Unable to load settings for re-download: {e}");
+            return;
+        }
+    };
+    if !config.auto_redownload_failed {
+        tracing::debug!("Auto redownloading failed episodes is disabled");
+        return;
+    }
+    let release_source = super::mapping::data_get(&event.data, "releaseSource").unwrap_or_default();
+    let interactive =
+        release_source.eq_ignore_ascii_case("InteractiveSearch") || release_source == "4";
+    if interactive && !config.auto_redownload_failed_from_interactive_search {
+        tracing::debug!("Auto redownloading failed episodes from interactive search is disabled");
+        return;
+    }
+    let Some(first) = event.episode_ids.first() else {
+        return;
+    };
+
+    let body = if event.episode_ids.len() == 1 {
+        tracing::debug!("Failed download only contains one episode, searching again");
+        CommandBody::from_typed(&EpisodeSearch {
+            episode_ids: Some(event.episode_ids.clone()),
+        })
+    } else {
+        let episodes = crate::services::episodes::EpisodeService::new(ctx);
+        let season = match episodes.get(*first).await {
+            Ok(e) => e.season_number,
+            Err(e) => {
+                tracing::warn!("Unable to load failed episode {first}: {e}");
+                return;
+            }
+        };
+        let in_season = episodes
+            .by_season(event.series_id, season)
+            .await
+            .map(|e| e.len())
+            .unwrap_or(0);
+        if event.episode_ids.len() == in_season {
+            tracing::debug!("Failed download was entire season, searching again");
+            CommandBody::from_typed(&SeasonSearch {
+                series_id: event.series_id,
+                season_number: season,
+            })
+        } else {
+            tracing::debug!(
+                "Failed download contains multiple episodes, probably a double episode, searching again"
+            );
+            CommandBody::from_typed(&EpisodeSearch {
+                episode_ids: Some(event.episode_ids.clone()),
+            })
+        }
+    };
+    match body {
+        Ok(body) => {
+            if let Err(e) = CommandQueueManager::for_context(ctx)
+                .push(body, CommandPriority::Normal, CommandTrigger::Unspecified)
+                .await
+            {
+                tracing::warn!("Unable to queue re-download search: {e}");
+            }
+        }
+        Err(e) => tracing::warn!("Unable to queue re-download search: {e}"),
+    }
 }
 
 /// `MarkAsFailed(historyId, message, source, skipRedownload)`.
@@ -131,7 +225,7 @@ pub async fn mark_as_failed_history(
                 None,
                 skip_redownload,
             );
-            return publish_download_failed(ctx, &event, None).await;
+            return publish_download_failed(ctx, &event, None).await.map(|_| ());
         }
         return Err(ActivityError::InvalidOperation(
             "Unable to mark download as failed, history item was not grabbed and has no download ID"
@@ -155,7 +249,7 @@ pub async fn mark_as_failed_history(
     };
     // Upstream does not pass skipRedownload on this path.
     let event = failed_event(first, episode_ids(&grabbed), message, source, None, false);
-    publish_download_failed(ctx, &event, None).await
+    publish_download_failed(ctx, &event, None).await.map(|_| ())
 }
 
 /// `MarkAsFailed(trackedDownload, message, source, skipRedownload)`.
@@ -180,7 +274,9 @@ pub async fn mark_as_failed_tracked(
         Some(tracked),
         skip_redownload,
     );
-    publish_download_failed(ctx, &event, Some(tracked)).await
+    publish_download_failed(ctx, &event, Some(tracked))
+        .await
+        .map(|_| ())
 }
 
 /// `FailedDownloadService.Check`.
@@ -239,7 +335,10 @@ pub async fn process_failed(ctx: &AppContext, tracked: &mut TrackedDownload) -> 
         Some(tracked),
         false,
     );
-    publish_download_failed(ctx, &event, Some(tracked)).await
+    if publish_download_failed(ctx, &event, Some(tracked)).await? {
+        tracked.removed = true;
+    }
+    Ok(())
 }
 
 /// `IgnoredDownloadService.IgnoreDownload`: `false` when the download's

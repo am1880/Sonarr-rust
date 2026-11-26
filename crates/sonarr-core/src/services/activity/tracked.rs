@@ -66,6 +66,8 @@ pub struct TrackedDownload {
     pub added: Option<DateTime<Utc>>,
     pub is_trackable: bool,
     pub has_notified_manual_interaction_required: bool,
+    /// Upstream `DownloadItem.Removed`: removed from the client by Sonarr.
+    pub removed: bool,
 }
 
 impl TrackedDownload {
@@ -174,6 +176,7 @@ pub async fn track_download(
     if let Some(mut existing) = existing.clone() {
         if existing.state != TrackedDownloadState::Downloading {
             existing.download_item = item;
+            existing.removed = false;
             existing.is_trackable = true;
             store.set(existing.clone());
             return existing;
@@ -361,7 +364,13 @@ async fn process_client(
             tracked.state,
             TrackedDownloadState::Downloading | TrackedDownloadState::ImportBlocked
         ) {
-            match failed::check(ctx, &mut tracked).await {
+            let checked = match failed::check(ctx, &mut tracked).await {
+                Ok(()) => crate::services::imports::completed::check(ctx, &mut tracked)
+                    .await
+                    .map_err(|e| e.to_string()),
+                Err(e) => Err(e.to_string()),
+            };
+            match checked {
                 Ok(()) => store(ctx).set(tracked.clone()),
                 Err(e) => {
                     tracing::error!(title = %tracked.download_item.title, error = %e, "couldn't process tracked download")
@@ -374,9 +383,8 @@ async fn process_client(
 }
 
 /// `DownloadMonitoringService.Refresh` (`RefreshMonitoredDownloadsCommand`):
-/// polls every enabled client, tracks its items and rebuilds the queue.
-/// Completed-download import (`ProcessMonitoredDownloadsCommand`) is not
-/// part of this; [`process_monitored_downloads`] only handles failures.
+/// polls every enabled client, tracks its items (failed and completed
+/// checks), rebuilds the queue and queues `ProcessMonitoredDownloads`.
 pub async fn refresh_tracked_downloads(ctx: &AppContext) -> ActivityResult<()> {
     let clients = enabled_clients(ctx).await?;
     let cdh = completed_download_handling_enabled(ctx).await;
@@ -391,20 +399,35 @@ pub async fn refresh_tracked_downloads(ctx: &AppContext) -> ActivityResult<()> {
     }
     store(ctx).update_trackable(&trackable);
     queue::on_tracked_downloads_refreshed(ctx, &trackable).await;
+
+    if let Ok(body) = crate::services::commands::CommandBody::new("ProcessMonitoredDownloads") {
+        if let Err(e) = crate::services::commands::CommandQueueManager::for_context(ctx)
+            .push(
+                body,
+                crate::services::commands::CommandPriority::High,
+                crate::services::commands::CommandTrigger::Unspecified,
+            )
+            .await
+        {
+            tracing::warn!("Unable to queue ProcessMonitoredDownloads: {e}");
+        }
+    }
     Ok(())
 }
 
-/// The failure half of `DownloadProcessingService` (`ProcessMonitoredDownloadsCommand`):
-/// tracked downloads pending failure are marked failed (history, blocklist,
-/// removal from the client).
+/// `DownloadProcessingService.Execute(ProcessMonitoredDownloadsCommand)`:
+/// imports completed downloads pending import, processes failed ones,
+/// removes imported downloads from their clients when configured, then
+/// republishes the queue.
 pub async fn process_monitored_downloads(ctx: &AppContext) -> ActivityResult<()> {
-    for mut tracked in store(ctx).all() {
-        if tracked.state == TrackedDownloadState::FailedPending {
-            failed::process_failed(ctx, &mut tracked).await?;
-            store(ctx).set(tracked);
-        }
-    }
-    publish_trackable(ctx).await
+    crate::services::imports::completed::process_monitored_downloads(ctx)
+        .await
+        .map_err(|e| super::ActivityError::Port(e.to_string()))
+}
+
+/// `DownloadIsTrackable` for a tracked download with the current setting.
+pub async fn is_download_trackable(ctx: &AppContext, t: &TrackedDownload) -> bool {
+    is_trackable(t, completed_download_handling_enabled(ctx).await)
 }
 
 /// Series of a tracked download, when matched.

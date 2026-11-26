@@ -460,7 +460,7 @@ impl QueueService {
         }
         let tracked = self.find_tracked(id)?;
         self.remove_tracked(&tracked, options).await?;
-        tracked::stop_tracking(&self.ctx, &[tracked.download_item.download_id.clone()]).await
+        tracked::stop_tracking(&self.ctx, std::slice::from_ref(&tracked.download_item.download_id)).await
     }
 
     /// `RemoveMany(ids, ...)`: unknown ids are skipped.

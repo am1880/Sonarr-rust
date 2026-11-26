@@ -521,3 +521,65 @@ async fn get_status_reports_localhost() {
     assert!(status.is_localhost);
     assert!(status.output_root_folders.is_empty());
 }
+
+#[tokio::test]
+async fn answers_digest_auth_challenges() {
+    let server = MockServer::start().await;
+    let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+    let log = Arc::clone(&seen);
+    Mock::given(method("POST"))
+        .and(path("/RPC2"))
+        .respond_with(move |req: &Request| {
+            let auth = req
+                .headers
+                .get("authorization")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or_default()
+                .to_string();
+            log.lock().unwrap().push(auth.clone());
+            if auth.starts_with("Digest ") {
+                xml_response("<string>0.9.8</string>")
+            } else {
+                ResponseTemplate::new(401).insert_header(
+                    "WWW-Authenticate",
+                    r#"Digest realm="rtorrent", qop="auth", nonce="abc123", opaque="xyz""#,
+                )
+            }
+        })
+        .mount(&server)
+        .await;
+
+    let client = RTorrent::new(RTorrentSettings {
+        host: "127.0.0.1".to_string(),
+        port: server.address().port(),
+        username: Some("user".to_string()),
+        password: Some("pass".to_string()),
+        ..RTorrentSettings::default()
+    })
+    .unwrap();
+
+    // The first call is answered with a challenge, then retried with Digest
+    // credentials; later calls reuse the challenge with a new nonce count.
+    let failures = client.validate().await;
+    assert!(
+        failures
+            .iter()
+            .all(|f| !f.message.contains("Unable to connect")),
+        "{failures:?}"
+    );
+
+    let seen = seen.lock().unwrap().clone();
+    assert!(seen[0].starts_with("Basic "), "{seen:?}");
+    let digests: Vec<&String> = seen.iter().filter(|a| a.starts_with("Digest ")).collect();
+    assert!(digests.len() >= 2, "{seen:?}");
+    for (i, header) in digests.iter().enumerate() {
+        assert!(header.contains(r#"username="user""#), "{header}");
+        assert!(header.contains(r#"realm="rtorrent""#), "{header}");
+        assert!(header.contains(r#"nonce="abc123""#), "{header}");
+        assert!(header.contains(r#"uri="/RPC2""#), "{header}");
+        assert!(header.contains(r#"opaque="xyz""#), "{header}");
+        assert!(header.contains(&format!("nc={:08x}", i + 1)), "{header}");
+        assert!(!header.contains("pass"), "{header}");
+    }
+    assert_eq!(seen.iter().filter(|a| a.starts_with("Basic ")).count(), 1);
+}

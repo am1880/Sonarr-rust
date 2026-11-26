@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::{UTorrentSettings, UTorrentState};
-use crate::rtorrent::torrent_base::build_base_url;
+use crate::common::net::build_base_url;
 use crate::{DownloadClientError, TorrentSeedConfiguration};
 
 static TOKEN_REGEX: LazyLock<Option<Regex>> =
@@ -162,22 +162,22 @@ pub(crate) struct UTorrentProxy {
 }
 
 impl UTorrentProxy {
-    pub(crate) fn new(settings: &UTorrentSettings) -> Result<Self, DownloadClientError> {
+    /// `http` must not keep a cookie store: the session cookie is managed
+    /// explicitly.
+    pub(crate) fn new(settings: &UTorrentSettings, http: reqwest::Client) -> Self {
         let base = build_base_url(
             settings.use_ssl,
             &settings.host,
             settings.port,
             settings.url_base.as_deref(),
         );
-        Ok(Self {
-            http: crate::common::client_builder()
-                .cookie_store(false)
-                .build()?,
+        Self {
+            http,
             gui_url: format!("{}/gui/", base.trim_end_matches('/')),
             username: settings.username.clone().unwrap_or_default(),
             password: settings.password.clone().unwrap_or_default(),
             session: Mutex::new(None),
-        })
+        }
     }
 
     fn cached_session(&self) -> Option<Session> {

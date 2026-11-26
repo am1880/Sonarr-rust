@@ -1,16 +1,10 @@
 //! qBittorrent download client (Web API v1 and v2), ported from upstream
 //! `NzbDrone.Core/Download/Clients/QBittorrent`.
 //!
-//! Owner: the qBittorrent module.
-//!
-//! The `torrent_base` and `os_path` submodules hold behaviour shared with
-//! the Transmission module (upstream `TorrentClientBase` and `OsPath`).
 
 mod models;
-pub(crate) mod os_path;
 mod proxy;
 mod settings;
-pub(crate) mod torrent_base;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -27,36 +21,54 @@ pub use settings::{
     QBittorrentContentLayout, QBittorrentPriority, QBittorrentSeedTimeType, QBittorrentSettings,
     QBittorrentState,
 };
-pub use torrent_base::{info_hash_from_torrent_file, ValidationFailure, Version};
 
-use os_path::OsPath;
 use proxy::{error_status, lock, select_proxy, Proxy, SeedingTimeEntry, SEEDING_TIME_CACHE_TTL};
-use torrent_base::{failures_to_result, is_localhost, AddError, TorrentAdder};
 
+use crate::common::net::is_localhost;
+use crate::common::os_path::OsPath;
+use crate::common::torrent_client::{TorrentAdder, TorrentClientBase};
 use crate::{
-    DownloadClient, DownloadClientError, DownloadClientInfo, DownloadClientItem,
-    DownloadClientItemClientInfo, DownloadItemStatus, DownloadProtocol, RemoteRelease,
+    ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError,
+    DownloadClientInfo, DownloadClientItem, DownloadClientItemClientInfo, DownloadItemStatus,
+    DownloadProtocol, RemoteRelease, ValidationFailure, Version,
 };
 
 const NAME: &str = "qBittorrent";
 
 /// The qBittorrent download client (upstream `QBittorrent`).
 pub struct QBittorrent {
+    definition: DownloadClientDefinition,
     settings: QBittorrentSettings,
     http: reqwest::Client,
+    base: TorrentClientBase,
     cache: Arc<QBittorrentCache>,
-    remove_completed_downloads: bool,
 }
 
 impl QBittorrent {
-    /// Creates a client for the given settings, with its own cache and
-    /// "remove completed downloads" enabled (the upstream definition default).
+    /// Creates a client with a default definition, HTTP client and no ports.
     pub fn new(settings: QBittorrentSettings) -> Result<Self, DownloadClientError> {
-        Ok(Self {
+        Self::from_definition(
+            DownloadClientDefinition::default(),
             settings,
-            http: torrent_base::http_client()?,
+            crate::common::http_client()?,
+            ClientPorts::default(),
+        )
+    }
+
+    /// Creates a client from a stored definition (see
+    /// [`create_download_client`](crate::create_download_client)).
+    pub fn from_definition(
+        definition: DownloadClientDefinition,
+        settings: QBittorrentSettings,
+        http: reqwest::Client,
+        ports: ClientPorts,
+    ) -> Result<Self, DownloadClientError> {
+        Ok(Self {
+            definition,
+            settings,
+            http,
+            base: TorrentClientBase::new("QBittorrent", &ports)?,
             cache: Arc::new(QBittorrentCache::default()),
-            remove_completed_downloads: true,
         })
     }
 
@@ -64,13 +76,6 @@ impl QBittorrent {
     /// instances (upstream keeps these process-wide).
     pub fn with_cache(mut self, cache: Arc<QBittorrentCache>) -> Self {
         self.cache = cache;
-        self
-    }
-
-    /// The download client definition's `RemoveCompletedDownloads` flag;
-    /// items can only be removed / moved when it is set.
-    pub fn with_remove_completed_downloads(mut self, remove: bool) -> Self {
-        self.remove_completed_downloads = remove;
         self
     }
 
@@ -83,13 +88,11 @@ impl QBittorrent {
     }
 
     fn client_info(&self) -> DownloadClientItemClientInfo {
-        DownloadClientItemClientInfo {
-            protocol: DownloadProtocol::Torrent,
-            type_name: NAME.to_string(),
-            remove_completed_downloads: self.remove_completed_downloads,
-            has_post_import_category: self.settings.tv_imported_category().is_some(),
-            ..Default::default()
-        }
+        self.definition.client_info(
+            DownloadProtocol::Torrent,
+            NAME,
+            self.settings.tv_imported_category().is_some(),
+        )
     }
 
     /// Files of a torrent, as paths relative to its save path (upstream
@@ -109,7 +112,7 @@ impl QBittorrent {
 
     /// Fills in the output path for clients older than API 2.6.1, which do
     /// not report `content_path` (upstream `GetImportItem`).
-    pub async fn get_import_item(
+    async fn import_item(
         &self,
         item: &DownloadClientItem,
     ) -> Result<DownloadClientItem, DownloadClientError> {
@@ -147,7 +150,7 @@ impl QBittorrent {
 
     /// Runs upstream's `Test` checks; warnings are included with
     /// `is_warning` set.
-    pub async fn validate(&self) -> Vec<ValidationFailure> {
+    async fn validate_all(&self) -> Vec<ValidationFailure> {
         let mut failures = Vec::new();
         if let Some(f) = self.test_connection().await {
             let is_error = !f.is_warning;
@@ -371,12 +374,12 @@ impl QBittorrent {
         release: &RemoteRelease,
         hash: &str,
         source: TorrentSource<'_>,
-    ) -> Result<String, AddError> {
+    ) -> Result<Option<String>, DownloadClientError> {
         let (proxy, api_version) = self.proxy(false).await?;
 
         if let TorrentSource::Magnet(magnet) = source {
             if !proxy.get_config().await?.dht_enabled && !magnet.contains("&tr=") {
-                return Err(AddError::MagnetNotSupported(
+                return Err(DownloadClientError::NotSupported(
                     "Magnet Links without trackers not supported if DHT is disabled".to_string(),
                 ));
             }
@@ -417,19 +420,19 @@ impl QBittorrent {
                     TorrentSource::Magnet(_) => "magnet link",
                     TorrentSource::File { .. } => "torrent file",
                 };
-                return Err(AddError::Client(DownloadClientError::Rejected(format!(
+                return Err(DownloadClientError::Rejected(format!(
                     "QBittorrent rejected the {what} due to a conflict"
-                ))));
+                )));
             }
-            return Err(e.into());
+            return Err(e);
         }
 
         let set_after = !add_has_set_share_limits && set_share_limits;
         if !(set_after || move_to_top || force_start || add_tags) {
-            return Ok(hash.to_string());
+            return Ok(Some(hash.to_string()));
         }
         if !self.wait_for_torrent(&proxy, hash).await {
-            return Ok(hash.to_string());
+            return Ok(Some(hash.to_string()));
         }
 
         let lower = hash.to_lowercase();
@@ -454,7 +457,7 @@ impl QBittorrent {
             }
         }
 
-        Ok(hash.to_string())
+        Ok(Some(hash.to_string()))
     }
 
     async fn has_reached_seed_limit(
@@ -684,16 +687,12 @@ fn has_reached_inactive_seeding_time_limit(
 
 #[async_trait]
 impl TorrentAdder for QBittorrent {
-    fn http(&self) -> &reqwest::Client {
-        &self.http
-    }
-
     async fn add_from_magnet_link(
         &self,
         release: &RemoteRelease,
         hash: &str,
         magnet_link: &str,
-    ) -> Result<String, AddError> {
+    ) -> Result<Option<String>, DownloadClientError> {
         self.add_torrent(release, hash, TorrentSource::Magnet(magnet_link))
             .await
     }
@@ -704,7 +703,7 @@ impl TorrentAdder for QBittorrent {
         hash: &str,
         filename: &str,
         file_content: &[u8],
-    ) -> Result<String, AddError> {
+    ) -> Result<Option<String>, DownloadClientError> {
         self.add_torrent(
             release,
             hash,
@@ -727,8 +726,23 @@ impl DownloadClient for QBittorrent {
         DownloadProtocol::Torrent
     }
 
-    async fn download(&self, release: &RemoteRelease) -> Result<String, DownloadClientError> {
-        torrent_base::download(self, release).await
+    fn definition(&self) -> &DownloadClientDefinition {
+        &self.definition
+    }
+
+    async fn download(
+        &self,
+        release: &RemoteRelease,
+    ) -> Result<Option<String>, DownloadClientError> {
+        self.base.download(self, release).await
+    }
+
+    async fn get_import_item(
+        &self,
+        item: &DownloadClientItem,
+        _previous_import_attempt: Option<&DownloadClientItem>,
+    ) -> Result<DownloadClientItem, DownloadClientError> {
+        self.import_item(item).await
     }
 
     async fn get_items(&self) -> Result<Vec<DownloadClientItem>, DownloadClientError> {
@@ -836,7 +850,7 @@ impl DownloadClient for QBittorrent {
         Ok(())
     }
 
-    async fn test(&self) -> Result<(), DownloadClientError> {
-        failures_to_result(&self.validate().await)
+    async fn validate(&self) -> Vec<ValidationFailure> {
+        self.validate_all().await
     }
 }

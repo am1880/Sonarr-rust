@@ -2,8 +2,6 @@
 //! `NzbDrone.Core/Download/Clients/Transmission`, and the Vuze client built
 //! on it (`Download/Clients/Vuze`).
 //!
-//! Owner: the Transmission module.
-
 mod models;
 mod proxy;
 mod settings;
@@ -13,18 +11,17 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 
-pub use crate::qbittorrent::{ValidationFailure, Version};
 pub use models::{TransmissionConfig, TransmissionTorrent, TransmissionTorrentStatus};
 pub use proxy::TransmissionCache;
 pub use settings::{TransmissionPriority, TransmissionSettings};
 
-use crate::qbittorrent::os_path::OsPath;
-use crate::qbittorrent::torrent_base::{
-    self, failures_to_result, is_localhost, AddError, TorrentAdder,
-};
+use crate::common::net::is_localhost;
+use crate::common::os_path::OsPath;
+use crate::common::torrent_client::{TorrentAdder, TorrentClientBase};
 use crate::{
-    DownloadClient, DownloadClientError, DownloadClientInfo, DownloadClientItem,
-    DownloadClientItemClientInfo, DownloadItemStatus, DownloadProtocol, RemoteRelease,
+    ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError,
+    DownloadClientInfo, DownloadClientItem, DownloadItemStatus, DownloadProtocol, RemoteRelease,
+    ValidationFailure, Version,
 };
 use proxy::Proxy;
 
@@ -49,10 +46,11 @@ impl Flavor {
 /// Upstream `TransmissionBase`: everything Transmission and Vuze share.
 struct TransmissionBase {
     flavor: Flavor,
+    definition: DownloadClientDefinition,
     settings: TransmissionSettings,
     http: reqwest::Client,
+    base: TorrentClientBase,
     cache: Arc<TransmissionCache>,
-    remove_completed_downloads: bool,
 }
 
 /// Extracts the version number from Transmission's version string, e.g.
@@ -101,13 +99,20 @@ fn eta_to_duration(eta: i64) -> Option<Duration> {
 }
 
 impl TransmissionBase {
-    fn new(flavor: Flavor, settings: TransmissionSettings) -> Result<Self, DownloadClientError> {
+    fn new(
+        flavor: Flavor,
+        definition: DownloadClientDefinition,
+        settings: TransmissionSettings,
+        http: reqwest::Client,
+        ports: ClientPorts,
+    ) -> Result<Self, DownloadClientError> {
         Ok(Self {
             flavor,
+            definition,
             settings,
-            http: torrent_base::http_client()?,
+            http,
+            base: TorrentClientBase::new(flavor.name(), &ports)?,
             cache: Arc::new(TransmissionCache::default()),
-            remove_completed_downloads: true,
         })
     }
 
@@ -184,14 +189,11 @@ impl TransmissionBase {
         let download_directory = self.download_directory(supports_labels).await?;
         let mut config = None;
 
-        let client_info = DownloadClientItemClientInfo {
-            protocol: DownloadProtocol::Torrent,
-            type_name: self.name().to_string(),
-            remove_completed_downloads: self.remove_completed_downloads,
-            has_post_import_category: self.settings.tv_imported_category().is_some()
-                && supports_labels,
-            ..Default::default()
-        };
+        let client_info = self.definition.client_info(
+            DownloadProtocol::Torrent,
+            self.name(),
+            self.settings.tv_imported_category().is_some() && supports_labels,
+        );
 
         let mut items = Vec::new();
         for torrent in &torrents {
@@ -363,7 +365,7 @@ impl TransmissionBase {
         release: &RemoteRelease,
         hash: &str,
         source: Source<'_>,
-    ) -> Result<String, AddError> {
+    ) -> Result<Option<String>, DownloadClientError> {
         let proxy = self.proxy();
         let supports_labels = self.supports_labels().await?;
         let dir = self.download_directory(supports_labels).await?;
@@ -383,18 +385,15 @@ impl TransmissionBase {
         if priority == TransmissionPriority::First as i32 {
             proxy.move_torrent_to_top_in_queue(hash).await?;
         }
-        Ok(hash.to_string())
+        Ok(Some(hash.to_string()))
     }
 
     async fn mark_item_as_imported(
         &self,
         item: &DownloadClientItem,
     ) -> Result<(), DownloadClientError> {
-        if self.flavor == Flavor::Vuze {
-            return Ok(());
-        }
         if !self.supports_labels().await? {
-            return Err(DownloadClientError::Other(format!(
+            return Err(DownloadClientError::NotSupported(format!(
                 "{} does not support marking items as imported",
                 self.name()
             )));
@@ -542,16 +541,12 @@ enum Source<'a> {
 
 #[async_trait]
 impl TorrentAdder for TransmissionBase {
-    fn http(&self) -> &reqwest::Client {
-        &self.http
-    }
-
     async fn add_from_magnet_link(
         &self,
         release: &RemoteRelease,
         hash: &str,
         magnet_link: &str,
-    ) -> Result<String, AddError> {
+    ) -> Result<Option<String>, DownloadClientError> {
         self.add(release, hash, Source::Url(magnet_link)).await
     }
 
@@ -561,7 +556,7 @@ impl TorrentAdder for TransmissionBase {
         hash: &str,
         _filename: &str,
         file_content: &[u8],
-    ) -> Result<String, AddError> {
+    ) -> Result<Option<String>, DownloadClientError> {
         self.add(release, hash, Source::Data(file_content)).await
     }
 }
@@ -572,11 +567,26 @@ macro_rules! transmission_client {
         pub struct $ty(TransmissionBase);
 
         impl $ty {
-            /// Creates a client for the given settings, with its own cache
-            /// and "remove completed downloads" enabled (the upstream
-            /// definition default).
+            /// Creates a client with a default definition, HTTP client and
+            /// no ports.
             pub fn new(settings: TransmissionSettings) -> Result<Self, DownloadClientError> {
-                TransmissionBase::new($flavor, settings).map(Self)
+                Self::from_definition(
+                    DownloadClientDefinition::default(),
+                    settings,
+                    crate::common::http_client()?,
+                    ClientPorts::default(),
+                )
+            }
+
+            /// Creates a client from a stored definition (see
+            /// [`create_download_client`](crate::create_download_client)).
+            pub fn from_definition(
+                definition: DownloadClientDefinition,
+                settings: TransmissionSettings,
+                http: reqwest::Client,
+                ports: ClientPorts,
+            ) -> Result<Self, DownloadClientError> {
+                TransmissionBase::new($flavor, definition, settings, http, ports).map(Self)
             }
 
             /// Shares session-id and version caches with other instances.
@@ -585,22 +595,10 @@ macro_rules! transmission_client {
                 self
             }
 
-            /// The download client definition's `RemoveCompletedDownloads`
-            /// flag; items can only be removed / moved when it is set.
-            pub fn with_remove_completed_downloads(mut self, remove: bool) -> Self {
-                self.0.remove_completed_downloads = remove;
-                self
-            }
-
             pub fn settings(&self) -> &TransmissionSettings {
                 &self.0.settings
             }
 
-            /// Runs upstream's `Test` checks; warnings are included with
-            /// `is_warning` set.
-            pub async fn validate(&self) -> Vec<ValidationFailure> {
-                self.0.validate().await
-            }
         }
 
         #[async_trait]
@@ -613,8 +611,15 @@ macro_rules! transmission_client {
                 DownloadProtocol::Torrent
             }
 
-            async fn download(&self, release: &RemoteRelease) -> Result<String, DownloadClientError> {
-                torrent_base::download(&self.0, release).await
+            fn definition(&self) -> &DownloadClientDefinition {
+                &self.0.definition
+            }
+
+            async fn download(
+                &self,
+                release: &RemoteRelease,
+            ) -> Result<Option<String>, DownloadClientError> {
+                self.0.base.download(&self.0, release).await
             }
 
             async fn get_items(&self) -> Result<Vec<DownloadClientItem>, DownloadClientError> {
@@ -640,8 +645,8 @@ macro_rules! transmission_client {
                 self.0.mark_item_as_imported(item).await
             }
 
-            async fn test(&self) -> Result<(), DownloadClientError> {
-                failures_to_result(&self.0.validate().await)
+            async fn validate(&self) -> Vec<ValidationFailure> {
+                self.0.validate().await
             }
         }
     };

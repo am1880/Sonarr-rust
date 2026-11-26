@@ -13,7 +13,7 @@ use serde_json::{json, Map, Value};
 
 use super::models::{TransmissionConfig, TransmissionTorrent};
 use super::settings::TransmissionSettings;
-use crate::qbittorrent::torrent_base::base_url;
+use crate::common::net::{build_base_url, combine_url_path};
 use crate::{DownloadClientError, TorrentSeedConfiguration};
 
 const SESSION_HEADER: &str = "X-Transmission-Session-Id";
@@ -80,7 +80,7 @@ fn unavailable(e: reqwest::Error) -> DownloadClientError {
 
 impl Proxy<'_> {
     fn base_url(&self) -> String {
-        base_url(
+        build_base_url(
             self.settings.use_ssl,
             &self.settings.host,
             self.settings.port,
@@ -89,7 +89,7 @@ impl Proxy<'_> {
     }
 
     fn rpc_url(&self) -> String {
-        format!("{}/rpc", self.base_url())
+        combine_url_path(&self.base_url(), "rpc")
     }
 
     fn with_auth(&self, builder: reqwest::RequestBuilder) -> reqwest::RequestBuilder {

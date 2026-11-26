@@ -16,6 +16,7 @@ use tracing::{debug, error, trace, warn};
 
 use super::task::{value_to_string, DownloadStationTask};
 use super::DownloadStationSettings;
+use crate::common::os_path::OsPath;
 use crate::DownloadClientError;
 
 /// Upstream `DiskStationApi`.
@@ -481,7 +482,7 @@ impl DiskStation {
 
         let url = format!(
             "{}/webapi/{}",
-            super::support::build_base_url(settings.use_ssl, &settings.host, settings.port, None),
+            crate::common::net::build_base_url(settings.use_ssl, &settings.host, settings.port, None),
             info.path
         );
 
@@ -716,10 +717,13 @@ impl DiskStation {
             }
         };
 
-        Ok(super::support::path_join(
-            &physical,
-            &super::support::path_relative(shared_folder_path, &folder),
-        ))
+        let shared_folder_path = OsPath::new(shared_folder_path);
+        let folder = OsPath::new(&folder);
+        // Upstream `mapping.PhysicalPath + (sharedFolderPath - mapping.SharedFolder)`.
+        let relative = shared_folder_path
+            .relative_to(&folder)
+            .unwrap_or(folder);
+        Ok(OsPath::new(&physical).join(&relative).into_string())
     }
 
     /// Upstream `FileStationProxy.GetSharedFolderMapping`: `(shared, physical)`.

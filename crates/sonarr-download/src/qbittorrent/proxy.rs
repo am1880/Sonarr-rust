@@ -15,7 +15,8 @@ use super::models::{
     QBittorrentTorrentProperties,
 };
 use super::settings::{QBittorrentContentLayout, QBittorrentSettings, QBittorrentState};
-use super::torrent_base::{base_url, Version};
+use crate::common::net::{build_base_url, combine_url_path};
+use crate::Version;
 use crate::{DownloadClientError, TorrentSeedConfiguration};
 
 const PROXY_CACHE_TTL: Duration = Duration::from_secs(10 * 60);
@@ -142,7 +143,7 @@ impl<'a> Proxy<'a> {
     }
 
     fn base_url(&self) -> String {
-        base_url(
+        build_base_url(
             self.settings.use_ssl,
             &self.settings.host,
             self.settings.port,
@@ -155,7 +156,7 @@ impl<'a> Proxy<'a> {
         req: &Req,
         cookie: Option<&str>,
     ) -> Result<reqwest::RequestBuilder, DownloadClientError> {
-        let url = format!("{}/{}", self.base_url(), req.path.trim_start_matches('/'));
+        let url = combine_url_path(&self.base_url(), &req.path);
         let mut builder = self.http.request(req.method.clone(), url);
         if !req.query.is_empty() {
             builder = builder.query(&req.query);

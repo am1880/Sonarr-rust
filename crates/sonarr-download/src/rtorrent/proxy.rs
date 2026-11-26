@@ -1,10 +1,13 @@
 //! rTorrent XML-RPC proxy (`RTorrentProxy.cs`).
 
-use reqwest::header;
+use std::sync::Mutex;
 
-use super::torrent_base::build_base_url;
-use super::xmlrpc::{decode_response, encode_call, Param, Response, Value};
+use reqwest::{header, StatusCode};
+
 use super::{RTorrentPriority, RTorrentSettings};
+use crate::common::digest::{new_cnonce, DigestChallenge};
+use crate::common::net::build_base_url;
+use crate::common::xmlrpc::{decode_response, encode_call, Fault, Param, Response, Value};
 use crate::DownloadClientError;
 
 /// A torrent as returned by `d.multicall2` (`RTorrentTorrent.cs`).
@@ -30,21 +33,21 @@ impl RTorrentTorrent {
     fn from_value(value: &Value) -> Self {
         let data = value.as_array().unwrap_or_default();
         let get = |i: usize| data.get(i).unwrap_or(&Value::Nil);
-        let string = |i: usize| get(i).as_string().map(str::to_string);
+        let string = |i: usize| get(i).non_blank_str().map(str::to_string);
 
         Self {
             name: string(0),
             hash: string(1),
             path: string(2),
             category: string(3).map(|c| url_decode(&c)),
-            total_size: get(4).as_i64(),
-            remaining_size: get(5).as_i64(),
-            down_rate: get(6).as_i64(),
-            ratio: get(7).as_i64(),
-            is_open: get(8).as_i64() != 0,
-            is_active: get(9).as_i64() != 0,
-            is_finished: get(10).as_i64() != 0,
-            finished_time: get(11).as_i64(),
+            total_size: get(4).int_value(),
+            remaining_size: get(5).int_value(),
+            down_rate: get(6).int_value(),
+            ratio: get(7).int_value(),
+            is_open: get(8).int_value() != 0,
+            is_active: get(9).int_value() != 0,
+            is_finished: get(10).int_value() != 0,
+            finished_time: get(11).int_value(),
         }
     }
 }
@@ -77,26 +80,125 @@ fn url_decode(input: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// A Digest challenge being answered, with its nonce count.
+struct DigestState {
+    challenge: DigestChallenge,
+    nc: u32,
+    cnonce: String,
+}
+
 pub(crate) struct RTorrentProxy {
     http: reqwest::Client,
     url: String,
+    /// Path and query of `url`, the Digest `uri`.
+    request_uri: String,
     username: Option<String>,
     password: Option<String>,
+    /// The last Digest challenge the server sent (never logged).
+    digest: Mutex<Option<DigestState>>,
 }
 
 impl RTorrentProxy {
-    pub(crate) fn new(settings: &RTorrentSettings) -> Result<Self, DownloadClientError> {
-        Ok(Self {
-            http: crate::common::http_client()?,
-            url: build_base_url(
-                settings.use_ssl,
-                &settings.host,
-                settings.port,
-                settings.url_base.as_deref(),
-            ),
+    pub(crate) fn new(settings: &RTorrentSettings, http: reqwest::Client) -> Self {
+        let url = build_base_url(
+            settings.use_ssl,
+            &settings.host,
+            settings.port,
+            settings.url_base.as_deref(),
+        );
+        let request_uri = url::Url::parse(&url)
+            .map(|u| match u.query() {
+                Some(q) => format!("{}?{q}", u.path()),
+                None => u.path().to_string(),
+            })
+            .unwrap_or_else(|_| "/".to_string());
+        Self {
+            http,
+            url,
+            request_uri,
             username: settings.username.clone().filter(|u| !u.trim().is_empty()),
             password: settings.password.clone(),
-        })
+            digest: Mutex::new(None),
+        }
+    }
+
+    /// The next `Authorization: Digest` header for the cached challenge.
+    fn digest_header(&self) -> Option<String> {
+        let username = self.username.as_deref()?;
+        let mut guard = self.digest.lock().ok()?;
+        let state = guard.as_mut()?;
+        state.nc = state.nc.wrapping_add(1);
+        Some(state.challenge.authorization(
+            username,
+            self.password.as_deref().unwrap_or_default(),
+            "POST",
+            &self.request_uri,
+            state.nc,
+            &state.cnonce,
+        ))
+    }
+
+    fn set_digest(&self, challenge: Option<DigestChallenge>) {
+        if let Ok(mut guard) = self.digest.lock() {
+            *guard = challenge.map(|challenge| DigestState {
+                challenge,
+                nc: 0,
+                cnonce: new_cnonce(),
+            });
+        }
+    }
+
+    /// Sends one XML-RPC call. Credentials are sent as Basic auth unless
+    /// the server asked for Digest auth (`401` with a Digest challenge), in
+    /// which case the challenge is answered and remembered for later calls
+    /// (upstream's `NetworkCredential` handles both schemes).
+    async fn send(&self, body: &str) -> Result<reqwest::Response, DownloadClientError> {
+        let mut digest = self.digest_header();
+        let mut answered_challenge = false;
+        loop {
+            let mut request = self
+                .http
+                .post(&self.url)
+                .header(header::CONTENT_TYPE, "text/xml")
+                .body(body.to_string());
+            match (&digest, &self.username) {
+                (Some(authorization), _) => {
+                    request = request.header(header::AUTHORIZATION, authorization);
+                }
+                (None, Some(username)) => {
+                    request = request.basic_auth(username, self.password.as_deref());
+                }
+                (None, None) => {}
+            }
+
+            let response = request.send().await.map_err(|e| {
+                DownloadClientError::Unavailable(format!(
+                    "Unable to connect to rTorrent: {}",
+                    e.without_url()
+                ))
+            })?;
+
+            if response.status() == StatusCode::UNAUTHORIZED
+                && self.username.is_some()
+                && !answered_challenge
+            {
+                let challenge = DigestChallenge::from_headers(
+                    response
+                        .headers()
+                        .get_all(header::WWW_AUTHENTICATE)
+                        .iter()
+                        .filter_map(|v| v.to_str().ok()),
+                );
+                if let Some(challenge) = challenge {
+                    tracing::debug!("rTorrent requested Digest authentication");
+                    self.set_digest(Some(challenge));
+                    digest = self.digest_header();
+                    answered_challenge = true;
+                    continue;
+                }
+            }
+            return Ok(response);
+        }
     }
 
     async fn execute(
@@ -107,25 +209,11 @@ impl RTorrentProxy {
         tracing::debug!("Executing remote method: {method}");
 
         let body = encode_call(method, params);
-        let mut request = self
-            .http
-            .post(&self.url)
-            .header(header::CONTENT_TYPE, "text/xml")
-            .body(body);
-
-        if let Some(username) = &self.username {
-            request = request.basic_auth(username, self.password.as_deref());
-        }
-
-        let response = request.send().await.map_err(|e| {
-            DownloadClientError::Unavailable(format!(
-                "Unable to connect to rTorrent: {}",
-                e.without_url()
-            ))
-        })?;
+        let response = self.send(&body).await?;
 
         let status = response.status();
-        if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
+        if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
+            self.set_digest(None);
             return Err(DownloadClientError::Auth(
                 "Failed to authenticate with rTorrent.".to_string(),
             ));
@@ -138,8 +226,8 @@ impl RTorrentProxy {
 
         let text = response.text().await?;
 
-        match decode_response(&text).map_err(DownloadClientError::Parse)? {
-            Response::Fault { code, message } => Err(DownloadClientError::Other(format!(
+        match decode_response(&text)? {
+            Response::Fault(Fault { code, message }) => Err(DownloadClientError::Other(format!(
                 "rTorrent returned error code {code}: {message}"
             ))),
             Response::Params(values) => Ok(values),
@@ -220,7 +308,7 @@ impl RTorrentProxy {
         };
         let values = self.execute(method, &params).await?;
 
-        if Self::first(&values).as_i64() != 0 {
+        if Self::first(&values).int_value() != 0 {
             return Err(DownloadClientError::Rejected(
                 "Could not add torrent to rTorrent".to_string(),
             ));
@@ -231,13 +319,13 @@ impl RTorrentProxy {
     pub(crate) async fn add_torrent_from_file(
         &self,
         file_name: &str,
-        file_content: Vec<u8>,
+        file_content: &[u8],
         label: Option<&str>,
         priority: i32,
         directory: Option<&str>,
         add_stopped: bool,
     ) -> Result<(), DownloadClientError> {
-        let mut params = vec![Param::from(""), Param::Base64(file_content)];
+        let mut params = vec![Param::from(""), Param::Base64(file_content.to_vec())];
         params.extend(Self::commands(label, priority, directory));
 
         let method = if add_stopped {
@@ -247,7 +335,7 @@ impl RTorrentProxy {
         };
         let values = self.execute(method, &params).await?;
 
-        if Self::first(&values).as_i64() != 0 {
+        if Self::first(&values).int_value() != 0 {
             return Err(DownloadClientError::Rejected(format!(
                 "Could not add torrent: {file_name}."
             )));
@@ -264,7 +352,7 @@ impl RTorrentProxy {
             .execute("d.custom1.set", &[Param::from(hash), Param::from(label)])
             .await?;
 
-        if Self::first(&values).as_string() != Some(label) {
+        if Self::first(&values).non_blank_str() != Some(label) {
             return Err(DownloadClientError::Other(format!(
                 "Could not set label to {label} for torrent: {hash}."
             )));
@@ -284,7 +372,7 @@ impl RTorrentProxy {
             )
             .await?;
 
-        if Self::first(&values).as_i64() != 0 {
+        if Self::first(&values).int_value() != 0 {
             return Err(DownloadClientError::Other(format!(
                 "Could not push unique view {view} for torrent: {hash}."
             )));
@@ -295,7 +383,7 @@ impl RTorrentProxy {
     pub(crate) async fn remove_torrent(&self, hash: &str) -> Result<(), DownloadClientError> {
         let values = self.execute("d.erase", &[Param::from(hash)]).await?;
 
-        if Self::first(&values).as_i64() != 0 {
+        if Self::first(&values).int_value() != 0 {
             return Err(DownloadClientError::Other(format!(
                 "Could not remove torrent: {hash}."
             )));
@@ -305,7 +393,7 @@ impl RTorrentProxy {
 
     pub(crate) async fn has_hash_torrent(&self, hash: &str) -> bool {
         match self.execute("d.name", &[Param::from(hash)]).await {
-            Ok(values) => match Self::first(&values).as_string() {
+            Ok(values) => match Self::first(&values).non_blank_str() {
                 Some(name) => name != format!("{hash}.meta"),
                 None => false,
             },

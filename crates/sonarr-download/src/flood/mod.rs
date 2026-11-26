@@ -4,18 +4,21 @@
 mod proxy;
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 
-use crate::download_station::support::{self, TorrentAdder};
+use crate::common::net::is_localhost;
+use crate::common::os_path::OsPath;
+use crate::common::torrent_client::{TorrentAdder, TorrentClientBase};
 use crate::{
-    DownloadClient, DownloadClientError, DownloadClientInfo, DownloadClientItem,
-    DownloadClientItemClientInfo, DownloadItemStatus, DownloadProtocol, RemoteRelease,
-    TorrentSeedConfiguration,
+    ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError,
+    DownloadClientInfo, DownloadClientItem, DownloadClientItemClientInfo, DownloadItemStatus,
+    DownloadProtocol, RemoteRelease, SeedConfigProvider, TorrentSeedConfiguration,
+    ValidationFailure,
 };
 
 use proxy::FloodProxy;
@@ -124,14 +127,16 @@ impl FloodSettings {
 }
 
 /// The Flood client (upstream `Flood`).
+///
+/// Flood has no seeding goals of its own: completed torrents are only
+/// removable once the goals recorded at grab time (the
+/// [`SeedConfigProvider`] port) are met.
 pub struct Flood {
+    definition: DownloadClientDefinition,
     settings: FloodSettings,
     proxy: FloodProxy,
-    torrent_http: reqwest::Client,
-    remove_completed_downloads: bool,
-    /// Seed goals per download id (upstream `IDownloadSeedConfigProvider`
-    /// cache), filled on grab or by [`Flood::set_seed_configuration`].
-    seed_configs: Mutex<HashMap<String, TorrentSeedConfiguration>>,
+    base: TorrentClientBase,
+    seed_config_provider: Option<Arc<dyn SeedConfigProvider>>,
 }
 
 /// Upstream `Flood.HandleTags`: the tags sent with a new torrent.
@@ -177,64 +182,78 @@ pub fn handle_tags(
 impl Flood {
     pub const NAME: &'static str = "Flood";
 
+    /// Creates a client with a default definition, HTTP client and no ports.
     pub fn new(settings: FloodSettings) -> Result<Self, DownloadClientError> {
-        Self::with_http_client(settings, crate::common::http_client()?)
+        Self::from_definition(
+            DownloadClientDefinition::default(),
+            settings,
+            crate::common::http_client()?,
+            ClientPorts::default(),
+        )
     }
 
-    pub fn with_http_client(
+    /// Creates a client from a stored definition (see
+    /// [`create_download_client`](crate::create_download_client)).
+    pub fn from_definition(
+        definition: DownloadClientDefinition,
         settings: FloodSettings,
         http: reqwest::Client,
+        ports: ClientPorts,
     ) -> Result<Self, DownloadClientError> {
         Ok(Self {
+            definition,
             proxy: FloodProxy::new(http),
             settings,
-            torrent_http: support::torrent_fetch_client()?,
-            remove_completed_downloads: true,
-            seed_configs: Mutex::new(HashMap::new()),
+            base: TorrentClientBase::new("Flood", &ports)?,
+            seed_config_provider: ports.seed_config,
         })
-    }
-
-    /// The client definition's "Remove Completed" flag (default `true`).
-    pub fn with_remove_completed_downloads(mut self, value: bool) -> Self {
-        self.remove_completed_downloads = value;
-        self
     }
 
     pub fn settings(&self) -> &FloodSettings {
         &self.settings
     }
 
-    /// Records the seed goals for a download (upstream
-    /// `DownloadSeedConfigProvider`), used to decide when a completed
-    /// torrent may be removed.
-    pub fn set_seed_configuration(&self, download_id: &str, config: TorrentSeedConfiguration) {
-        if let Ok(mut map) = self.seed_configs.lock() {
-            map.insert(download_id.to_uppercase(), config);
-        }
-    }
-
-    fn seed_configuration(&self, download_id: &str) -> Option<TorrentSeedConfiguration> {
-        self.seed_configs
-            .lock()
-            .ok()
-            .and_then(|m| m.get(&download_id.to_uppercase()).copied())
-    }
-
     fn client_info(&self) -> DownloadClientItemClientInfo {
-        DownloadClientItemClientInfo {
-            protocol: DownloadProtocol::Torrent,
-            type_name: Self::NAME.to_string(),
-            remove_completed_downloads: self.remove_completed_downloads,
-            has_post_import_category: !self.settings.post_import_tags.is_empty(),
-            ..Default::default()
+        self.definition.client_info(
+            DownloadProtocol::Torrent,
+            Self::NAME,
+            !self.settings.post_import_tags.is_empty(),
+        )
+    }
+
+    /// Looks up the grab-time seed goals of the completed torrents.
+    async fn seed_configurations(
+        &self,
+        torrents: &std::collections::BTreeMap<String, FloodTorrent>,
+    ) -> HashMap<String, TorrentSeedConfiguration> {
+        let mut configs = HashMap::new();
+        let Some(provider) = &self.seed_config_provider else {
+            return configs;
+        };
+        if !self.definition.remove_completed_downloads {
+            return configs;
         }
+        for (id, torrent) in torrents {
+            let completed = torrent
+                .status
+                .iter()
+                .any(|s| s == "seeding" || s == "complete");
+            if completed {
+                if let Some(config) = provider.get_seed_configuration(&id.to_uppercase()).await {
+                    configs.insert(id.to_uppercase(), config);
+                }
+            }
+        }
+        configs
     }
 
     /// Maps Flood torrents (id → torrent) to items (upstream `GetItems`
-    /// body); `now` is used for the seed-time check.
+    /// body); `seed_configs` holds the grab-time seed goals by upper-case
+    /// id and `now` is used for the seed-time check.
     pub fn map_torrents<'a>(
         &self,
         torrents: impl IntoIterator<Item = (&'a String, &'a FloodTorrent)>,
+        seed_configs: &HashMap<String, TorrentSeedConfiguration>,
         now: chrono::DateTime<chrono::Utc>,
     ) -> Vec<DownloadClientItem> {
         let mut items = Vec::new();
@@ -288,8 +307,10 @@ impl Flood {
                 is_encrypted: false,
             };
 
-            if self.remove_completed_downloads && item.status == DownloadItemStatus::Completed {
-                if let Some(seed) = self.seed_configuration(&item.download_id) {
+            if self.definition.remove_completed_downloads
+                && item.status == DownloadItemStatus::Completed
+            {
+                if let Some(seed) = seed_configs.get(&item.download_id.to_uppercase()) {
                     let ratio_reached = seed.ratio.is_some_and(|r| properties.ratio >= r);
                     let time_reached = !ratio_reached
                         && matches!(properties.date_finished, Some(f) if f > 0)
@@ -310,21 +331,9 @@ impl Flood {
         items
     }
 
-    /// Upstream `Flood.GetImportItem`: points the output path at the single
-    /// file, or at the common base directory of a multi-file torrent.
-    pub async fn get_import_item(
-        &self,
-        item: &DownloadClientItem,
-    ) -> Result<DownloadClientItem, DownloadClientError> {
-        let paths = self
-            .proxy
-            .get_torrent_content_paths(&item.download_id, &self.settings)
-            .await?;
-        apply_content_paths(item, &paths)
-    }
 }
 
-/// Pure half of [`Flood::get_import_item`].
+/// Pure half of Flood's [`get_import_item`](DownloadClient::get_import_item).
 pub fn apply_content_paths(
     item: &DownloadClientItem,
     paths: &[String],
@@ -338,14 +347,14 @@ pub fn apply_content_paths(
                 item.download_id
             )))
         }
-        [single] => result.output_path = Some(support::path_join(&base, single)),
+        [single] => result.output_path = Some(OsPath::new(&base).join_str(single).into_string()),
         many => {
             let firsts: Vec<&str> = many
                 .iter()
                 .map(|p| p.split(['/', '\\']).find(|s| !s.is_empty()).unwrap_or(""))
                 .collect();
             if firsts.iter().all(|f| *f == firsts[0]) {
-                result.output_path = Some(support::path_join(&base, firsts[0]));
+                result.output_path = Some(OsPath::new(&base).join_str(firsts[0]).into_string());
             }
         }
     }
@@ -354,7 +363,7 @@ pub fn apply_content_paths(
 
 #[async_trait]
 impl TorrentAdder for Flood {
-    async fn add_from_magnet(
+    async fn add_from_magnet_link(
         &self,
         release: &RemoteRelease,
         hash: &str,
@@ -393,17 +402,35 @@ impl DownloadClient for Flood {
         DownloadProtocol::Torrent
     }
 
-    async fn download(&self, release: &RemoteRelease) -> Result<String, DownloadClientError> {
-        let id = support::download_torrent(self, &self.torrent_http, release).await?;
-        if let Some(seed) = release.seed_configuration {
-            self.set_seed_configuration(&id, seed);
-        }
-        Ok(id)
+    fn definition(&self) -> &DownloadClientDefinition {
+        &self.definition
+    }
+
+    async fn download(
+        &self,
+        release: &RemoteRelease,
+    ) -> Result<Option<String>, DownloadClientError> {
+        self.base.download(self, release).await
     }
 
     async fn get_items(&self) -> Result<Vec<DownloadClientItem>, DownloadClientError> {
         let torrents = self.proxy.get_torrents(&self.settings).await?;
-        Ok(self.map_torrents(&torrents, chrono::Utc::now()))
+        let seed_configs = self.seed_configurations(&torrents).await;
+        Ok(self.map_torrents(&torrents, &seed_configs, chrono::Utc::now()))
+    }
+
+    /// Upstream `Flood.GetImportItem`: points the output path at the single
+    /// file, or at the common base directory of a multi-file torrent.
+    async fn get_import_item(
+        &self,
+        item: &DownloadClientItem,
+        _previous_import_attempt: Option<&DownloadClientItem>,
+    ) -> Result<DownloadClientItem, DownloadClientError> {
+        let paths = self
+            .proxy
+            .get_torrent_content_paths(&item.download_id, &self.settings)
+            .await?;
+        apply_content_paths(item, &paths)
     }
 
     async fn remove_item(
@@ -429,7 +456,7 @@ impl DownloadClient for Flood {
             }
         }
         Ok(DownloadClientInfo {
-            is_localhost: support::is_localhost(&self.settings.host),
+            is_localhost: is_localhost(&self.settings.host),
             output_root_folders: vec![dest_dir],
             ..Default::default()
         })
@@ -457,8 +484,14 @@ impl DownloadClient for Flood {
         Ok(())
     }
 
-    async fn test(&self) -> Result<(), DownloadClientError> {
-        self.proxy.auth_verify(&self.settings).await
+    async fn validate(&self) -> Vec<ValidationFailure> {
+        match self.proxy.auth_verify(&self.settings).await {
+            Ok(()) => Vec::new(),
+            Err(e @ DownloadClientError::Auth(_)) => {
+                vec![ValidationFailure::error("Password", e.to_string())]
+            }
+            Err(e) => vec![ValidationFailure::error("Host", e.to_string())],
+        }
     }
 }
 
@@ -486,8 +519,18 @@ mod tests {
     }
 
     fn map_one(flood: &Flood, t: FloodTorrent) -> Vec<DownloadClientItem> {
+        map_with(flood, t, None)
+    }
+
+    fn map_with(
+        flood: &Flood,
+        t: FloodTorrent,
+        seed: Option<TorrentSeedConfiguration>,
+    ) -> Vec<DownloadClientItem> {
         let map = std::collections::BTreeMap::from([("HASH".to_string(), t)]);
-        flood.map_torrents(&map, chrono::Utc::now())
+        let seeds: HashMap<String, TorrentSeedConfiguration> =
+            seed.map(|s| ("HASH".to_string(), s)).into_iter().collect();
+        flood.map_torrents(&map, &seeds, chrono::Utc::now())
     }
 
     #[test]
@@ -542,37 +585,37 @@ mod tests {
         let t = torrent(&["seeding"], &["sonarr"]);
         assert!(!map_one(&flood, t.clone())[0].can_be_removed);
 
-        flood.set_seed_configuration(
-            "HASH",
-            TorrentSeedConfiguration {
-                ratio: Some(0.4),
-                seed_time: None,
-            },
-        );
-        let item = &map_one(&flood, t.clone())[0];
+        let ratio_goal = TorrentSeedConfiguration {
+            ratio: Some(0.4),
+            seed_time: None,
+        };
+        let item = &map_with(&flood, t.clone(), Some(ratio_goal))[0];
         assert!(item.can_be_removed && item.can_move_files);
 
-        flood.set_seed_configuration(
-            "HASH",
-            TorrentSeedConfiguration {
-                ratio: Some(1.0),
-                seed_time: Some(Duration::from_secs(60)),
-            },
-        );
-        assert!(!map_one(&flood, t.clone())[0].can_be_removed);
+        let time_goal = TorrentSeedConfiguration {
+            ratio: Some(1.0),
+            seed_time: Some(Duration::from_secs(60)),
+        };
+        assert!(!map_with(&flood, t.clone(), Some(time_goal))[0].can_be_removed);
         let mut finished = t.clone();
         finished.date_finished = Some(chrono::Utc::now().timestamp() - 120);
-        assert!(map_one(&flood, finished.clone())[0].can_be_removed);
+        assert!(map_with(&flood, finished.clone(), Some(time_goal))[0].can_be_removed);
 
-        let flood = client(FloodSettings::default()).with_remove_completed_downloads(false);
-        flood.set_seed_configuration(
-            "HASH",
-            TorrentSeedConfiguration {
-                ratio: Some(0.1),
-                seed_time: None,
+        let flood = Flood::from_definition(
+            DownloadClientDefinition {
+                remove_completed_downloads: false,
+                ..Default::default()
             },
-        );
-        assert!(!map_one(&flood, finished)[0].can_be_removed);
+            FloodSettings::default(),
+            reqwest::Client::new(),
+            ClientPorts::default(),
+        )
+        .unwrap();
+        let low_goal = TorrentSeedConfiguration {
+            ratio: Some(0.1),
+            seed_time: None,
+        };
+        assert!(!map_with(&flood, finished, Some(low_goal))[0].can_be_removed);
     }
 
     #[test]

@@ -26,8 +26,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::sqlite::SqliteRow;
 
 use super::crud::{
-    bool_or_false, col, json_col, json_value, placeholders, real_col, Entity, Repository,
-    SqlValue,
+    bool_or_false, col, json_col, json_value, placeholders, real_col, Entity, Repository, SqlValue,
 };
 use crate::error::DbResult;
 
@@ -62,7 +61,8 @@ impl QualityProfileRow {
     /// Drop format items whose custom format id is not in `known`, as
     /// upstream's `QualityProfileRepository.Query` does on every load.
     pub fn retain_known_formats(&mut self, known: &BTreeSet<i32>) {
-        self.format_items.retain(|item| known.contains(&item.format));
+        self.format_items
+            .retain(|item| known.contains(&item.format));
     }
 }
 
@@ -121,10 +121,11 @@ pub type QualityProfileRepository = Repository<QualityProfileRow>;
 impl Repository<QualityProfileRow> {
     /// Whether a profile with `id` exists (upstream `Exists`).
     pub async fn exists(&self, id: i32) -> DbResult<bool> {
-        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM \"QualityProfiles\" WHERE \"Id\" = ?")
-            .bind(id)
-            .fetch_one(self.pool())
-            .await?;
+        let n: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM \"QualityProfiles\" WHERE \"Id\" = ?")
+                .bind(id)
+                .fetch_one(self.pool())
+                .await?;
         Ok(n == 1)
     }
 
@@ -246,7 +247,10 @@ impl Repository<QualityProfileQualityRankRow> {
     }
 
     /// Ranks of one profile, ordered by score then quality id.
-    pub async fn for_profile(&self, profile_id: i32) -> DbResult<Vec<QualityProfileQualityRankRow>> {
+    pub async fn for_profile(
+        &self,
+        profile_id: i32,
+    ) -> DbResult<Vec<QualityProfileQualityRankRow>> {
         self.fetch_where(
             "\"ProfileId\" = ? ORDER BY \"Score\", \"QualityId\"",
             vec![SqlValue::from(profile_id)],
@@ -256,11 +260,10 @@ impl Repository<QualityProfileQualityRankRow> {
 
     /// Profiles that have at least one rank row (upstream `SeedAll` skips them).
     pub async fn profile_ids_with_ranks(&self) -> DbResult<BTreeSet<i32>> {
-        let ids: Vec<i32> = sqlx::query_scalar(
-            "SELECT DISTINCT \"ProfileId\" FROM \"QualityProfileQualityRanks\"",
-        )
-        .fetch_all(self.pool())
-        .await?;
+        let ids: Vec<i32> =
+            sqlx::query_scalar("SELECT DISTINCT \"ProfileId\" FROM \"QualityProfileQualityRanks\"")
+                .fetch_all(self.pool())
+                .await?;
         Ok(ids.into_iter().collect())
     }
 

@@ -49,8 +49,7 @@ pub use quality_profiles::{
 };
 pub use release_profiles::{ReleaseProfileRepository, ReleaseProfileRow};
 pub use simple::{
-    CustomFilterRepository, CustomFilterRow, ImportListExclusionRepository,
-    ImportListExclusionRow, RemotePathMappingRepository, RemotePathMappingRow,
-    RootFolderRepository, RootFolderRow,
+    CustomFilterRepository, CustomFilterRow, ImportListExclusionRepository, ImportListExclusionRow,
+    RemotePathMappingRepository, RemotePathMappingRow, RootFolderRepository, RootFolderRow,
 };
 pub use tags::{TagDetailsRow, TagRepository, TagRow, TagUsage};

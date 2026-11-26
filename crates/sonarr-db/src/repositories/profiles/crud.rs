@@ -415,13 +415,14 @@ pub(super) async fn update_on<E: Entity>(
     let mut assignments = Vec::with_capacity(columns.len());
     let mut binds = Vec::with_capacity(columns.len() + 1);
     for column in columns {
-        let index = E::COLUMNS
-            .iter()
-            .position(|c| c == column)
-            .ok_or_else(|| DbError::InvalidValue {
-                column: E::TABLE,
-                message: format!("unknown column {column:?}"),
-            })?;
+        let index =
+            E::COLUMNS
+                .iter()
+                .position(|c| c == column)
+                .ok_or_else(|| DbError::InvalidValue {
+                    column: E::TABLE,
+                    message: format!("unknown column {column:?}"),
+                })?;
         assignments.push(format!("\"{}\" = ?", E::COLUMNS[index]));
         binds.push(values[index].clone());
     }

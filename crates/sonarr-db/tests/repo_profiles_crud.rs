@@ -323,7 +323,10 @@ async fn config_upsert_lower_cases_keys_and_updates_in_place() {
         map,
         BTreeMap::from([
             ("cleanupmetadataimages".to_owned(), "False".to_owned()),
-            ("enablecompleteddownloadhandling".to_owned(), "True".to_owned()),
+            (
+                "enablecompleteddownloadhandling".to_owned(),
+                "True".to_owned()
+            ),
             ("rsssyncinterval".to_owned(), "30".to_owned()),
         ])
     );
@@ -334,8 +337,14 @@ async fn config_upsert_lower_cases_keys_and_updates_in_place() {
     ]))
     .await
     .unwrap();
-    assert_eq!(repo.get_value("rsssyncinterval").await.unwrap().as_deref(), Some("60"));
-    assert_eq!(repo.get_value("newkey").await.unwrap().as_deref(), Some("x"));
+    assert_eq!(
+        repo.get_value("rsssyncinterval").await.unwrap().as_deref(),
+        Some("60")
+    );
+    assert_eq!(
+        repo.get_value("newkey").await.unwrap().as_deref(),
+        Some("x")
+    );
 
     repo.delete_key("NEWKEY").await.unwrap();
     assert_eq!(repo.get_value("newkey").await.unwrap(), None);
@@ -347,10 +356,8 @@ async fn config_upsert_lower_cases_keys_and_updates_in_place() {
 async fn quality_profile_round_trip() {
     let db = db().await;
     let repo = QualityProfileRepository::new(db.pool());
-    let items: Vec<serde_json::Value> = serde_json::from_str(include_str!(
-        "fixtures/profiles/quality_profile_items.json"
-    ))
-    .unwrap();
+    let items: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("fixtures/profiles/quality_profile_items.json")).unwrap();
     let profile = QualityProfileRow {
         id: 0,
         name: "HD-1080p".into(),
@@ -406,15 +413,24 @@ async fn profile_repository_should_be_able_to_read_and_write() {
 async fn quality_profile_retain_known_formats_drops_deleted_formats() {
     let mut profile = QualityProfileRow {
         format_items: vec![
-            ProfileFormatItemRow { format: 1, score: 10 },
-            ProfileFormatItemRow { format: 2, score: 20 },
+            ProfileFormatItemRow {
+                format: 1,
+                score: 10,
+            },
+            ProfileFormatItemRow {
+                format: 2,
+                score: 20,
+            },
         ],
         ..Default::default()
     };
     profile.retain_known_formats(&tags(&[2]));
     assert_eq!(
         profile.format_items,
-        vec![ProfileFormatItemRow { format: 2, score: 20 }]
+        vec![ProfileFormatItemRow {
+            format: 2,
+            score: 20
+        }]
     );
 }
 
@@ -431,7 +447,9 @@ async fn quality_profile_rank_replace_and_delete_for_profile() {
     repo.replace_for_profile(1, vec![rank(1, 0.0), rank(4, 0.5), rank(7, 1.0)])
         .await
         .unwrap();
-    repo.replace_for_profile(2, vec![rank(1, 1.0)]).await.unwrap();
+    repo.replace_for_profile(2, vec![rank(1, 1.0)])
+        .await
+        .unwrap();
     // Replacing deletes the old ranks of that profile only.
     let replaced = repo
         .replace_for_profile(1, vec![rank(4, 0.0), rank(7, 1.0)])
@@ -448,7 +466,9 @@ async fn quality_profile_rank_replace_and_delete_for_profile() {
     assert!(repo.for_profile(1).await.unwrap().is_empty());
     assert_eq!(repo.count().await.unwrap(), 1);
 
-    repo.replace_for_profile(3, vec![rank(2, 0.25)]).await.unwrap();
+    repo.replace_for_profile(3, vec![rank(2, 0.25)])
+        .await
+        .unwrap();
     repo.delete_except_profiles(&[3]).await.unwrap();
     assert_eq!(repo.profile_ids_with_ranks().await.unwrap(), tags(&[3]));
     let only = repo.all().await.unwrap();
@@ -512,7 +532,10 @@ async fn custom_format_round_trip() {
     let stored = repo.insert(row.clone()).await.unwrap();
     assert_eq!(repo.get(stored.id).await.unwrap(), stored);
     assert_eq!(stored.specifications[1].type_name, "SourceSpecification");
-    assert_eq!(repo.find_by_name("x265").await.unwrap(), Some(stored.clone()));
+    assert_eq!(
+        repo.find_by_name("x265").await.unwrap(),
+        Some(stored.clone())
+    );
     assert_eq!(repo.all_ids().await.unwrap(), vec![stored.id]);
 }
 

@@ -36,7 +36,10 @@ impl Entity for QualityDefinitionRow {
     }
 
     fn to_values(&self) -> DbResult<Vec<SqlValue>> {
-        Ok(vec![SqlValue::from(self.quality), SqlValue::from(&self.title)])
+        Ok(vec![
+            SqlValue::from(self.quality),
+            SqlValue::from(&self.title),
+        ])
     }
 
     fn from_row(row: &SqliteRow) -> DbResult<Self> {

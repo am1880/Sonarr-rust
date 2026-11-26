@@ -118,7 +118,10 @@ impl Entity for ImportListExclusionRow {
     }
 
     fn to_values(&self) -> DbResult<Vec<SqlValue>> {
-        Ok(vec![SqlValue::from(self.tvdb_id), SqlValue::from(&self.title)])
+        Ok(vec![
+            SqlValue::from(self.tvdb_id),
+            SqlValue::from(&self.title),
+        ])
     }
 
     fn from_row(row: &SqliteRow) -> DbResult<Self> {

@@ -284,7 +284,10 @@ impl Repository<TagRow> {
             .await?
             .into_iter()
             .collect();
-        let sql = format!("SELECT p.\"Id\" FROM ({}) p WHERE p.v = ?", auto_tag_spec_pairs_sql());
+        let sql = format!(
+            "SELECT p.\"Id\" FROM ({}) p WHERE p.v = ?",
+            auto_tag_spec_pairs_sql()
+        );
         let referencing: Vec<i32> = sqlx::query_scalar(&sql)
             .bind(tag_id)
             .fetch_all(self.pool())

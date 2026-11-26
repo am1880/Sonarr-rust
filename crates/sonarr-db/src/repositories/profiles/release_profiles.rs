@@ -9,9 +9,7 @@ use std::collections::BTreeSet;
 
 use sqlx::sqlite::SqliteRow;
 
-use super::crud::{
-    col, json_or_default, json_value, string_list, Entity, Repository, SqlValue,
-};
+use super::crud::{col, json_or_default, json_value, string_list, Entity, Repository, SqlValue};
 use crate::error::DbResult;
 
 /// One `ReleaseProfiles` row.

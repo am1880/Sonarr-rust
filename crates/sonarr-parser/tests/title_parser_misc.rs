@@ -246,7 +246,6 @@ const SHOULD_RETURN_TRUE_FOR_SCENE_NAMES: &[&str] = &[
     "Series.Title.S04.720p.HDTV.X264-DIMENSION",
 ];
 
-#[ignore = "depends on quality parsing (CleanQualityBracketsRegex / quality check), owned by the quality module; passes once parse_quality is ported"]
 #[test]
 fn should_return_true_for_scene_names() {
     run(

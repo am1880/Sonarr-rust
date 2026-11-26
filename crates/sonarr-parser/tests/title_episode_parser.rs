@@ -19,7 +19,6 @@ const SHOULD_PARSE_SINGLE_EPISODE_PENDING_QUALITY: &[(&str, &str, i32, i32)] = &
     12,
 )];
 
-#[ignore = "depends on quality parsing (CleanQualityBracketsRegex / quality check), owned by the quality module; passes once parse_quality is ported"]
 #[test]
 fn should_parse_single_episode_pending_quality() {
     run(

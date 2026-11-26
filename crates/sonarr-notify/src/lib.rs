@@ -34,6 +34,7 @@ pub mod sendgrid;
 pub mod signal;
 pub mod simplepush;
 pub mod slack;
+pub mod synology;
 pub mod telegram;
 pub mod webhook;
 

@@ -348,6 +348,7 @@ const DEFS: &[&ImplementationDef] = &[
     &schema_data::SIGNAL,
     &schema_data::SIMPLEPUSH,
     &schema_data::SLACK,
+    &schema_data::SYNOLOGY_INDEXER,
     &schema_data::TELEGRAM,
     &schema_data::WEBHOOK,
     &schema_data::XBMC,
@@ -432,6 +433,7 @@ pub fn default_settings(implementation: &str) -> Option<serde_json::Value> {
         "Signal" => to_json(&signal::SignalSettings::default()),
         "Simplepush" => to_json(&simplepush::SimplepushSettings::default()),
         "Slack" => to_json(&slack::SlackSettings::default()),
+        "SynologyIndexer" => to_json(&synology::SynologyIndexerSettings::default()),
         "Telegram" => to_json(&telegram::TelegramSettings::default()),
         "Webhook" => to_json(&webhook::WebhookSettings::default()),
         "Xbmc" => to_json(&kodi::XbmcSettings::default()),
@@ -541,6 +543,7 @@ pub fn create_notification(
         "Signal" => Box::new(signal::Signal::with_client(settings(s)?, client)),
         "Simplepush" => Box::new(simplepush::Simplepush::with_client(settings(s)?, client)),
         "Slack" => Box::new(slack::Slack::with_client(settings(s)?, client)),
+        "SynologyIndexer" => Box::new(synology::SynologyIndexer::new(settings(s)?)),
         "Telegram" => Box::new(telegram::Telegram::with_client(
             settings(s)?,
             ctx.instance_name,

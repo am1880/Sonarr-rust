@@ -158,13 +158,16 @@ pub async fn image_downloads(server: &MockServer) -> usize {
 }
 
 pub async fn insert_profile(ctx: &AppContext) -> QualityProfileId {
-    let id = sqlx::query(
-        "INSERT INTO \"QualityProfiles\" (\"Name\", \"Cutoff\", \"Items\", \"UpgradeAllowed\", \"FormatItems\", \"MinFormatScore\", \"CutoffFormatScore\", \"MinUpgradeFormatScore\") VALUES ('Any', 1, '[]', 1, '[]', 0, 0, 1)",
+    sqlx::query(
+        "INSERT OR IGNORE INTO \"QualityProfiles\" (\"Name\", \"Cutoff\", \"Items\", \"UpgradeAllowed\", \"FormatItems\", \"MinFormatScore\", \"CutoffFormatScore\", \"MinUpgradeFormatScore\") VALUES ('Any', 1, '[]', 1, '[]', 0, 0, 1)",
     )
     .execute(ctx.main_db().pool())
     .await
-    .unwrap()
-    .last_insert_rowid();
+    .unwrap();
+    let id: i64 = sqlx::query_scalar("SELECT \"Id\" FROM \"QualityProfiles\" WHERE \"Name\" = 'Any'")
+        .fetch_one(ctx.main_db().pool())
+        .await
+        .unwrap();
     QualityProfileId::new(id as i32)
 }
 

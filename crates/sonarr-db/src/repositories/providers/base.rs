@@ -749,7 +749,7 @@ impl Codec<Option<Value>> for JsonOpt {
 
 /// Serialise like upstream's `EmbeddedDocumentConverter`: System.Text.Json
 /// with `WriteIndented` (two spaces, `"key": value`, LF line breaks as on
-/// Linux) and the default `JavaScriptEncoder`, which escapes `"` as `"`,
+/// Linux) and the default `JavaScriptEncoder`, which escapes `"` as `\u0022`,
 /// the HTML-sensitive characters `< > & ' + \``, DEL and every non-ASCII
 /// character as `\uXXXX` (upper-case hex, UTF-16 surrogate pairs).
 ///

@@ -46,7 +46,7 @@ fn download_without_release_payload_keeps_release_object() {
     let value = serde_json::to_value(builder().download(&message)).expect("value");
     assert_eq!(
         value["release"],
-        serde_json::json!({ "indexerFlags": [], "releaseType": "unknown" })
+        serde_json::json!({ "indexerFlags": ["Freeleech"], "releaseType": "singleEpisode" })
     );
 }
 

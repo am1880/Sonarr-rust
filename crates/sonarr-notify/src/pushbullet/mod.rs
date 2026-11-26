@@ -4,7 +4,7 @@
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
-use crate::plex::util::{
+use crate::common::{
     error_message, health_restored_message, is_blank, null_default, send, status_of, titles,
     Validation,
 };
@@ -221,6 +221,14 @@ impl Notification for PushBullet {
 
     fn link(&self) -> &str {
         "https://www.pushbullet.com/"
+    }
+
+    fn validate_settings(&self) -> Result<(), NotifyError> {
+        self.settings.validate()
+    }
+
+    fn test_failure_field(&self, _error: &NotifyError) -> &'static str {
+        "ApiKey"
     }
 
     fn supports(&self, event: NotificationEvent) -> bool {

@@ -127,7 +127,7 @@ fn grab_variables() {
         ("Sonarr_Download_Id", "SABnzbd_nzo_abc"),
         ("Sonarr_Release_CustomFormat", "Proper"),
         ("Sonarr_Release_CustomFormatScore", "10"),
-        ("Sonarr_Release_ReleaseType", "Unknown"),
+        ("Sonarr_Release_ReleaseType", "SingleEpisode"),
     ] {
         assert_eq!(get(&env, k), v, "{k}");
     }
@@ -260,7 +260,7 @@ fn import_complete_variables() {
         ("Sonarr_Release_Indexer", ""),
         ("Sonarr_Release_Size", ""),
         ("Sonarr_Release_Title", ""),
-        ("Sonarr_Release_ReleaseType", "Unknown"),
+        ("Sonarr_Release_ReleaseType", "SingleEpisode"),
         ("Sonarr_SourcePath", "/downloads/complete/The.Office.S02"),
         ("Sonarr_SourceFolder", "/downloads/complete"),
         ("Sonarr_DestinationPath", "/tv/The Office (US)/Season 02"),
@@ -435,7 +435,14 @@ async fn test_fails_on_non_zero_exit_or_missing_file() {
         .test()
         .await
         .expect_err("fails");
-    assert!(matches!(err, NotifyError::InvalidConfig(ref m) if m == "Path: File does not exist"));
+    assert_eq!(err.to_string(), "Path: File does not exist");
+    assert_eq!(
+        err.into_validation_failures(),
+        vec![sonarr_notify::ValidationFailure::new(
+            "Path",
+            "File does not exist"
+        )]
+    );
     assert!(matches!(
         script(&missing.to_string_lossy())
             .on_series_add(&fixtures::series_add())

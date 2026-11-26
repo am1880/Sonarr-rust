@@ -4,7 +4,7 @@
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
-use crate::plex::util::{
+use crate::common::{
     error_message, health_restored_message, is_blank, is_valid_url, null_default, send, status_of,
     titles, Validation,
 };
@@ -235,6 +235,18 @@ impl Notification for Ntfy {
 
     fn link(&self) -> &str {
         "https://ntfy.sh/"
+    }
+
+    fn validate_settings(&self) -> Result<(), NotifyError> {
+        self.settings.validate()
+    }
+
+    fn test_failure_field(&self, error: &NotifyError) -> &'static str {
+        match error {
+            NotifyError::Auth(m) if m.contains("username") => "UserName",
+            NotifyError::Auth(_) => "AccessToken",
+            _ => "ServerUrl",
+        }
     }
 
     fn supports(&self, event: NotificationEvent) -> bool {

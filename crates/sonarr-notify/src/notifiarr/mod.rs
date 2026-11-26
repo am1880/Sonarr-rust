@@ -1,15 +1,13 @@
 //! Notifiarr notification, ported from upstream
-//! `NzbDrone.Core/Notifications/Notifiarr`. Notifiarr receives upstream's
-//! webhook payloads ([`payload`]).
-
-pub mod payload;
+//! `NzbDrone.Core/Notifications/Notifiarr`. Like upstream (`Notifiarr :
+//! WebhookBase`), Notifiarr receives the webhook payloads built by
+//! [`WebhookPayloadBuilder`].
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
-pub use self::payload::WebhookContext;
-use crate::plex::util::{error_message, is_blank, null_default, send, status_of, Validation};
+use crate::common::{error_message, is_blank, null_default, send, status_of, Validation};
+use crate::webhook::WebhookPayloadBuilder;
 use crate::{
     ApplicationUpdateMessage, DownloadMessage, EpisodeDeleteMessage, GrabMessage, HealthCheck,
     ImportCompleteMessage, ManualInteractionRequiredMessage, Notification, NotificationEvent,
@@ -39,28 +37,32 @@ impl NotifiarrSettings {
 #[derive(Debug, Clone)]
 pub struct Notifiarr {
     settings: NotifiarrSettings,
-    context: WebhookContext,
+    builder: WebhookPayloadBuilder,
     client: reqwest::Client,
     url: String,
 }
 
 impl Notifiarr {
-    pub fn new(settings: NotifiarrSettings, context: WebhookContext) -> Result<Self, NotifyError> {
+    /// `builder` carries the instance name and application URL.
+    pub fn new(
+        settings: NotifiarrSettings,
+        builder: WebhookPayloadBuilder,
+    ) -> Result<Self, NotifyError> {
         Ok(Self::with_client(
             settings,
-            context,
+            builder,
             crate::common::http_client()?,
         ))
     }
 
     pub fn with_client(
         settings: NotifiarrSettings,
-        context: WebhookContext,
+        builder: WebhookPayloadBuilder,
         client: reqwest::Client,
     ) -> Self {
         Self {
             settings,
-            context,
+            builder,
             client,
             url: URL.to_string(),
         }
@@ -76,9 +78,16 @@ impl Notifiarr {
         &self.settings
     }
 
+    pub fn payload_builder(&self) -> &WebhookPayloadBuilder {
+        &self.builder
+    }
+
     /// Upstream `NotifiarrProxy.SendNotification`, including its status
     /// mapping (a 400 is logged and treated as success).
-    pub async fn send_payload(&self, payload: &Value) -> Result<(), NotifyError> {
+    pub async fn send_payload<T: Serialize + ?Sized>(
+        &self,
+        payload: &T,
+    ) -> Result<(), NotifyError> {
         let request = self
             .client
             .post(&self.url)
@@ -136,37 +145,41 @@ impl Notification for Notifiarr {
         "https://notifiarr.com"
     }
 
+    fn validate_settings(&self) -> Result<(), NotifyError> {
+        self.settings.validate()
+    }
+
+    fn test_failure_field(&self, _error: &NotifyError) -> &'static str {
+        "APIKey"
+    }
+
     fn supports(&self, _event: NotificationEvent) -> bool {
         true
     }
 
     async fn on_grab(&self, message: &GrabMessage) -> Result<(), NotifyError> {
-        self.send_payload(&payload::grab(message, &self.context))
-            .await
+        self.send_payload(&self.builder.grab(message)).await
     }
 
     async fn on_download(&self, message: &DownloadMessage) -> Result<(), NotifyError> {
-        self.send_payload(&payload::download(message, &self.context))
-            .await
+        self.send_payload(&self.builder.download(message)).await
     }
 
     async fn on_import_complete(&self, message: &ImportCompleteMessage) -> Result<(), NotifyError> {
-        self.send_payload(&payload::import_complete(message, &self.context))
+        self.send_payload(&self.builder.import_complete(message))
             .await
     }
 
     async fn on_rename(&self, message: &RenameMessage) -> Result<(), NotifyError> {
-        self.send_payload(&payload::rename(message, &self.context))
-            .await
+        self.send_payload(&self.builder.rename(message)).await
     }
 
     async fn on_series_add(&self, message: &SeriesAddMessage) -> Result<(), NotifyError> {
-        self.send_payload(&payload::series_add(message, &self.context))
-            .await
+        self.send_payload(&self.builder.series_add(message)).await
     }
 
     async fn on_series_delete(&self, message: &SeriesDeleteMessage) -> Result<(), NotifyError> {
-        self.send_payload(&payload::series_delete(message, &self.context))
+        self.send_payload(&self.builder.series_delete(message))
             .await
     }
 
@@ -174,17 +187,16 @@ impl Notification for Notifiarr {
         &self,
         message: &EpisodeDeleteMessage,
     ) -> Result<(), NotifyError> {
-        self.send_payload(&payload::episode_file_delete(message, &self.context))
+        self.send_payload(&self.builder.episode_file_delete(message))
             .await
     }
 
     async fn on_health_issue(&self, check: &HealthCheck) -> Result<(), NotifyError> {
-        self.send_payload(&payload::health(check, &self.context))
-            .await
+        self.send_payload(&self.builder.health(check)).await
     }
 
     async fn on_health_restored(&self, previous_check: &HealthCheck) -> Result<(), NotifyError> {
-        self.send_payload(&payload::health_restored(previous_check, &self.context))
+        self.send_payload(&self.builder.health_restored(previous_check))
             .await
     }
 
@@ -192,7 +204,7 @@ impl Notification for Notifiarr {
         &self,
         message: &ApplicationUpdateMessage,
     ) -> Result<(), NotifyError> {
-        self.send_payload(&payload::application_update(message, &self.context))
+        self.send_payload(&self.builder.application_update(message))
             .await
     }
 
@@ -200,17 +212,14 @@ impl Notification for Notifiarr {
         &self,
         message: &ManualInteractionRequiredMessage,
     ) -> Result<(), NotifyError> {
-        self.send_payload(&payload::manual_interaction_required(
-            message,
-            &self.context,
-        ))
-        .await
+        self.send_payload(&self.builder.manual_interaction_required(message))
+            .await
     }
 
     /// Upstream `Notifiarr.SendWebhookTest`.
     async fn test(&self) -> Result<(), NotifyError> {
         self.settings.validate()?;
-        match self.send_payload(&payload::test(&self.context)).await {
+        match self.send_payload(&self.builder.test()).await {
             Ok(()) => Ok(()),
             Err(NotifyError::Auth(m)) => Err(NotifyError::Auth(format!(
                 "Unable to send test message: {m}"

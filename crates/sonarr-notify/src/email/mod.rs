@@ -19,16 +19,18 @@ use serde::{Deserialize, Serialize};
 use crate::messages::*;
 use crate::{Notification, NotificationEvent, NotifyError};
 
-const EPISODE_GRABBED_TITLE_BRANDED: &str = "Sonarr - Episode Grabbed";
-const EPISODE_DOWNLOADED_TITLE_BRANDED: &str = "Sonarr - Episode Downloaded";
-const IMPORT_COMPLETE_TITLE: &str = "Import Complete";
-const EPISODE_DELETED_TITLE_BRANDED: &str = "Sonarr - Episode Deleted";
-const SERIES_ADDED_TITLE_BRANDED: &str = "Sonarr - Series Added";
-const SERIES_DELETED_TITLE_BRANDED: &str = "Sonarr - Series Deleted";
-const HEALTH_ISSUE_TITLE_BRANDED: &str = "Sonarr - Health Check Failure";
-const HEALTH_RESTORED_TITLE_BRANDED: &str = "Sonarr - Health Check Restored";
-const APPLICATION_UPDATE_TITLE_BRANDED: &str = "Sonarr - Application Updated";
-const MANUAL_INTERACTION_REQUIRED_TITLE_BRANDED: &str = "Sonarr - Manual Interaction";
+use crate::common::titles::{
+    APPLICATION_UPDATE_BRANDED as APPLICATION_UPDATE_TITLE_BRANDED,
+    EPISODE_DELETED_BRANDED as EPISODE_DELETED_TITLE_BRANDED,
+    EPISODE_DOWNLOADED_BRANDED as EPISODE_DOWNLOADED_TITLE_BRANDED,
+    EPISODE_GRABBED_BRANDED as EPISODE_GRABBED_TITLE_BRANDED,
+    HEALTH_ISSUE_BRANDED as HEALTH_ISSUE_TITLE_BRANDED,
+    HEALTH_RESTORED_BRANDED as HEALTH_RESTORED_TITLE_BRANDED,
+    IMPORT_COMPLETE as IMPORT_COMPLETE_TITLE,
+    MANUAL_INTERACTION_REQUIRED_BRANDED as MANUAL_INTERACTION_REQUIRED_TITLE_BRANDED,
+    SERIES_ADDED_BRANDED as SERIES_ADDED_TITLE_BRANDED,
+    SERIES_DELETED_BRANDED as SERIES_DELETED_TITLE_BRANDED,
+};
 
 /// `EmailEncryptionType` (stored as an integer).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -307,6 +309,14 @@ impl Notification for Email {
 
     fn link(&self) -> &str {
         ""
+    }
+
+    fn validate_settings(&self) -> Result<(), NotifyError> {
+        self.settings.validate()
+    }
+
+    fn test_failure_field(&self, _error: &NotifyError) -> &'static str {
+        "Server"
     }
 
     fn supports(&self, event: NotificationEvent) -> bool {

@@ -38,6 +38,12 @@ pub fn series() -> SeriesInfo {
         tags: vec!["zeta".into(), " ".into(), "alpha".into()],
         original_language: Some("English".into()),
         original_country: Some("us".into()),
+        tv_rage_id: 6061,
+        ratings: RatingsInfo {
+            votes: 1000,
+            value: 8.6,
+        },
+        root_folder_path: Some("/tv".into()),
     }
 }
 
@@ -65,6 +71,8 @@ pub fn quality() -> QualityInfo {
         name: "WEBDL-1080p".into(),
         version: 2,
         real: 0,
+        resolution: 1080,
+        source: Some("web".into()),
     }
 }
 
@@ -93,6 +101,7 @@ pub fn grab() -> GrabMessage {
             custom_format_score: 10,
             languages: vec!["English".into()],
             indexer_flags: vec!["Halfleech".into(), "Freeleech".into()],
+            release_type: Some("singleEpisode".into()),
             info_url: None,
             publish_date: None,
             seeders: None,
@@ -125,9 +134,14 @@ pub fn episode_file() -> EpisodeFileInfo {
             video_codec: Some("h264".into()),
             video_dynamic_range: Some("".into()),
             video_dynamic_range_type: Some("".into()),
+            scan_type: Some("Progressive".into()),
+            video_hdr_format: None,
         }),
         source_path: None,
         recycle_bin_path: None,
+        indexer_flags: vec!["Freeleech".into()],
+        release_type: Some("singleEpisode".into()),
+        episode_ids: vec![101],
     }
 }
 
@@ -153,6 +167,8 @@ pub fn download(upgrade: bool) -> DownloadMessage {
                 name: "SDTV".into(),
                 version: 1,
                 real: 0,
+                resolution: 480,
+                source: Some("television".into()),
             },
             size: 350_000_000,
             date_added: Some(Utc.with_ymd_and_hms(2020, 1, 2, 3, 4, 5).unwrap()),
@@ -270,6 +286,7 @@ pub fn manual_interaction() -> ManualInteractionRequiredMessage {
         download_title: "The.Office.US.S02E01.1080p.WEB-DL.PROPER-GRP".into(),
         download_size: 1_610_612_736,
         indexer: Some("NZBgeek".into()),
+        release_group: Some("GRP".into()),
         download_status: "warning".into(),
         download_status_messages: vec![DownloadStatusMessage {
             title: "file.mkv".into(),

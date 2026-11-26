@@ -10,10 +10,7 @@
 //! processes the queue, so events arriving while a refresh is running are
 //! folded into the next refresh.
 
-pub(crate) mod os_path;
 mod proxy;
-pub(crate) mod update_queue;
-pub(crate) mod util;
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex, PoisonError};
@@ -22,10 +19,10 @@ use std::time::{Duration, Instant};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
-use self::os_path::{map_path, parent_dir, relative_path, OsPath};
 use self::proxy::{PlexFailure, PlexSection, PlexSectionLocation, PlexServerProxy};
-use self::update_queue::MediaServerUpdateQueue;
-use self::util::{is_blank, is_valid_host, null_default, Validation};
+use crate::common::os_path::{map_path, parent_dir, relative_path, OsPath};
+use crate::common::update_queue::MediaServerUpdateQueue;
+use crate::common::{is_blank, is_valid_host, null_default, Validation};
 use crate::{
     DownloadMessage, EpisodeDeleteMessage, ImportCompleteMessage, Notification, NotificationEvent,
     NotifyError, RenameMessage, SeriesAddMessage, SeriesDeleteMessage, SeriesInfo,
@@ -187,8 +184,8 @@ impl PlexServer {
     }
 
     /// Processes pending library updates for this server (upstream
-    /// `ProcessQueue`). Event handlers call this themselves.
-    pub async fn process_queue(&self) -> Result<(), NotifyError> {
+    /// `ProcessQueue`); see [`Notification::process_queue`].
+    async fn process_update_queue(&self) -> Result<(), NotifyError> {
         UPDATE_QUEUE
             .process(&self.settings.identifier(), |items| async move {
                 if self.settings.update_library {
@@ -201,9 +198,11 @@ impl PlexServer {
             .await
     }
 
-    async fn queue_update(&self, series: &SeriesInfo) -> Result<(), NotifyError> {
+    /// Queues a library update; it runs on the next
+    /// [`Notification::process_queue`], like upstream.
+    fn queue_update(&self, series: &SeriesInfo) -> Result<(), NotifyError> {
         self.update_if_enabled(series);
-        self.process_queue().await
+        Ok(())
     }
 
     /// Updates the library for `series` (upstream
@@ -268,9 +267,13 @@ impl PlexServer {
         series: &SeriesInfo,
         sections: &[PlexSection],
     ) -> Result<(), PlexFailure> {
-        // The series' root folder is not part of `SeriesInfo`; upstream's
-        // `GetBestRootFolderPath` falls back to the parent directory.
-        let root_folder_path = parent_dir(&series.path);
+        // Upstream `GetBestRootFolderPath`: the configured root folder, else
+        // the parent directory.
+        let root_folder_path = series
+            .root_folder_path
+            .clone()
+            .filter(|p| !is_blank(p))
+            .unwrap_or_else(|| parent_dir(&series.path));
         let series_relative_path = relative_path(&root_folder_path, &series.path);
 
         let mapped_path = if is_blank(&self.settings.map_to) {
@@ -379,6 +382,17 @@ impl Notification for PlexServer {
         "https://www.plex.tv/"
     }
 
+    fn validate_settings(&self) -> Result<(), NotifyError> {
+        self.settings.validate()
+    }
+
+    fn test_failure_field(&self, error: &NotifyError) -> &'static str {
+        match error {
+            NotifyError::Auth(_) => "AuthToken",
+            _ => "Host",
+        }
+    }
+
     fn supports(&self, event: NotificationEvent) -> bool {
         matches!(
             event,
@@ -394,34 +408,38 @@ impl Notification for PlexServer {
     }
 
     async fn on_download(&self, message: &DownloadMessage) -> Result<(), NotifyError> {
-        self.queue_update(&message.series).await
+        self.queue_update(&message.series)
     }
 
     async fn on_import_complete(&self, message: &ImportCompleteMessage) -> Result<(), NotifyError> {
-        self.queue_update(&message.series).await
+        self.queue_update(&message.series)
     }
 
     async fn on_rename(&self, message: &RenameMessage) -> Result<(), NotifyError> {
-        self.queue_update(&message.series).await
+        self.queue_update(&message.series)
     }
 
     async fn on_episode_file_delete(
         &self,
         message: &EpisodeDeleteMessage,
     ) -> Result<(), NotifyError> {
-        self.queue_update(&message.series).await
+        self.queue_update(&message.series)
     }
 
     async fn on_series_add(&self, message: &SeriesAddMessage) -> Result<(), NotifyError> {
-        self.queue_update(&message.series).await
+        self.queue_update(&message.series)
     }
 
     async fn on_series_delete(&self, message: &SeriesDeleteMessage) -> Result<(), NotifyError> {
         if message.deleted_files {
-            self.queue_update(&message.series).await
+            self.queue_update(&message.series)
         } else {
             Ok(())
         }
+    }
+
+    async fn process_queue(&self) -> Result<(), NotifyError> {
+        self.process_update_queue().await
     }
 
     /// Upstream `PlexServerService.Test`: lists the TV sections.

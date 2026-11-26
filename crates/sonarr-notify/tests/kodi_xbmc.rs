@@ -245,10 +245,10 @@ async fn should_not_clean_if_no_episode_was_replaced() {
         clean_library: true,
         ..Default::default()
     };
-    kodi(&server, settings)
-        .on_download(&download_message(false))
-        .await
-        .unwrap();
+    let n = kodi(&server, settings);
+    n.on_download(&download_message(false)).await.unwrap();
+    // Library updates run on `process_queue`, like upstream.
+    n.process_queue().await.unwrap();
 }
 
 #[tokio::test]
@@ -264,10 +264,10 @@ async fn should_clean_if_episode_was_replaced() {
         clean_library: true,
         ..Default::default()
     };
-    kodi(&server, settings)
-        .on_download(&download_message(true))
-        .await
-        .unwrap();
+    let n = kodi(&server, settings);
+    n.on_download(&download_message(true)).await.unwrap();
+    // Library updates run on `process_queue`, like upstream.
+    n.process_queue().await.unwrap();
 }
 
 #[tokio::test]
@@ -303,17 +303,20 @@ async fn sends_gui_notification_with_basic_auth() {
         message: "Series - S01E01".into(),
         ..Default::default()
     };
-    kodi(&server, settings).on_grab(&message).await.unwrap();
+    let n = kodi(&server, settings);
+    n.on_grab(&message).await.unwrap();
+    // Library updates run on `process_queue`, like upstream.
+    n.process_queue().await.unwrap();
 }
 
 #[tokio::test]
 async fn notify_disabled_sends_nothing() {
     let server = MockServer::start().await;
     let message = GrabMessage::default();
-    kodi(&server, XbmcSettings::default())
-        .on_grab(&message)
-        .await
-        .unwrap();
+    let n = kodi(&server, XbmcSettings::default());
+    n.on_grab(&message).await.unwrap();
+    // Library updates run on `process_queue`, like upstream.
+    n.process_queue().await.unwrap();
     assert!(server.received_requests().await.unwrap().is_empty());
 }
 

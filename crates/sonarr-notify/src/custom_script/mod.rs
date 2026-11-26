@@ -14,10 +14,10 @@ use std::process::Stdio;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
-use crate::messages::*;
-use crate::webhook::dotnet::{
+use crate::common::dotnet::{
     self, directory_name, indexer_flags_string, invariant_date, pascal_case, path_combine,
 };
+use crate::messages::*;
 use crate::{Notification, NotifyError};
 
 /// `CustomScriptSettings`, as stored in the `Notifications.Settings` column.
@@ -207,8 +207,8 @@ impl CustomScript {
             "Sonarr_Series_OriginalLanguage",
             series
                 .original_language
-                .as_deref()
-                .and_then(dotnet::language_three_letter_code)
+                .as_ref()
+                .and_then(LanguageInfo::three_letter_code)
                 .map(str::to_string),
         );
         env.add("Sonarr_Series_Genres", series.genres.join("|"));
@@ -303,8 +303,10 @@ impl CustomScript {
             "Sonarr_Release_CustomFormatScore",
             release.custom_format_score.to_string(),
         );
-        // The parsed release type is not carried by `ReleaseSummary`.
-        env.add("Sonarr_Release_ReleaseType", release_type_name(None));
+        env.add(
+            "Sonarr_Release_ReleaseType",
+            release_type_name(release.release_type.as_deref()),
+        );
         env
     }
 
@@ -597,11 +599,17 @@ impl CustomScript {
             "Sonarr_Release_Title",
             release.map(|r| r.release_title.clone()).unwrap_or_default(),
         );
-        // Without a release upstream uses the first file's release type,
-        // which `EpisodeFileInfo` does not carry.
+        // Without a release upstream uses the first file's release type.
         env.add(
             "Sonarr_Release_ReleaseType",
-            release_type_name(release.and_then(|r| r.release_type.as_deref())),
+            release_type_name(release.map_or_else(
+                || {
+                    m.episode_files
+                        .first()
+                        .and_then(|f| f.release_type.as_deref())
+                },
+                |r| r.release_type.as_deref(),
+            )),
         );
         env.add(
             "Sonarr_SourceFolder",
@@ -853,6 +861,10 @@ impl Notification for CustomScript {
         "https://wiki.servarr.com/sonarr/settings#connections"
     }
 
+    fn validate_settings(&self) -> Result<(), NotifyError> {
+        self.settings.validate()
+    }
+
     async fn on_grab(&self, m: &GrabMessage) -> Result<(), NotifyError> {
         self.run(self.grab_environment(m)).await
     }
@@ -908,9 +920,9 @@ impl Notification for CustomScript {
             .map(|m| m.is_file())
             .unwrap_or(false);
         if !exists {
-            return Err(NotifyError::InvalidConfig(
-                "Path: File does not exist".to_string(),
-            ));
+            return Err(NotifyError::Validation(vec![
+                crate::common::ValidationFailure::new("Path", "File does not exist"),
+            ]));
         }
         let output = self.execute(&self.test_environment()).await?;
         if output.exit_code != 0 {

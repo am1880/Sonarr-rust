@@ -10,7 +10,7 @@ use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 
-use crate::plex::util::{
+use crate::common::{
     error_message, health_restored_message, is_blank, null_default, send, titles, Validation,
 };
 use crate::{
@@ -222,6 +222,14 @@ impl Notification for Pushover {
 
     fn link(&self) -> &str {
         "https://pushover.net/"
+    }
+
+    fn validate_settings(&self) -> Result<(), NotifyError> {
+        self.settings.validate()
+    }
+
+    fn test_failure_field(&self, _error: &NotifyError) -> &'static str {
+        "ApiKey"
     }
 
     fn supports(&self, event: NotificationEvent) -> bool {

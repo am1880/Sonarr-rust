@@ -91,7 +91,10 @@ async fn notifies_with_branded_title_and_auth_headers() {
         message: "Series - S01E01".into(),
         ..Default::default()
     };
-    emby(&server, settings).on_grab(&message).await.unwrap();
+    let n = emby(&server, settings);
+    n.on_grab(&message).await.unwrap();
+    // Library updates run on `process_queue`, like upstream.
+    n.process_queue().await.unwrap();
 }
 
 #[tokio::test]
@@ -116,10 +119,10 @@ async fn health_restored_message() {
         message: "Disk full".into(),
         ..Default::default()
     };
-    emby(&server, settings)
-        .on_health_restored(&check)
-        .await
-        .unwrap();
+    let n = emby(&server, settings);
+    n.on_health_restored(&check).await.unwrap();
+    // Library updates run on `process_queue`, like upstream.
+    n.process_queue().await.unwrap();
 }
 
 #[tokio::test]
@@ -142,10 +145,10 @@ async fn download_updates_matching_paths_and_series_path() {
         ..Default::default()
     };
     // Notify is off by default: no admin notification is sent.
-    emby(&server, MediaBrowserSettings::default())
-        .on_download(&message)
-        .await
-        .unwrap();
+    let n = emby(&server, MediaBrowserSettings::default());
+    n.on_download(&message).await.unwrap();
+    // Library updates run on `process_queue`, like upstream.
+    n.process_queue().await.unwrap();
 }
 
 #[tokio::test]
@@ -172,7 +175,10 @@ async fn rename_maps_series_path() {
         series: series(),
         ..Default::default()
     };
-    emby(&server, settings).on_rename(&message).await.unwrap();
+    let n = emby(&server, settings);
+    n.on_rename(&message).await.unwrap();
+    // Library updates run on `process_queue`, like upstream.
+    n.process_queue().await.unwrap();
 }
 
 #[tokio::test]
@@ -202,7 +208,10 @@ async fn update_library_disabled_sends_nothing() {
         series: series(),
         ..Default::default()
     };
-    emby(&server, settings).on_download(&message).await.unwrap();
+    let n = emby(&server, settings);
+    n.on_download(&message).await.unwrap();
+    // Library updates run on `process_queue`, like upstream.
+    n.process_queue().await.unwrap();
     assert!(server.received_requests().await.unwrap().is_empty());
 }
 

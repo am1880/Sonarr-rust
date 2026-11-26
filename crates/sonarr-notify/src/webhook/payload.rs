@@ -10,7 +10,7 @@
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 
-use super::dotnet::{self, path_combine};
+use crate::common::dotnet::{self, path_combine};
 use crate::messages::*;
 
 /// `WebhookEventType` (serialised with its PascalCase names).
@@ -41,28 +41,8 @@ pub struct WebhookPayloadBase {
     pub application_url: Option<String>,
 }
 
-/// `Language` as upstream serialises it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct WebhookLanguage {
-    pub id: i32,
-    pub name: String,
-}
-
-impl WebhookLanguage {
-    pub fn from_name(name: &str) -> Self {
-        Self {
-            id: dotnet::language_id(name),
-            name: name.to_string(),
-        }
-    }
-}
-
-fn languages(names: &[String]) -> Vec<WebhookLanguage> {
-    names
-        .iter()
-        .map(|n| WebhookLanguage::from_name(n))
-        .collect()
-}
+/// `Language` as upstream serialises it (`{"id": .., "name": ..}`).
+pub type WebhookLanguage = LanguageInfo;
 
 /// `WebhookImage`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -146,10 +126,7 @@ impl From<&SeriesInfo> for WebhookSeries {
                     .collect(),
             ),
             tags: Some(tags),
-            original_language: series
-                .original_language
-                .as_deref()
-                .map(WebhookLanguage::from_name),
+            original_language: series.original_language.clone(),
             original_country: series.original_country.clone(),
         }
     }
@@ -294,7 +271,7 @@ impl WebhookEpisodeFile {
             scene_name: file.scene_name.clone(),
             size: file.size,
             date_added: file.date_added,
-            languages: languages(&file.languages),
+            languages: file.languages.clone(),
             media_info: file
                 .media_info
                 .as_ref()
@@ -378,7 +355,7 @@ impl WebhookRelease {
                 .iter()
                 .map(|c| c.name.clone())
                 .collect(),
-            languages: languages(&release.languages),
+            languages: release.languages.clone(),
             indexer_flags: ordered_flags(&release.indexer_flags),
         }
     }
@@ -726,9 +703,11 @@ impl WebhookPayloadBuilder {
                 &message.custom_formats,
                 message.custom_format_score,
             ),
-            // Upstream falls back to the file's indexer flags / release
-            // type, which `EpisodeFileInfo` does not carry.
-            release: WebhookGrabbedRelease::with_fallback(message.release.as_ref(), &[], None),
+            release: WebhookGrabbedRelease::with_fallback(
+                message.release.as_ref(),
+                &message.episode_file.indexer_flags,
+                message.episode_file.release_type.as_deref(),
+            ),
             base: self.base(WebhookEventType::Download),
         }
     }
@@ -752,7 +731,14 @@ impl WebhookPayloadBuilder {
                 .as_ref()
                 .map(|c| c.type_name.clone()),
             download_id: message.download_id.clone(),
-            release: WebhookGrabbedRelease::with_fallback(message.release.as_ref(), &[], None),
+            release: {
+                let first = message.episode_files.first();
+                WebhookGrabbedRelease::with_fallback(
+                    message.release.as_ref(),
+                    first.map_or(&[][..], |f| f.indexer_flags.as_slice()),
+                    first.and_then(|f| f.release_type.as_deref()),
+                )
+            },
             source_path: message.source_path.clone(),
             destination_path: message.destination_path.clone(),
             base: self.base(WebhookEventType::Download),

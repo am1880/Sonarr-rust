@@ -9,8 +9,8 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::plex::update_queue::MediaServerUpdateQueue;
-use crate::plex::util::{
+use crate::common::update_queue::MediaServerUpdateQueue;
+use crate::common::{
     build_base_url, error_message, health_restored_message, is_blank, is_connect_error,
     is_valid_host, is_valid_url_base, null_default, send, titles, to_url_host, Validation,
 };
@@ -358,12 +358,13 @@ impl Xbmc {
             );
             UPDATE_QUEUE.add(&self.identifier(), series, clean);
         }
-        self.process_queue().await
+        // Runs on the next `process_queue`, like upstream.
+        Ok(())
     }
 
-    /// Processes pending library updates / cleans (upstream
-    /// `ProcessQueue`). Event handlers call this themselves.
-    pub async fn process_queue(&self) -> Result<(), NotifyError> {
+    /// Processes pending library updates (upstream `ProcessQueue`); see
+    /// [`Notification::process_queue`].
+    async fn process_update_queue(&self) -> Result<(), NotifyError> {
         UPDATE_QUEUE
             .process(&self.identifier(), |items| async move {
                 tracing::debug!("Performing library update for {} series", items.len());
@@ -426,6 +427,14 @@ impl Notification for Xbmc {
 
     fn link(&self) -> &str {
         "https://kodi.tv/"
+    }
+
+    fn validate_settings(&self) -> Result<(), NotifyError> {
+        self.settings.validate()
+    }
+
+    fn test_failure_field(&self, _error: &NotifyError) -> &'static str {
+        "Host"
     }
 
     fn supports(&self, _event: NotificationEvent) -> bool {
@@ -508,6 +517,10 @@ impl Notification for Xbmc {
     }
 
     /// Upstream `XbmcService.Test`: always sends a GUI notification.
+    async fn process_queue(&self) -> Result<(), NotifyError> {
+        self.process_update_queue().await
+    }
+
     async fn test(&self) -> Result<(), NotifyError> {
         self.settings.validate()?;
         self.notify(

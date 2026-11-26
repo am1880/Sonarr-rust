@@ -4,7 +4,7 @@
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
-use crate::plex::util::{
+use crate::common::{
     error_message, health_restored_message, http_failure_message, is_blank, is_valid_url,
     null_default, send, titles, Validation,
 };
@@ -256,6 +256,17 @@ impl Notification for Apprise {
 
     fn link(&self) -> &str {
         "https://github.com/caronc/apprise"
+    }
+
+    fn validate_settings(&self) -> Result<(), NotifyError> {
+        self.settings.validate()
+    }
+
+    fn test_failure_field(&self, error: &NotifyError) -> &'static str {
+        match error {
+            NotifyError::Auth(_) => "AuthUsername",
+            _ => "Url",
+        }
     }
 
     fn supports(&self, event: NotificationEvent) -> bool {

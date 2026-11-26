@@ -4,17 +4,25 @@
 //!
 //! A term written as `/pattern/modifiers` is a regular expression; any other
 //! term matches as a case-insensitive substring. Upstream patterns are .NET
-//! regexes; they are compiled with the `regex` crate here, so .NET-only
-//! constructs (lookaround, backreferences) are reported as invalid terms.
+//! regexes; they are compiled with `fancy-regex`, which supports the .NET
+//! constructs users write (lookahead, lookbehind, backreferences, named
+//! groups) with .NET's defaults: Unicode-aware `\w` / `\d` / `\b`, `.` not
+//! matching `\n`, and the `m` / `s` / `i` / `x` modifiers mapping to
+//! `Multiline` / `Singleline` / `IgnoreCase` / `IgnorePatternWhitespace`.
+//!
+//! Known difference: without `m`, .NET's `$` also matches before a final
+//! `\n`; here it only matches at the very end (release titles have no
+//! newlines).
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
 
-use regex::{Regex, RegexBuilder};
+use fancy_regex::{Regex, RegexBuilder};
 use thiserror::Error;
+use tracing::warn;
 
-static PERL_REGEX_FORMAT: LazyLock<Option<Regex>> =
-    LazyLock::new(|| Regex::new(r"/(?<pattern>.*)/(?<modifiers>[a-z]*)").ok());
+static PERL_REGEX_FORMAT: LazyLock<Option<regex::Regex>> =
+    LazyLock::new(|| regex::Regex::new(r"/(?<pattern>.*)/(?<modifiers>[a-z]*)").ok());
 
 /// A term that cannot be turned into a matcher.
 #[derive(Debug, Clone, Error, PartialEq, Eq)]
@@ -22,7 +30,7 @@ pub enum TermError {
     /// Upstream `ArgumentException("Unknown or unsupported perl regex modifier: x")`.
     #[error("Unknown or unsupported perl regex modifier: {0}")]
     UnsupportedModifier(char),
-    /// The pattern is not a valid (Rust `regex`) regular expression.
+    /// The pattern is not a valid regular expression.
     #[error("Invalid regex term '{term}': {message}")]
     InvalidRegex { term: String, message: String },
 }
@@ -52,7 +60,13 @@ impl TermMatcher {
     pub fn is_match(&self, value: &str) -> bool {
         match self {
             TermMatcher::CaseInsensitive { lowered, .. } => value.to_lowercase().contains(lowered),
-            TermMatcher::Regex(regex) => regex.is_match(value),
+            TermMatcher::Regex(regex) => match regex.is_match(value) {
+                Ok(matched) => matched,
+                Err(e) => {
+                    warn!("Release profile term '{}' failed to match: {}", regex.as_str(), e);
+                    false
+                }
+            },
         }
     }
 
@@ -64,7 +78,13 @@ impl TermMatcher {
                 .to_lowercase()
                 .contains(lowered)
                 .then(|| original.clone()),
-            TermMatcher::Regex(regex) => regex.find(value).map(|m| m.as_str().to_string()),
+            TermMatcher::Regex(regex) => match regex.find(value) {
+                Ok(found) => found.map(|m| m.as_str().to_string()),
+                Err(e) => {
+                    warn!("Release profile term '{}' failed to match: {}", regex.as_str(), e);
+                    None
+                }
+            },
         }
     }
 }
@@ -101,7 +121,8 @@ pub fn create_regex(pattern: &str, modifiers: &str) -> Result<Regex, TermError> 
                 builder.ignore_whitespace(true);
             }
             // ExplicitCapture only changes which groups capture; matching is
-            // unaffected.
+            // unaffected (except numbered backreferences, which are rare in
+            // terms).
             'n' => {}
             other => return Err(TermError::UnsupportedModifier(other)),
         }
@@ -178,5 +199,39 @@ mod tests {
             service.is_match("/web/q", "x"),
             Err(TermError::UnsupportedModifier('q'))
         );
+    }
+
+    #[test]
+    fn dotnet_lookaround_and_backreference_terms_are_valid() {
+        let service = TermMatcherService::new();
+        assert_eq!(
+            service.is_match(r"/WEB(?!Rip)/i", "Show.S01E01.WEB-DL"),
+            Ok(true)
+        );
+        assert_eq!(
+            service.is_match(r"/WEB(?!Rip)/i", "Show.S01E01.WEBRip"),
+            Ok(false)
+        );
+        assert_eq!(
+            service.is_match(r"/(?<=\.)x265/", "Show.S01E01.x265"),
+            Ok(true)
+        );
+        assert_eq!(
+            service.is_match(r"/(?<!\.)x265/", "Show.S01E01.x265"),
+            Ok(false)
+        );
+        assert_eq!(
+            service.matching_term(r"/(\w)\1/", "Show.S01E01.Ahh"),
+            Ok(Some("hh".to_string()))
+        );
+    }
+
+    #[test]
+    fn invalid_regex_terms_are_reported() {
+        let service = TermMatcherService::new();
+        assert!(matches!(
+            service.is_match("/(unclosed/", "x"),
+            Err(TermError::InvalidRegex { .. })
+        ));
     }
 }

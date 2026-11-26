@@ -1,0 +1,97 @@
+# syntax=docker/dockerfile:1.7
+#
+# Sonarr (Rust) container image: a drop-in replacement for the official,
+# linuxserver/sonarr and hotio/sonarr images. Same port (8989), same /config
+# volume, same PUID / PGID / UMASK / TZ variables.
+#
+#   docker build -t sonarr .
+#   docker buildx build --platform linux/amd64,linux/arm64 -t ghcr.io/am1880/sonarr .
+#
+# The binary is cross-compiled on the build host (no emulation) to a static
+# musl executable with cargo-zigbuild; only the small runtime stage runs on
+# the target platform.
+
+ARG RUST_VERSION=1.97
+ARG ALPINE_VERSION=3.22
+
+# ---------------------------------------------------------------------------
+# Build: static musl binary for $TARGETARCH
+# ---------------------------------------------------------------------------
+FROM --platform=$BUILDPLATFORM rust:${RUST_VERSION}-slim-trixie AS build
+
+ARG TARGETARCH
+ARG ZIG_VERSION=0.15.2
+ARG CARGO_ZIGBUILD_VERSION=0.23.4
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates python3 python3-pip \
+ && rm -rf /var/lib/apt/lists/* \
+ && pip3 install --no-cache-dir --break-system-packages \
+      "ziglang==${ZIG_VERSION}" "cargo-zigbuild==${CARGO_ZIGBUILD_VERSION}" \
+ && rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
+
+WORKDIR /src
+COPY . .
+
+# sqlx query macros must not need a live database inside the build.
+ENV SQLX_OFFLINE=true
+
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,target=/usr/local/cargo/git,sharing=locked \
+    --mount=type=cache,target=/src/target,sharing=locked \
+    set -eu; \
+    case "${TARGETARCH}" in \
+      amd64) triple=x86_64-unknown-linux-musl ;; \
+      arm64) triple=aarch64-unknown-linux-musl ;; \
+      *) echo "unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    cargo zigbuild --release --locked -p sonarr --target "${triple}"; \
+    install -D -m 0755 "target/${triple}/release/sonarr" /out/sonarr
+
+# ---------------------------------------------------------------------------
+# Runtime
+# ---------------------------------------------------------------------------
+FROM alpine:${ALPINE_VERSION}
+
+ARG VERSION=dev
+ARG REVISION=unknown
+ARG BUILD_DATE
+
+LABEL org.opencontainers.image.title="Sonarr" \
+      org.opencontainers.image.description="Sonarr, the TV series PVR, rewritten in Rust. Drop-in replacement for the Sonarr container images." \
+      org.opencontainers.image.source="https://github.com/am1880/sonarr" \
+      org.opencontainers.image.url="https://github.com/am1880/sonarr" \
+      org.opencontainers.image.licenses="GPL-3.0-only" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${REVISION}" \
+      org.opencontainers.image.created="${BUILD_DATE}"
+
+# tzdata: TZ; su-exec + shadow: PUID/PGID; tini: signal forwarding and zombie
+# reaping (Sonarr runs custom scripts); busybox wget serves the healthcheck.
+RUN apk add --no-cache ca-certificates tzdata su-exec shadow tini \
+ && addgroup -g 1000 abc \
+ && adduser -D -H -u 1000 -G abc -h /config -s /sbin/nologin abc \
+ && mkdir -p /config /app/sonarr/bin \
+ && chown abc:abc /config
+
+COPY --from=build /out/sonarr /app/sonarr/bin/sonarr
+COPY --chmod=0755 docker/entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+COPY --chmod=0755 docker/healthcheck.sh /usr/local/bin/docker-healthcheck
+
+# package_info tells Sonarr it is managed by Docker, so built-in updates stay off
+# (upstream's DeploymentInfoProvider reads this file next to the bin folder).
+RUN ln -s /app/sonarr/bin/sonarr /usr/local/bin/sonarr \
+ && printf 'PackageVersion=%s\nPackageAuthor=[am1880](https://github.com/am1880/sonarr)\nUpdateMethod=Docker\nBranch=main\n' "${VERSION}" \
+      > /app/sonarr/package_info
+
+ENV TZ=Etc/UTC
+
+EXPOSE 8989
+VOLUME /config
+WORKDIR /config
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+  CMD ["/usr/local/bin/docker-healthcheck"]
+
+ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/docker-entrypoint.sh"]
+CMD ["/app/sonarr/bin/sonarr", "-nobrowser", "-data=/config"]

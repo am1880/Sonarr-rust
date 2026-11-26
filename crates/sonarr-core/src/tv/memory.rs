@@ -473,6 +473,12 @@ impl MemoryMoveFs {
         }
     }
 
+    /// Makes every `move_folder` fail with `message`.
+    pub fn failing_moves(mut self, message: impl Into<String>) -> Self {
+        self.fail_moves = Some(message.into());
+        self
+    }
+
     pub fn moves(&self) -> Vec<(String, String)> {
         peek(&self.moves)
     }

@@ -9,7 +9,12 @@ use sonarr_core::services::commands::{
     catalog, CommandBody, CommandPriority, CommandStatus, CommandTrigger, TaskManager,
 };
 use sonarr_core::services::series::{RootFolderService, SeriesService};
-use sonarr_core::services::settings::ConfigService;
+use std::collections::BTreeSet;
+
+use sonarr_core::services::settings::{
+    AutoTag, AutoTagSpecification, AutoTaggingService, AutoTaggingSpecificationKind, ConfigService,
+    TagService,
+};
 use sonarr_db::repositories::media::EpisodeRepository;
 use svc_library_support::*;
 
@@ -179,6 +184,24 @@ async fn adding_a_series_refreshes_it_downloads_covers_and_runs_post_add_actions
 #[tokio::test]
 async fn never_rescan_skips_the_scan_and_scheduled_refresh_uses_the_handler() {
     let e = env().await;
+    // An auto-tagging rule matching the series' genre.
+    let tag = TagService::new(&e.ctx).add("cartoon").await.unwrap();
+    AutoTaggingService::new(&e.ctx)
+        .insert(&AutoTag {
+            name: "Animated".into(),
+            tags: BTreeSet::from([tag.id]),
+            specifications: vec![AutoTagSpecification {
+                name: "genre".into(),
+                negate: false,
+                required: false,
+                kind: AutoTaggingSpecificationKind::Genre {
+                    value: vec!["animation".into()],
+                },
+            }],
+            ..Default::default()
+        })
+        .await
+        .unwrap();
     let added = add_family_guy(
         &e,
         AddSeriesOptions {
@@ -192,6 +215,8 @@ async fn never_rescan_skips_the_scan_and_scheduled_refresh_uses_the_handler() {
     e.idle().await;
     assert!(e.command_names().contains(&"SeriesSearch".to_string()));
     assert_eq!(e.rescans.lock().unwrap().len(), 1);
+    let tagged = SeriesService::new(&e.ctx).get(added.id).await.unwrap();
+    assert!(tagged.tags.contains(&tag.id), "{:?}", tagged.tags);
 
     ConfigService::new(&e.ctx)
         .set_value("rescanafterrefresh", "Never")

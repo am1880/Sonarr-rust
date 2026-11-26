@@ -1,21 +1,21 @@
-//! `Commands` rows for the commands the series area queues
-//! (`RefreshSeries`, `MoveSeries`, `BulkMoveSeries`, searches).
+//! The commands the series area queues (`RefreshSeries`, `MoveSeries`,
+//! `BulkMoveSeries`, searches, `RescanSeries`), pushed through the
+//! application's [`CommandQueueManager`] so they run right away and show in
+//! the UI.
 //!
-//! The bodies are what upstream's `CommandQueueManager.Push` stores: every
-//! public property of the command class, camelCase, with the computed
-//! `Command` members. The commands area executes them; this module only
-//! writes and reads queued rows (duplicating a sliver of upstream's
-//! `CommandQueueManager` until the commands area exposes a queue port).
+//! [`ManagedCommandQueue`] implements the `tv` area's [`TvCommandQueue`]
+//! port on top of it; [`tv_command_to_body`] / [`tv_command_from_body`]
+//! convert between `tv`'s plain commands and the typed bodies of
+//! [`crate::services::commands::types`].
 
 use async_trait::async_trait;
-use chrono::Utc;
-use serde_json::{json, Value};
-use sonarr_db::repositories::providers::{
-    command_priority, command_status, command_trigger, CommandRepository, CommandRow,
-};
-use sqlx::SqlitePool;
+use sonarr_db::repositories::providers::{CommandRepository, CommandRow};
 
-use crate::ids::{EpisodeId, SeriesId};
+use crate::app::AppContext;
+use crate::services::commands::{
+    self as cmd, types, CommandBody, CommandModel, CommandPriority, CommandQueueManager,
+    CommandStatus,
+};
 use crate::tv::commands::{
     BulkMoveSeries, BulkMoveSeriesCommand, CommandTrigger, MoveSeriesCommand, RefreshSeriesCommand,
     TvCommand,
@@ -27,239 +27,190 @@ fn port<E: std::fmt::Display>(e: E) -> TvError {
     TvError::Port(e.to_string())
 }
 
-fn trigger_name(trigger: CommandTrigger) -> &'static str {
+/// `tv`'s trigger → the command queue's.
+pub fn queue_trigger(trigger: CommandTrigger) -> cmd::CommandTrigger {
     match trigger {
-        CommandTrigger::Unspecified => "unspecified",
-        CommandTrigger::Manual => "manual",
-        CommandTrigger::Scheduled => "scheduled",
+        CommandTrigger::Unspecified => cmd::CommandTrigger::Unspecified,
+        CommandTrigger::Manual => cmd::CommandTrigger::Manual,
+        CommandTrigger::Scheduled => cmd::CommandTrigger::Scheduled,
     }
 }
 
-fn trigger_value(trigger: CommandTrigger) -> i32 {
+/// The command queue's trigger → `tv`'s.
+pub fn tv_trigger(trigger: cmd::CommandTrigger) -> CommandTrigger {
     match trigger {
-        CommandTrigger::Unspecified => command_trigger::UNSPECIFIED,
-        CommandTrigger::Manual => command_trigger::MANUAL,
-        CommandTrigger::Scheduled => command_trigger::SCHEDULED,
+        cmd::CommandTrigger::Unspecified => CommandTrigger::Unspecified,
+        cmd::CommandTrigger::Manual => CommandTrigger::Manual,
+        cmd::CommandTrigger::Scheduled => CommandTrigger::Scheduled,
     }
 }
 
-/// The command-specific properties plus `Command`'s computed members.
-fn command_body(command: &TvCommand, trigger: CommandTrigger) -> Value {
-    let ids = |v: &[SeriesId]| v.iter().map(|i| i.get()).collect::<Vec<_>>();
-    let (mut body, update_scheduled_task, requires_disk_access, is_long_running) = match command {
-        TvCommand::RefreshSeries(c) => (
-            json!({"seriesIds": ids(&c.series_ids), "isNewSeries": c.is_new_series}),
-            c.updates_scheduled_task(),
-            false,
-            true,
-        ),
-        TvCommand::MoveSeries(c) => (
-            json!({
-                "seriesId": c.series_id.get(),
-                "sourcePath": c.source_path,
-                "destinationPath": c.destination_path,
-            }),
-            false,
-            true,
-            false,
-        ),
-        TvCommand::BulkMoveSeries(c) => (
-            json!({
-                "series": c.series.iter().map(|s| json!({
-                    "seriesId": s.series_id.get(),
-                    "sourcePath": s.source_path,
-                })).collect::<Vec<_>>(),
-                "destinationRootFolder": c.destination_root_folder,
-            }),
-            false,
-            true,
-            false,
-        ),
-        TvCommand::SeriesSearch { series_id } => {
-            (json!({"seriesId": series_id.get()}), false, false, false)
+/// The typed command body of a `tv` command.
+pub fn tv_command_to_body(command: &TvCommand) -> Result<CommandBody, cmd::CommandError> {
+    match command {
+        TvCommand::RefreshSeries(c) => CommandBody::from_typed(&types::RefreshSeries {
+            series_ids: c.series_ids.clone(),
+            is_new_series: c.is_new_series,
+        }),
+        TvCommand::MoveSeries(c) => CommandBody::from_typed(&types::MoveSeries {
+            series_id: c.series_id,
+            source_path: Some(c.source_path.clone()),
+            destination_path: Some(c.destination_path.clone()),
+        }),
+        TvCommand::BulkMoveSeries(c) => CommandBody::from_typed(&types::BulkMoveSeries {
+            series: Some(
+                c.series
+                    .iter()
+                    .map(|s| types::BulkMoveSeriesItem {
+                        series_id: s.series_id,
+                        source_path: Some(s.source_path.clone()),
+                    })
+                    .collect(),
+            ),
+            destination_root_folder: Some(c.destination_root_folder.clone()),
+        }),
+        TvCommand::SeriesSearch { series_id } => CommandBody::from_typed(&types::SeriesSearch {
+            series_id: *series_id,
+        }),
+        TvCommand::MissingEpisodeSearch { series_id } => {
+            CommandBody::from_typed(&types::MissingEpisodeSearch {
+                series_id: Some(*series_id),
+                monitored: true,
+            })
         }
-        TvCommand::MissingEpisodeSearch { series_id }
-        | TvCommand::CutoffUnmetEpisodeSearch { series_id } => (
-            json!({"seriesId": series_id.get(), "monitored": true}),
-            false,
-            false,
-            false,
-        ),
-        TvCommand::EpisodeSearch { episode_ids } => (
-            json!({"episodeIds": episode_ids.iter().map(|e| e.get()).collect::<Vec<_>>()}),
-            false,
-            false,
-            false,
-        ),
-    };
-    if let Value::Object(map) = &mut body {
-        map.insert("sendUpdatesToClient".into(), json!(true));
-        map.insert("updateScheduledTask".into(), json!(update_scheduled_task));
-        map.insert("completionMessage".into(), json!("Completed"));
-        map.insert("requiresDiskAccess".into(), json!(requires_disk_access));
-        map.insert("isExclusive".into(), json!(false));
-        map.insert("isTypeExclusive".into(), json!(false));
-        map.insert("isLongRunning".into(), json!(is_long_running));
-        map.insert("name".into(), json!(command.name()));
-        map.insert("trigger".into(), json!(trigger_name(trigger)));
-        map.insert("suppressMessages".into(), json!(false));
+        TvCommand::CutoffUnmetEpisodeSearch { series_id } => {
+            CommandBody::from_typed(&types::CutoffUnmetEpisodeSearch {
+                series_id: Some(*series_id),
+                monitored: true,
+            })
+        }
+        TvCommand::EpisodeSearch { episode_ids } => {
+            CommandBody::from_typed(&types::EpisodeSearch {
+                episode_ids: Some(episode_ids.clone()),
+            })
+        }
     }
-    body
 }
 
-/// The command-specific part of a body, for duplicate detection.
-fn identity(body: &Value) -> Value {
-    let mut body = body.clone();
-    if let Value::Object(map) = &mut body {
-        map.remove("trigger");
-        map.remove("lastExecutionTime");
-        map.remove("lastStartTime");
-        map.remove("clientUserAgent");
-    }
-    body
-}
-
-/// Queues `command` as a `Commands` row (status queued) unless an identical
-/// one is already queued, as upstream's `Push` does. Returns the row id.
-pub async fn enqueue(
-    pool: &SqlitePool,
-    command: &TvCommand,
-    trigger: CommandTrigger,
-) -> TvResult<i32> {
-    let repo = CommandRepository::new(pool);
-    let body = command_body(command, trigger);
-    let queued = repo.queued().await.map_err(port)?;
-    if let Some(existing) = queued
-        .iter()
-        .find(|c| c.name == command.name() && identity(&c.body) == identity(&body))
-    {
-        return Ok(existing.id);
-    }
-    let mut row = CommandRow {
-        id: 0,
-        name: command.name().to_string(),
-        body,
-        priority: command_priority::NORMAL,
-        status: command_status::QUEUED,
-        result: 0,
-        queued_at: Utc::now(),
-        started_at: None,
-        ended_at: None,
-        duration: None,
-        exception: None,
-        trigger: trigger_value(trigger),
-    };
-    repo.insert(&mut row).await.map_err(port)
-}
-
-fn int(v: &Value, key: &str) -> i32 {
-    v.get(key)
-        .and_then(Value::as_i64)
-        .and_then(|n| i32::try_from(n).ok())
-        .unwrap_or_default()
-}
-
-fn text(v: &Value, key: &str) -> String {
-    v.get(key)
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_string()
-}
-
-fn int_list(v: &Value, key: &str) -> Vec<i32> {
-    v.get(key)
-        .and_then(Value::as_array)
-        .map(|a| {
-            a.iter()
-                .filter_map(Value::as_i64)
-                .filter_map(|n| i32::try_from(n).ok())
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// A stored command of a kind the series area understands.
-pub fn parse_command(row: &CommandRow) -> Option<TvCommand> {
-    let b = &row.body;
-    Some(match row.name.as_str() {
-        "RefreshSeries" => TvCommand::RefreshSeries(RefreshSeriesCommand {
-            series_ids: int_list(b, "seriesIds")
-                .into_iter()
-                .map(SeriesId::new)
-                .collect(),
-            is_new_series: b
-                .get("isNewSeries")
-                .and_then(Value::as_bool)
-                .unwrap_or(false),
-        }),
-        "MoveSeries" => TvCommand::MoveSeries(MoveSeriesCommand {
-            series_id: SeriesId::new(int(b, "seriesId")),
-            source_path: text(b, "sourcePath"),
-            destination_path: text(b, "destinationPath"),
-        }),
-        "BulkMoveSeries" => TvCommand::BulkMoveSeries(BulkMoveSeriesCommand {
-            series: b
-                .get("series")
-                .and_then(Value::as_array)
-                .map(|a| {
-                    a.iter()
-                        .map(|s| BulkMoveSeries {
-                            series_id: SeriesId::new(int(s, "seriesId")),
-                            source_path: text(s, "sourcePath"),
-                        })
-                        .collect()
-                })
-                .unwrap_or_default(),
-            destination_root_folder: text(b, "destinationRootFolder"),
-        }),
-        "SeriesSearch" => TvCommand::SeriesSearch {
-            series_id: SeriesId::new(int(b, "seriesId")),
-        },
-        "MissingEpisodeSearch" => TvCommand::MissingEpisodeSearch {
-            series_id: SeriesId::new(int(b, "seriesId")),
-        },
-        "CutoffUnmetEpisodeSearch" => TvCommand::CutoffUnmetEpisodeSearch {
-            series_id: SeriesId::new(int(b, "seriesId")),
-        },
-        "EpisodeSearch" => TvCommand::EpisodeSearch {
-            episode_ids: int_list(b, "episodeIds")
-                .into_iter()
-                .map(EpisodeId::new)
-                .collect(),
-        },
+/// The `tv` command a queued body stands for, if it is one of its kinds.
+pub fn tv_command_from_body(body: &CommandBody) -> Option<TvCommand> {
+    Some(match body.name.as_str() {
+        "RefreshSeries" => {
+            let b: types::RefreshSeries = body.typed().ok()?;
+            TvCommand::RefreshSeries(RefreshSeriesCommand::new(b.series_ids, b.is_new_series))
+        }
+        "MoveSeries" => {
+            let b: types::MoveSeries = body.typed().ok()?;
+            TvCommand::MoveSeries(MoveSeriesCommand {
+                series_id: b.series_id,
+                source_path: b.source_path.unwrap_or_default(),
+                destination_path: b.destination_path.unwrap_or_default(),
+            })
+        }
+        "BulkMoveSeries" => {
+            let b: types::BulkMoveSeries = body.typed().ok()?;
+            TvCommand::BulkMoveSeries(BulkMoveSeriesCommand {
+                series: b
+                    .series
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|s| BulkMoveSeries {
+                        series_id: s.series_id,
+                        source_path: s.source_path.unwrap_or_default(),
+                    })
+                    .collect(),
+                destination_root_folder: b.destination_root_folder.unwrap_or_default(),
+            })
+        }
+        "SeriesSearch" => {
+            let b: types::SeriesSearch = body.typed().ok()?;
+            TvCommand::SeriesSearch {
+                series_id: b.series_id,
+            }
+        }
+        "MissingEpisodeSearch" => {
+            let b: types::MissingEpisodeSearch = body.typed().ok()?;
+            TvCommand::MissingEpisodeSearch {
+                series_id: b.series_id?,
+            }
+        }
+        "CutoffUnmetEpisodeSearch" => {
+            let b: types::CutoffUnmetEpisodeSearch = body.typed().ok()?;
+            TvCommand::CutoffUnmetEpisodeSearch {
+                series_id: b.series_id?,
+            }
+        }
+        "EpisodeSearch" => {
+            let b: types::EpisodeSearch = body.typed().ok()?;
+            TvCommand::EpisodeSearch {
+                episode_ids: b.episode_ids.unwrap_or_default(),
+            }
+        }
         _ => return None,
     })
 }
 
-/// [`TvCommandQueue`] over the `Commands` table.
-#[derive(Debug, Clone)]
-pub struct DbCommandQueue {
-    pool: SqlitePool,
+/// A stored `Commands` row as a `tv` command, if it is one of its kinds.
+pub fn parse_command(row: &CommandRow) -> Option<TvCommand> {
+    tv_command_from_body(&CommandBody::from_stored(&row.name, &row.body))
 }
 
-impl DbCommandQueue {
-    pub fn new(pool: &SqlitePool) -> Self {
-        Self { pool: pool.clone() }
+/// [`TvCommandQueue`] over the application's [`CommandQueueManager`].
+#[derive(Clone)]
+pub struct ManagedCommandQueue {
+    ctx: AppContext,
+}
+
+impl std::fmt::Debug for ManagedCommandQueue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ManagedCommandQueue").finish_non_exhaustive()
+    }
+}
+
+impl ManagedCommandQueue {
+    pub fn new(ctx: &AppContext) -> Self {
+        Self { ctx: ctx.clone() }
+    }
+
+    /// Pushes any typed command (normal priority).
+    pub async fn push_body(
+        &self,
+        body: CommandBody,
+        trigger: cmd::CommandTrigger,
+    ) -> TvResult<CommandModel> {
+        CommandQueueManager::for_context(&self.ctx)
+            .push(body, CommandPriority::Normal, trigger)
+            .await
+            .map_err(port)
     }
 }
 
 #[async_trait]
-impl TvCommandQueue for DbCommandQueue {
+impl TvCommandQueue for ManagedCommandQueue {
     async fn active(&self) -> TvResult<Vec<TvCommand>> {
-        let repo = CommandRepository::new(&self.pool);
-        let mut rows = repo
-            .find_by_status(command_status::QUEUED)
+        let mut active: Vec<TvCommand> = CommandQueueManager::for_context(&self.ctx)
+            .all()
+            .iter()
+            .filter(|c| matches!(c.status, CommandStatus::Queued | CommandStatus::Started))
+            .filter_map(|c| tv_command_from_body(&c.body))
+            .collect();
+        // Queued rows not loaded into memory yet (start-up, before the
+        // queue re-queues them).
+        let rows = CommandRepository::new(self.ctx.main_db().pool())
+            .queued()
             .await
             .map_err(port)?;
-        rows.extend(
-            repo.find_by_status(command_status::STARTED)
-                .await
-                .map_err(port)?,
-        );
-        Ok(rows.iter().filter_map(parse_command).collect())
+        for command in rows.iter().filter_map(parse_command) {
+            if !active.contains(&command) {
+                active.push(command);
+            }
+        }
+        Ok(active)
     }
 
     async fn push(&self, command: TvCommand, trigger: CommandTrigger) -> TvResult<()> {
-        enqueue(&self.pool, &command, trigger).await.map(|_| ())
+        let body = tv_command_to_body(&command).map_err(port)?;
+        self.push_body(body, queue_trigger(trigger)).await?;
+        Ok(())
     }
 }

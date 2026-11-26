@@ -8,7 +8,9 @@
 //! that logic publishes the way upstream's handlers do (`SeriesAddedHandler`
 //! and `SeriesEditedService` queue `RefreshSeries`).
 
+pub mod auto_tagging;
 pub mod commands;
+pub mod events;
 pub mod mapping;
 pub mod media_covers;
 pub mod naming;
@@ -42,11 +44,12 @@ use crate::tv::handlers::{refresh_command_for_edit, refresh_commands_for_added};
 use crate::tv::mapping::{map_series, metadata_language_code};
 use crate::tv::monitoring::{EpisodeMonitoredService, MonitoringOptions};
 use crate::tv::path_builder::SeriesPathBuilder;
-use crate::tv::ports::{SeriesStore, SeriesTranslationStore, TvCommandQueue};
+use crate::tv::ports::{SeriesStore, SeriesTranslationStore, TvCommandQueue, TvEventSink};
 use crate::tv::stats::{map_all_series_statistics, map_series_statistics, SeriesStatistics};
 use crate::tv::TvError;
 
-pub use commands::DbCommandQueue;
+pub use auto_tagging::DbAutoTagger;
+pub use commands::ManagedCommandQueue;
 pub use root_folders::{RootFolder, RootFolderService, UnmappedFolder};
 pub use stores::{
     best_root_folder, CollectingEvents, DbEpisodeStore, DbRootFolders, DbSeriesStore,
@@ -223,26 +226,46 @@ impl SeriesService {
 
     /// The `tv::SeriesService` over the database, with the events it
     /// publishes collected in `events`.
-    async fn tv_service(
+    pub async fn tv_service(
         &self,
         events: &CollectingEvents,
+    ) -> SeriesResult<Arc<crate::tv::series_service::SeriesService>> {
+        self.tv_service_with(Arc::new(events.clone())).await
+    }
+
+    /// The `tv::SeriesService` over the database (auto tagging from the
+    /// stored rules, commands through the command queue) publishing to
+    /// `events`.
+    pub async fn tv_service_with(
+        &self,
+        events: Arc<dyn TvEventSink>,
     ) -> SeriesResult<Arc<crate::tv::series_service::SeriesService>> {
         let pool = self.pool();
         let root_folders = Arc::new(DbRootFolders::new(pool));
         Ok(Arc::new(crate::tv::series_service::SeriesService {
             series: Arc::new(DbSeriesStore::new(pool)),
             episodes: Arc::new(DbEpisodeStore::new(pool)),
-            tagger: Arc::new(NoAutoTagging),
-            commands: Arc::new(DbCommandQueue::new(pool)),
-            events: Arc::new(events.clone()),
+            tagger: Arc::new(DbAutoTagger::new(&self.ctx)),
+            commands: Arc::new(ManagedCommandQueue::new(&self.ctx)),
+            events,
             path_builder: SeriesPathBuilder::new(self.namer().await?.into_arc(), root_folders),
         }))
+    }
+
+    /// The metadata source this service uses.
+    pub fn metadata(&self) -> Arc<dyn SeriesMetadataSource> {
+        self.metadata.clone()
+    }
+
+    /// The series folder namer from the stored naming config.
+    pub async fn folder_namer(&self) -> SeriesResult<naming::ConfigNamer> {
+        self.namer().await
     }
 
     /// Upstream's handlers of the events the `tv` services published:
     /// `SeriesAddedHandler` / `SeriesEditedService` queue refreshes.
     async fn handle_events(&self, events: &CollectingEvents) -> SeriesResult<()> {
-        let queue = DbCommandQueue::new(self.pool());
+        let queue = ManagedCommandQueue::new(&self.ctx);
         for event in events.take() {
             let commands = match &event {
                 TvEvent::SeriesAdded(s) => refresh_commands_for_added(&[s.id]),
@@ -819,9 +842,22 @@ impl SeriesService {
             path: recycle,
             cleanup_days,
         };
+        let remaining = self.store().all_paths().await?;
         for s in &series {
             let covers = media_covers::series_cover_folder(&self.ctx, s.id.get());
-            if delete_files && !s.path.trim().is_empty() {
+            // `MediaFileDeletionService`: never delete a folder another
+            // series lives in.
+            let shared = remaining.iter().any(|(id, p)| {
+                *id != s.id
+                    && (crate::disk::path_ext::is_parent_path(&s.path, p)
+                        || crate::disk::path_ext::path_equals(&s.path, p))
+            });
+            if delete_files && shared {
+                tracing::error!(
+                    "Series path: '{}' is a parent of or the same as another series, not deleting files.",
+                    s.path
+                );
+            } else if delete_files && !s.path.trim().is_empty() {
                 let path = s.path.clone();
                 let settings = settings.clone();
                 let result = tokio::task::spawn_blocking(move || {

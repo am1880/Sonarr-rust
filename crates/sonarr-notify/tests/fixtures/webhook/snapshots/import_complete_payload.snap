@@ -122,8 +122,10 @@ expression: "json(&builder().import_complete(&fixtures::import_complete()))"
   "downloadClientType": "SABnzbd",
   "downloadId": "SABnzbd_nzo_abc",
   "release": {
-    "indexerFlags": [],
-    "releaseType": "unknown"
+    "indexerFlags": [
+      "Freeleech"
+    ],
+    "releaseType": "singleEpisode"
   },
   "fileCount": 2,
   "sourcePath": "/downloads/complete/The.Office.S02",

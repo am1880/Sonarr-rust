@@ -108,7 +108,10 @@ mod tests {
 
     #[test]
     fn strips_resize_suffix() {
-        assert_eq!(without_size("poster-500.jpg").as_deref(), Some("poster.jpg"));
+        assert_eq!(
+            without_size("poster-500.jpg").as_deref(),
+            Some("poster.jpg")
+        );
         assert_eq!(without_size("poster.jpg"), None);
         assert_eq!(without_size("clear-logo.png"), None);
     }

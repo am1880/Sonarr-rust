@@ -38,7 +38,9 @@ async fn list(State(state): State<AppState>) -> ApiResult<ApiJson<Vec<RootFolder
         .all_with_unmapped_folders()
         .await
         .map_err(api_error)?;
-    Ok(ApiJson::ok(folders.iter().map(root_folder_resource).collect()))
+    Ok(ApiJson::ok(
+        folders.iter().map(root_folder_resource).collect(),
+    ))
 }
 
 async fn get_by_id(

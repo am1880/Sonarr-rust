@@ -21,9 +21,7 @@ use crate::resources::mappers::{
     episode_file_resource, episode_resource, media_cover, series_resource, EpisodeFileExtras,
     MediaInfoFormats,
 };
-use crate::resources::{
-    CustomFormatResource, EpisodeFileResource, EpisodeResource, SortDirection,
-};
+use crate::resources::{CustomFormatResource, EpisodeFileResource, EpisodeResource, SortDirection};
 
 /// SignalR resource name of episodes.
 pub const EPISODE: &str = "episode";
@@ -77,7 +75,10 @@ fn media_info_formats(file: &EpisodeFile) -> Option<MediaInfoFormats> {
     Some(MediaInfoFormats {
         audio_channels: mif::format_audio_channels(primary),
         audio_codec: some(mif::format_audio_codec(primary, scene_name)),
-        video_codec: some(mif::format_video_codec(Some(mi), file.scene_name.as_deref())),
+        video_codec: some(mif::format_video_codec(
+            Some(mi),
+            file.scene_name.as_deref(),
+        )),
         video_dynamic_range: some(mif::format_video_dynamic_range(mi)),
         video_dynamic_range_type: some(mif::format_video_dynamic_range_type(mi)),
     })
@@ -122,9 +123,8 @@ pub async fn file_resources(
     let mut series: BTreeMap<SeriesId, Series> = BTreeMap::new();
     let mut out = Vec::with_capacity(files.len());
     for file in files {
-        if !series.contains_key(&file.series_id) {
-            let s = service.series(file.series_id).await?;
-            series.insert(file.series_id, s);
+        if let std::collections::btree_map::Entry::Vacant(entry) = series.entry(file.series_id) {
+            entry.insert(service.series(file.series_id).await?);
         }
         if let Some(s) = series.get(&file.series_id) {
             out.push(file_resource(file, s, &calc));
@@ -240,8 +240,14 @@ pub async fn episode_resource_with(
 
 /// Broadcasts episodes as `GetResourceById` would build them.
 pub async fn publish_episodes(ctx: &AppContext, episodes: &[Episode]) -> ApiResult<()> {
-    let resources =
-        episode_resources(ctx, episodes, BTreeMap::new(), BTreeMap::new(), Includes::ALL).await?;
+    let resources = episode_resources(
+        ctx,
+        episodes,
+        BTreeMap::new(),
+        BTreeMap::new(),
+        Includes::ALL,
+    )
+    .await?;
     for r in &resources {
         publish(ctx, EPISODE, ResourceAction::Updated, r);
     }

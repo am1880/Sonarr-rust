@@ -182,7 +182,11 @@ impl EpisodeService {
         air_date: &str,
         part: Option<i32>,
     ) -> EpisodeResult<Option<Episode>> {
-        let episodes = Self::map(self.repo().find_by_air_date(series_id.get(), air_date).await?);
+        let episodes = Self::map(
+            self.repo()
+                .find_by_air_date(series_id.get(), air_date)
+                .await?,
+        );
         Ok(find_one_by_air_date(&episodes, air_date, part)?.cloned())
     }
 

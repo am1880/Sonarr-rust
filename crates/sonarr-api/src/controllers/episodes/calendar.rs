@@ -52,9 +52,7 @@ fn today() -> DateTime<Utc> {
 fn date_param(q: &QueryParams, key: &str) -> ApiResult<Option<DateTime<Utc>>> {
     match q.get(key).map(str::trim) {
         None | Some("") => Ok(None),
-        Some(v) => parse_utc(v)
-            .map(Some)
-            .ok_or_else(|| invalid_value(key, v)),
+        Some(v) => parse_utc(v).map(Some).ok_or_else(|| invalid_value(key, v)),
     }
 }
 
@@ -202,7 +200,10 @@ pub fn ical_feed(
     push_line(&mut out, &format!("NAME:{name}"));
     push_line(&mut out, &format!("X-WR-CALNAME:{name}"));
 
-    let mut ordered: Vec<&Episode> = episodes.iter().filter(|e| e.air_date_utc.is_some()).collect();
+    let mut ordered: Vec<&Episode> = episodes
+        .iter()
+        .filter(|e| e.air_date_utc.is_some())
+        .collect();
     ordered.sort_by_key(|e| e.air_date_utc);
 
     for episode in ordered {

@@ -168,7 +168,9 @@ async fn editor(
         }
     }
     if files.is_empty() {
-        return Err(ApiError::InvalidOperation("Sequence contains no elements".into()));
+        return Err(ApiError::InvalidOperation(
+            "Sequence contains no elements".into(),
+        ));
     }
     service.update_many(&files).await?;
     let resources = file_resources(ctx, &files).await?;
@@ -229,7 +231,9 @@ async fn bulk_update(
         }
     }
     if files.is_empty() {
-        return Err(ApiError::InvalidOperation("Sequence contains no elements".into()));
+        return Err(ApiError::InvalidOperation(
+            "Sequence contains no elements".into(),
+        ));
     }
     service.update_many(&files).await?;
     let resources = file_resources(ctx, &files).await?;

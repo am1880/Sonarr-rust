@@ -143,7 +143,11 @@ async fn episodes_round_trip_and_queries() {
         remote_url: Some("http://img/1.jpg".into()),
     }];
     let inserted = service
-        .insert_many(&[e1, episode(series, 1, 2, "Second", 3), episode(series, 2, 1, "Next", 1)])
+        .insert_many(&[
+            e1,
+            episode(series, 1, 2, "Second", 3),
+            episode(series, 2, 1, "Next", 1),
+        ])
         .await
         .unwrap();
     assert!(inserted.iter().all(|e| e.id.get() > 0));
@@ -154,7 +158,13 @@ async fn episodes_round_trip_and_queries() {
     assert_eq!(service.by_season(series, 1).await.unwrap().len(), 2);
 
     let missing = service.get(EpisodeId::new(999)).await.unwrap_err();
-    assert!(matches!(missing, EpisodeError::NotFound { entity: "Episode", id: 999 }));
+    assert!(matches!(
+        missing,
+        EpisodeError::NotFound {
+            entity: "Episode",
+            id: 999
+        }
+    ));
     assert_eq!(missing.to_string(), "Episode with ID 999 does not exist");
 
     let unmonitored = service
@@ -204,10 +214,18 @@ async fn finder_by_title_and_air_date_part() {
         .unwrap();
     assert_eq!(part2.episode_number, 2);
     assert_eq!(
-        ports.find_episode(series, 1, 2).await.unwrap().unwrap().title,
+        ports
+            .find_episode(series, 1, 2)
+            .await
+            .unwrap()
+            .unwrap()
+            .title,
         "Aftermath"
     );
-    assert_eq!(EpisodeStore::by_series(&ports, series).await.unwrap().len(), 2);
+    assert_eq!(
+        EpisodeStore::by_series(&ports, series).await.unwrap().len(),
+        2
+    );
 }
 
 #[tokio::test]
@@ -218,17 +236,27 @@ async fn calendar_range_respects_monitoring() {
     let mut unmonitored = episode(series, 1, 2, "B", 1);
     unmonitored.monitored = false;
     service
-        .insert_many(&[episode(series, 1, 1, "A", 2), unmonitored, episode(series, 0, 1, "Special", 1)])
+        .insert_many(&[
+            episode(series, 1, 1, "A", 2),
+            unmonitored,
+            episode(series, 0, 1, "Special", 1),
+        ])
         .await
         .unwrap();
     let start = Utc.with_ymd_and_hms(2023, 12, 25, 0, 0, 0).unwrap();
     let end = Utc.with_ymd_and_hms(2024, 1, 2, 0, 0, 0).unwrap();
     let monitored = service.between_dates(start, end, false).await.unwrap();
     assert_eq!(
-        monitored.iter().map(|e| e.title.as_str()).collect::<Vec<_>>(),
+        monitored
+            .iter()
+            .map(|e| e.title.as_str())
+            .collect::<Vec<_>>(),
         vec!["A", "Special"]
     );
-    assert_eq!(service.between_dates(start, end, true).await.unwrap().len(), 3);
+    assert_eq!(
+        service.between_dates(start, end, true).await.unwrap().len(),
+        3
+    );
 }
 
 #[tokio::test]
@@ -248,18 +276,31 @@ async fn wanted_missing_and_cutoff_unmet() {
         .unwrap();
     let files = EpisodeFileService::new(&ctx);
     let low = files
-        .add(&file(series, "Season 1/low.mkv", Quality::SDTV, "Show.S01E01.SDTV.x264-GRP"))
+        .add(&file(
+            series,
+            "Season 1/low.mkv",
+            Quality::SDTV,
+            "Show.S01E01.SDTV.x264-GRP",
+        ))
         .await
         .unwrap();
     let high = files
-        .add(&file(series, "Season 1/high.mkv", Quality::BLURAY_1080P, "Show.S01E02.1080p.BluRay.x265-GRP"))
+        .add(&file(
+            series,
+            "Season 1/high.mkv",
+            Quality::BLURAY_1080P,
+            "Show.S01E02.1080p.BluRay.x265-GRP",
+        ))
         .await
         .unwrap();
     link(&ctx, &episodes[0], low.id).await;
     link(&ctx, &episodes[1], high.id).await;
 
     let spec = PagingSpec::new(1, 10, "episodes.airDateUtc", SortDirection::Ascending);
-    let page = service.missing(&spec, MonitoredFilter::Monitored).await.unwrap();
+    let page = service
+        .missing(&spec, MonitoredFilter::Monitored)
+        .await
+        .unwrap();
     assert_eq!(page.total_records, 1);
     assert_eq!(page.records[0].episode.title, "Missing");
     assert_eq!(page.records[0].series.title, "Show");
@@ -272,7 +313,10 @@ async fn wanted_missing_and_cutoff_unmet() {
         0
     );
 
-    let cutoff = service.cutoff_unmet(&spec, MonitoredFilter::Monitored).await.unwrap();
+    let cutoff = service
+        .cutoff_unmet(&spec, MonitoredFilter::Monitored)
+        .await
+        .unwrap();
     assert_eq!(cutoff.total_records, 1);
     assert_eq!(cutoff.records[0].episode.title, "Low");
     assert_eq!(
@@ -327,7 +371,10 @@ async fn file_queries_updates_and_ports() {
     files.update(&f).await.unwrap();
     assert_eq!(files.get(f.id).await.unwrap(), f);
     assert_eq!(
-        files.get_many(&[f.id, EpisodeFileId::new(77)]).await.unwrap(),
+        files
+            .get_many(&[f.id, EpisodeFileId::new(77)])
+            .await
+            .unwrap(),
         vec![f.clone()]
     );
 
@@ -406,7 +453,10 @@ async fn delete_refuses_when_root_folder_is_missing() {
 
     // Upstream still removes the record of a file missing from disk.
     files
-        .delete_record(&f, sonarr_core::services::episodes::DeleteMediaFileReason::MissingFromDisk)
+        .delete_record(
+            &f,
+            sonarr_core::services::episodes::DeleteMediaFileReason::MissingFromDisk,
+        )
         .await
         .unwrap();
     assert!(files.find(f.id).await.unwrap().is_none());

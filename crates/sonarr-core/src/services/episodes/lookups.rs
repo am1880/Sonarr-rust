@@ -137,10 +137,12 @@ async fn config_value(pool: &SqlitePool, key: &str) -> EpisodeResult<Option<Stri
 
 /// `AutoUnmonitorPreviouslyDownloadedEpisodes` (default false).
 pub async fn auto_unmonitor_previously_downloaded(pool: &SqlitePool) -> EpisodeResult<bool> {
-    Ok(config_value(pool, "autounmonitorpreviouslydownloadedepisodes")
-        .await?
-        .and_then(|v| parse_bool_text(&v))
-        .unwrap_or(false))
+    Ok(
+        config_value(pool, "autounmonitorpreviouslydownloadedepisodes")
+            .await?
+            .and_then(|v| parse_bool_text(&v))
+            .unwrap_or(false),
+    )
 }
 
 /// `RecycleBin` and `RecycleBinCleanupDays` (default 7).

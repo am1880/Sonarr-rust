@@ -14,9 +14,7 @@ use sonarr_db::repositories::profiles::{CustomFormatRow, QualityProfileRow};
 use sonarr_parser::{IndexerFlags, Language, Quality, QualityModel, ReleaseType, Revision};
 
 use crate::custom_formats::Specification;
-use crate::ids::{
-    CustomFormatId, EpisodeFileId, EpisodeId, QualityProfileId, SeriesId, TagId,
-};
+use crate::ids::{CustomFormatId, EpisodeFileId, EpisodeId, QualityProfileId, SeriesId, TagId};
 use crate::models::{
     CustomFormat, Episode, EpisodeFile, NewItemMonitorType, ProfileFormatItem, QualityProfile,
     Series, SeriesStatus, SeriesType,
@@ -229,8 +227,7 @@ pub fn series_from_row(row: &SeriesRow) -> Series {
         added: row.added,
         first_aired: row.first_aired,
         last_aired: row.last_aired,
-        original_language: Language::find_by_id(row.original_language)
-            .unwrap_or(Language::UNKNOWN),
+        original_language: Language::find_by_id(row.original_language).unwrap_or(Language::UNKNOWN),
         original_country: row.original_country.clone(),
         original_title: row.original_title.clone(),
         clean_original_title: row.clean_original_title.clone(),

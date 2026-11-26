@@ -1,0 +1,17 @@
+---
+source: crates/sonarr-api/src/resources/snapshot_tests.rs
+expression: res
+---
+{
+  "id": 8,
+  "quality": {
+    "id": 3,
+    "name": "WEBDL-1080p",
+    "source": "web",
+    "resolution": 1080
+  },
+  "title": "WEBDL-1080p",
+  "weight": 15,
+  "minSize": 4.0,
+  "preferredSize": 95.0
+}

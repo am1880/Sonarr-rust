@@ -1,0 +1,17 @@
+---
+source: crates/sonarr-api/src/resources/snapshot_tests.rs
+expression: "ImportListResource::default()"
+---
+{
+  "enableAutomaticAdd": false,
+  "searchForMissingEpisodes": false,
+  "shouldMonitor": "unknown",
+  "monitorNewItems": "all",
+  "qualityProfileId": 0,
+  "seriesType": "standard",
+  "seasonFolder": false,
+  "listType": "program",
+  "listOrder": 0,
+  "minRefreshInterval": "00:00:00",
+  "tagExisting": "none"
+}

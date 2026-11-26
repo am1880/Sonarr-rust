@@ -1,0 +1,5 @@
+---
+source: crates/sonarr-api/src/resources/snapshot_tests.rs
+expression: "TagResource::default()"
+---
+{}

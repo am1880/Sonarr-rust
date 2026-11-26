@@ -1,0 +1,10 @@
+---
+source: crates/sonarr-api/src/resources/snapshot_tests.rs
+expression: "UiConfigResource::default()"
+---
+{
+  "firstDayOfWeek": 0,
+  "showRelativeDates": false,
+  "enableColorImpairedMode": false,
+  "uiLanguage": 0
+}

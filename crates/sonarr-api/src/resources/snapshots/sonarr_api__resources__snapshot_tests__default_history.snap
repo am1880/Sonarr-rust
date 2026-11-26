@@ -1,0 +1,12 @@
+---
+source: crates/sonarr-api/src/resources/snapshot_tests.rs
+expression: "HistoryResource::default()"
+---
+{
+  "episodeId": 0,
+  "seriesId": 0,
+  "customFormatScore": 0,
+  "qualityCutoffNotMet": false,
+  "date": "1970-01-01T00:00:00Z",
+  "eventType": "unknown"
+}

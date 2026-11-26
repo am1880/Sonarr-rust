@@ -1,0 +1,10 @@
+---
+source: crates/sonarr-api/src/resources/snapshot_tests.rs
+expression: "UpdateResource::default()"
+---
+{
+  "releaseDate": "1970-01-01T00:00:00Z",
+  "installed": false,
+  "installable": false,
+  "latest": false
+}

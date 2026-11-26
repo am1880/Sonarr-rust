@@ -1,0 +1,26 @@
+---
+source: crates/sonarr-api/src/resources/snapshot_tests.rs
+expression: "&list[..4]"
+---
+[
+  {
+    "id": -2,
+    "name": "Original",
+    "nameLower": "original"
+  },
+  {
+    "id": 0,
+    "name": "Unknown",
+    "nameLower": "unknown"
+  },
+  {
+    "id": 26,
+    "name": "Arabic",
+    "nameLower": "arabic"
+  },
+  {
+    "id": 47,
+    "name": "Azerbaijani",
+    "nameLower": "azerbaijani"
+  }
+]

@@ -1,0 +1,8 @@
+---
+source: crates/sonarr-api/src/resources/snapshot_tests.rs
+expression: "custom_format_resource(&bare, false, &describe)"
+---
+{
+  "id": 0,
+  "name": "x264"
+}

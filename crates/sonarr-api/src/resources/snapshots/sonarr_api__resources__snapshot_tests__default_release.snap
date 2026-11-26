@@ -1,0 +1,32 @@
+---
+source: crates/sonarr-api/src/resources/snapshot_tests.rs
+expression: "ReleaseResource::default()"
+---
+{
+  "qualityWeight": 0,
+  "age": 0,
+  "ageHours": 0.0,
+  "ageMinutes": 0.0,
+  "size": 0,
+  "indexerId": 0,
+  "fullSeason": false,
+  "sceneSource": false,
+  "seasonNumber": 0,
+  "languageWeight": 0,
+  "approved": false,
+  "temporarilyRejected": false,
+  "rejected": false,
+  "tvdbId": 0,
+  "tvRageId": 0,
+  "publishDate": "1970-01-01T00:00:00Z",
+  "episodeRequested": false,
+  "downloadAllowed": false,
+  "releaseWeight": 0,
+  "customFormatScore": 0,
+  "protocol": "unknown",
+  "indexerFlags": 0,
+  "isDaily": false,
+  "isAbsoluteNumbering": false,
+  "isPossibleSpecialEpisode": false,
+  "special": false
+}

@@ -1,0 +1,15 @@
+---
+source: crates/sonarr-api/src/resources/snapshot_tests.rs
+expression: "QueueResource::default()"
+---
+{
+  "customFormatScore": 0,
+  "size": 0.0,
+  "status": "unknown",
+  "trackedDownloadStatus": "ok",
+  "trackedDownloadState": "downloading",
+  "protocol": "unknown",
+  "downloadClientHasPostImportCategory": false,
+  "episodeHasFile": false,
+  "sizeleft": 0.0
+}

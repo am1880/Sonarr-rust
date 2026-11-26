@@ -1,0 +1,33 @@
+---
+source: crates/sonarr-api/src/resources/snapshot_tests.rs
+expression: "NotificationResource::default()"
+---
+{
+  "onGrab": false,
+  "onDownload": false,
+  "onUpgrade": false,
+  "onImportComplete": false,
+  "onRename": false,
+  "onSeriesAdd": false,
+  "onSeriesDelete": false,
+  "onEpisodeFileDelete": false,
+  "onEpisodeFileDeleteForUpgrade": false,
+  "onHealthIssue": false,
+  "includeHealthWarnings": false,
+  "onHealthRestored": false,
+  "onApplicationUpdate": false,
+  "onManualInteractionRequired": false,
+  "supportsOnGrab": false,
+  "supportsOnDownload": false,
+  "supportsOnUpgrade": false,
+  "supportsOnImportComplete": false,
+  "supportsOnRename": false,
+  "supportsOnSeriesAdd": false,
+  "supportsOnSeriesDelete": false,
+  "supportsOnEpisodeFileDelete": false,
+  "supportsOnEpisodeFileDeleteForUpgrade": false,
+  "supportsOnHealthIssue": false,
+  "supportsOnHealthRestored": false,
+  "supportsOnApplicationUpdate": false,
+  "supportsOnManualInteractionRequired": false
+}

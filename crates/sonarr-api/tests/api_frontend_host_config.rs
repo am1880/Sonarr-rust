@@ -49,7 +49,9 @@ async fn get_returns_config_without_password() {
     assert_eq!(v["proxyBypassLocalAddresses"], true);
 
     UserService::new(&t.db).add("Admin", "pw").await.unwrap();
-    let v = send(&t.router, api("GET", "/api/v3/config/host/1", None)).await.json();
+    let v = send(&t.router, api("GET", "/api/v3/config/host/1", None))
+        .await
+        .json();
     assert_eq!(v["username"], "admin");
     assert_eq!(v["password"], "********", "the hash is never returned");
 
@@ -61,7 +63,9 @@ async fn get_returns_config_without_password() {
 #[tokio::test]
 async fn first_run_put_enables_forms_and_creates_the_user() {
     let t = app(config(), true).await;
-    let mut v = send(&t.router, api("GET", "/api/v3/config/host", None)).await.json();
+    let mut v = send(&t.router, api("GET", "/api/v3/config/host", None))
+        .await
+        .json();
     v["authenticationMethod"] = json!("forms");
     v["username"] = json!("Admin");
     v["password"] = json!("hunter22");
@@ -90,7 +94,9 @@ async fn first_run_put_enables_forms_and_creates_the_user() {
     );
 
     // The live config switched to Forms: status reports it, pages need login.
-    let status = send(&t.router, api("GET", "/api/v3/system/status", None)).await.json();
+    let status = send(&t.router, api("GET", "/api/v3/system/status", None))
+        .await
+        .json();
     assert_eq!(status["authentication"], "forms");
     assert_eq!(send(&t.router, get("/")).await.status, StatusCode::FOUND);
 
@@ -117,7 +123,9 @@ async fn first_run_put_enables_forms_and_creates_the_user() {
 #[tokio::test]
 async fn validation_rules() {
     let t = app(config(), true).await;
-    let base = send(&t.router, api("GET", "/api/v3/config/host", None)).await.json();
+    let base = send(&t.router, api("GET", "/api/v3/config/host", None))
+        .await
+        .json();
     let check = |field: &str, value: Value, property: &str, message: &str| {
         let mut v = base.clone();
         v[field] = value;
@@ -146,7 +154,8 @@ async fn validation_rules() {
                 .as_array()
                 .unwrap()
                 .iter()
-                .any(|e| e["propertyName"] == property.as_str() && e["errorMessage"] == message.as_str()),
+                .any(|e| e["propertyName"] == property.as_str()
+                    && e["errorMessage"] == message.as_str()),
             "{property}: {errors}"
         );
     }

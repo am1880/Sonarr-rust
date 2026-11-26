@@ -8,11 +8,28 @@
 #   docker buildx build --platform linux/amd64,linux/arm64 -t ghcr.io/am1880/sonarr .
 #
 # The binary is cross-compiled on the build host (no emulation) to a static
-# musl executable with cargo-zigbuild; only the small runtime stage runs on
-# the target platform.
+# musl executable with cargo-zigbuild, and the web UI (upstream's v4
+# frontend, see frontend/README.md) is built once on the build host too;
+# only the small runtime stage runs on the target platform.
 
 ARG RUST_VERSION=1.97
 ARG ALPINE_VERSION=3.22
+ARG NODE_VERSION=20
+
+# ---------------------------------------------------------------------------
+# UI: upstream's webpack production build (platform independent)
+# ---------------------------------------------------------------------------
+FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-alpine AS ui
+
+WORKDIR /src/frontend
+COPY frontend/package.json frontend/yarn.lock frontend/.yarnrc ./
+RUN --mount=type=cache,target=/usr/local/share/.cache/yarn,sharing=locked \
+    yarn install --frozen-lockfile --network-timeout 600000
+COPY frontend/ ./
+# Source maps are left out of the image to keep it small.
+RUN yarn build --env production \
+ && find _output/UI -name '*.map' -delete \
+ && test -f _output/UI/index.html && test -f _output/UI/login.html
 
 # ---------------------------------------------------------------------------
 # Build: static musl binary for $TARGETARCH
@@ -78,6 +95,8 @@ RUN apk add --no-cache ca-certificates tzdata su-exec shadow tini \
  && chown abc:abc /config
 
 COPY --from=build /out/sonarr /app/sonarr/bin/sonarr
+# Upstream's layout: the UI folder next to the binary (<startup folder>/UI).
+COPY --from=ui /src/frontend/_output/UI /app/sonarr/bin/UI
 COPY --chmod=0755 docker/entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 COPY --chmod=0755 docker/healthcheck.sh /usr/local/bin/docker-healthcheck
 

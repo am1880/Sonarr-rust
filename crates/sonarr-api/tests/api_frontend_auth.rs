@@ -39,7 +39,10 @@ fn cookie_pair(set_cookie: &str) -> String {
 
 async fn with_user(url_base: &str) -> TestApp {
     let t = app(forms(url_base), true).await;
-    UserService::new(&t.db).add("Admin", "s3cret").await.unwrap();
+    UserService::new(&t.db)
+        .add("Admin", "s3cret")
+        .await
+        .unwrap();
     t
 }
 
@@ -48,7 +51,10 @@ async fn failed_login_redirects_back_with_login_failed() {
     let t = with_user("").await;
     let r = send(
         &t.router,
-        login("/login?returnUrl=/series", "username=admin&password=wrong&rememberMe=on"),
+        login(
+            "/login?returnUrl=/series",
+            "username=admin&password=wrong&rememberMe=on",
+        ),
     )
     .await;
     assert_eq!(r.status, StatusCode::FOUND);
@@ -61,7 +67,11 @@ async fn failed_login_redirects_back_with_login_failed() {
     // Unknown user / empty fields fail the same way.
     for form in ["username=nobody&password=s3cret", "username=&password=", ""] {
         let r = send(&t.router, login("/login", form)).await;
-        assert_eq!(r.header("location"), Some("/login?returnUrl=&loginFailed=true"), "{form}");
+        assert_eq!(
+            r.header("location"),
+            Some("/login?returnUrl=&loginFailed=true"),
+            "{form}"
+        );
     }
 }
 
@@ -72,7 +82,10 @@ async fn login_sets_cookie_and_grants_ui_access_until_logout() {
 
     let r = send(
         &t.router,
-        login("/login?returnUrl=%2Fseries", "username=ADMIN&password=s3cret"),
+        login(
+            "/login?returnUrl=%2Fseries",
+            "username=ADMIN&password=s3cret",
+        ),
     )
     .await;
     assert_eq!(r.status, StatusCode::FOUND);
@@ -82,7 +95,10 @@ async fn login_sets_cookie_and_grants_ui_access_until_logout() {
     let set = &cookies[0];
     assert!(set.starts_with("SonarrAuth="), "{set}");
     assert!(set.ends_with("; path=/; samesite=lax; httponly"), "{set}");
-    assert!(!set.contains("expires"), "not persistent without rememberMe: {set}");
+    assert!(
+        !set.contains("expires"),
+        "not persistent without rememberMe: {set}"
+    );
 
     let cookie = cookie_pair(set);
     let page = send(&t.router, with_cookie("/series", &cookie)).await;
@@ -97,9 +113,17 @@ async fn login_sets_cookie_and_grants_ui_access_until_logout() {
 
     // Tampered or foreign cookies are rejected.
     let tampered = format!("{cookie}x");
-    assert_eq!(send(&t.router, with_cookie("/", &tampered)).await.status, StatusCode::FOUND);
     assert_eq!(
-        send(&t.router, with_cookie("/", "SonarrAuth=CfDJ8upstream-data-protection")).await.status,
+        send(&t.router, with_cookie("/", &tampered)).await.status,
+        StatusCode::FOUND
+    );
+    assert_eq!(
+        send(
+            &t.router,
+            with_cookie("/", "SonarrAuth=CfDJ8upstream-data-protection")
+        )
+        .await
+        .status,
         StatusCode::FOUND
     );
 
@@ -137,7 +161,10 @@ async fn remember_me_makes_a_persistent_cookie_and_url_base_scopes_it() {
         let r = send(
             &t.router,
             login(
-                &format!("/tv/login?returnUrl={}", sonarr_api::auth::percent_encode(ret)),
+                &format!(
+                    "/tv/login?returnUrl={}",
+                    sonarr_api::auth::percent_encode(ret)
+                ),
                 "username=admin&password=s3cret",
             ),
         )
@@ -162,7 +189,11 @@ async fn https_requests_get_secure_cookies() {
         .body(Body::from("username=admin&password=s3cret"))
         .unwrap();
     let r = send(&t.router, req).await;
-    assert!(r.set_cookies()[0].contains("; secure;"), "{:?}", r.set_cookies());
+    assert!(
+        r.set_cookies()[0].contains("; secure;"),
+        "{:?}",
+        r.set_cookies()
+    );
 }
 
 #[tokio::test]
@@ -170,9 +201,15 @@ async fn login_is_refused_when_authentication_is_none() {
     let mut c = forms("");
     c.authentication_method = AuthenticationType::None;
     let t = app(c, true).await;
-    UserService::new(&t.db).add("admin", "s3cret").await.unwrap();
+    UserService::new(&t.db)
+        .add("admin", "s3cret")
+        .await
+        .unwrap();
     let r = send(&t.router, login("/login", "username=admin&password=s3cret")).await;
-    assert_eq!(r.header("location"), Some("/login?returnUrl=&loginFailed=true"));
+    assert_eq!(
+        r.header("location"),
+        Some("/login?returnUrl=&loginFailed=true")
+    );
 }
 
 #[tokio::test]

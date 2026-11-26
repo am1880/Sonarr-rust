@@ -40,7 +40,9 @@ pub fn routes() -> Router<AppState> {
         .route("/config/host/{id}", get(get_by_id).put(save_host_config))
 }
 
-fn store(frontend: &Option<Extension<Arc<Frontend>>>) -> ApiResult<Arc<dyn super::HostConfigStore>> {
+fn store(
+    frontend: &Option<Extension<Arc<Frontend>>>,
+) -> ApiResult<Arc<dyn super::HostConfigStore>> {
     frontend
         .as_ref()
         .and_then(|f| f.host_config().cloned())
@@ -176,7 +178,10 @@ pub fn to_dictionary(r: &HostConfigResource) -> BTreeMap<String, String> {
     put("UrlBase", r.url_base.clone());
     put("TrustedNetworks", r.trusted_networks.clone());
     put("InstanceName", r.instance_name.clone());
-    put("UpdateAutomatically", Some(dotnet_bool(r.update_automatically)));
+    put(
+        "UpdateAutomatically",
+        Some(dotnet_bool(r.update_automatically)),
+    );
     put("UpdateMechanism", Some(pascal(r.update_mechanism.as_str())));
     put("UpdateScriptPath", r.update_script_path.clone());
     put(
@@ -637,7 +642,13 @@ mod tests {
         assert!(is_valid_url_base("/sonarr") && is_valid_url_base(""));
         assert!(!is_valid_url_base("http://host"));
         assert!(!is_valid_url_base("/https://host"));
-        assert_eq!(normalize_network_list(" 10.0.0.0/8 ,, 1.2.3.4"), "10.0.0.0/8, 1.2.3.4");
-        assert_eq!(pascal("disabledForLocalAddresses"), "DisabledForLocalAddresses");
+        assert_eq!(
+            normalize_network_list(" 10.0.0.0/8 ,, 1.2.3.4"),
+            "10.0.0.0/8, 1.2.3.4"
+        );
+        assert_eq!(
+            pascal("disabledForLocalAddresses"),
+            "DisabledForLocalAddresses"
+        );
     }
 }

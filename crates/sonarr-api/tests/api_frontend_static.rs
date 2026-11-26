@@ -18,7 +18,12 @@ fn none_auth() -> sonarr_api::ApiConfig {
 #[tokio::test]
 async fn index_is_served_for_spa_paths_without_cache() {
     let t = app(none_auth(), true).await;
-    for path in ["/", "/series", "/series/the-office", "/settings/mediamanagement"] {
+    for path in [
+        "/",
+        "/series",
+        "/series/the-office",
+        "/settings/mediamanagement",
+    ] {
         let r = send(&t.router, get(path)).await;
         assert_eq!(r.status, StatusCode::OK, "{path}");
         assert_eq!(r.header("content-type"), Some("text/html"));
@@ -33,10 +38,7 @@ async fn html_rewriting_adds_hashes_and_honours_no_hash() {
     let t = app(none_auth(), true).await;
     let html = send(&t.router, get("/")).await.text();
     // md5("body{}") = base64 without padding.
-    assert!(
-        html.contains(r#"href="/Content/styles.css?h="#),
-        "{html}"
-    );
+    assert!(html.contains(r#"href="/Content/styles.css?h="#), "{html}");
     assert!(html.contains(r#"href="/Content/manifest.json?h="#));
     // `data-no-hash` assets keep their URL (and the marker is consumed).
     assert!(html.contains(r#"<script src="/index-abc.js">"#), "{html}");
@@ -66,10 +68,7 @@ async fn url_base_is_written_into_html_and_manifest() {
     let m = send(&t.router, get("/sonarr/Content/manifest.json")).await;
     assert_eq!(m.status, StatusCode::OK);
     assert_eq!(m.header("content-type"), Some("application/json"));
-    assert_eq!(
-        m.text(),
-        r#"{"name":"Sonarr 4K","start_url":"/sonarr/"}"#
-    );
+    assert_eq!(m.text(), r#"{"name":"Sonarr 4K","start_url":"/sonarr/"}"#);
     let b = send(&t.router, get("/sonarr/content/browserconfig.xml")).await;
     assert_eq!(b.text(), r#"<browserconfig src="/sonarr/x.png"/>"#);
     assert_eq!(b.header("content-type"), Some("text/xml"));
@@ -87,7 +86,11 @@ async fn static_files_types_and_cache_headers() {
         ("/index-abc.js", "text/javascript", "console.log('app');"),
         ("/Content/styles.css", "text/css", "body{}"),
         ("/content/Images/logo.svg", "image/svg+xml", "<svg/>"),
-        ("/robots.txt", "text/plain; charset=utf-8", "User-agent: *\nDisallow: /"),
+        (
+            "/robots.txt",
+            "text/plain; charset=utf-8",
+            "User-agent: *\nDisallow: /",
+        ),
     ] {
         let r = send(&t.router, get(path)).await;
         assert_eq!(r.status, StatusCode::OK, "{path}");
@@ -102,12 +105,25 @@ async fn static_files_types_and_cache_headers() {
     // Debug builds serve the debug favicon, as upstream's `BuildInfo.IsDebug`.
     let fav = send(&t.router, get("/favicon.ico")).await;
     assert_eq!(fav.header("content-type"), Some("image/x-icon"));
-    let expected = if config().is_debug { "debug-ico" } else { "ico" };
+    let expected = if config().is_debug {
+        "debug-ico"
+    } else {
+        "ico"
+    };
     assert_eq!(fav.text(), expected);
 
     // Missing files and unmapped extensions are bare 404s.
-    for path in ["/missing.js", "/Content/nope.css", "/foo.txt", "/x.LICENSE.txt"] {
-        assert_eq!(send(&t.router, get(path)).await.status, StatusCode::NOT_FOUND, "{path}");
+    for path in [
+        "/missing.js",
+        "/Content/nope.css",
+        "/foo.txt",
+        "/x.LICENSE.txt",
+    ] {
+        assert_eq!(
+            send(&t.router, get(path)).await.status,
+            StatusCode::NOT_FOUND,
+            "{path}"
+        );
     }
 }
 
@@ -131,7 +147,12 @@ async fn path_traversal_is_rejected() {
 #[tokio::test]
 async fn api_and_feed_paths_are_not_served_by_the_catch_all() {
     let t = app(none_auth(), true).await;
-    for path in ["/api/v3/nope", "/api/nope", "/feed/v3/calendar.ics", "/API/v3/x"] {
+    for path in [
+        "/api/v3/nope",
+        "/api/nope",
+        "/feed/v3/calendar.ics",
+        "/API/v3/x",
+    ] {
         let r = send(&t.router, get(path)).await;
         assert_eq!(r.status, StatusCode::NOT_FOUND, "{path}");
         assert!(r.body.is_empty(), "{path}");
@@ -163,7 +184,10 @@ async fn missing_ui_gives_a_clear_plain_text_404() {
     )
     .await;
     assert_eq!(r.status, StatusCode::OK);
-    assert_eq!(send(&t.router, get("/index-abc.js")).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        send(&t.router, get("/index-abc.js")).await.status,
+        StatusCode::NOT_FOUND
+    );
 }
 
 #[tokio::test]
@@ -180,11 +204,17 @@ async fn forms_auth_protects_pages_but_not_login_assets() {
         Some("/login?returnUrl=%2Fseries%3Fx%3D1")
     );
     // Bundles outside /Content are under the UI policy too (as upstream).
-    assert_eq!(send(&t.router, get("/index-abc.js")).await.status, StatusCode::FOUND);
+    assert_eq!(
+        send(&t.router, get("/index-abc.js")).await.status,
+        StatusCode::FOUND
+    );
     // XHR gets 401.
     let r = send(
         &t.router,
-        Request::get("/").header("X-Requested-With", "XMLHttpRequest").body(Body::empty()).unwrap(),
+        Request::get("/")
+            .header("X-Requested-With", "XMLHttpRequest")
+            .body(Body::empty())
+            .unwrap(),
     )
     .await;
     assert_eq!(r.status, StatusCode::UNAUTHORIZED);
@@ -196,6 +226,12 @@ async fn forms_auth_protects_pages_but_not_login_assets() {
     assert!(login.text().contains(r#"data-theme="auto""#));
     assert!(login.text().contains(r#"src="/Content/Images/logo.svg?h="#));
     assert_eq!(send(&t.router, get("/Login")).await.status, StatusCode::OK);
-    assert_eq!(send(&t.router, get("/Content/styles.css")).await.status, StatusCode::OK);
-    assert_eq!(send(&t.router, get("/CONTENT/styles.css")).await.status, StatusCode::OK);
+    assert_eq!(
+        send(&t.router, get("/Content/styles.css")).await.status,
+        StatusCode::OK
+    );
+    assert_eq!(
+        send(&t.router, get("/CONTENT/styles.css")).await.status,
+        StatusCode::OK
+    );
 }

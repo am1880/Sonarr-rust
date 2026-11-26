@@ -160,7 +160,10 @@ async fn host_db_settings_defaults_and_save() {
     changes.insert("BackupInterval".to_string(), "7".to_string());
     changes.insert("Unrelated".to_string(), "x".to_string());
     assert!(s.save(&changes).await.unwrap());
-    assert!(!s.save(&changes).await.unwrap(), "unchanged values are not written");
+    assert!(
+        !s.save(&changes).await.unwrap(),
+        "unchanged values are not written"
+    );
     let v = s.load().await.unwrap();
     assert_eq!(v["ProxyPort"], "3128");
     let raw: Vec<(String, String)> = sqlx::query_as(

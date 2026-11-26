@@ -60,7 +60,12 @@ impl UserService {
 
     /// `FindUser()`: the single user, if any.
     pub async fn find_user(&self) -> Result<Option<User>, AuthError> {
-        Ok(self.repo.single_or_default().await?.as_ref().map(User::from))
+        Ok(self
+            .repo
+            .single_or_default()
+            .await?
+            .as_ref()
+            .map(User::from))
     }
 
     /// `FindUser(Guid)`.

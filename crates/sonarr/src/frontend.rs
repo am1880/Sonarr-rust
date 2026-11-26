@@ -210,7 +210,9 @@ mod tests {
         )
         .unwrap();
         let file = ConfigFile::load(&path, &Env::from_pairs::<&str, &str>([])).unwrap();
-        let db = Database::open_in_memory(sonarr_db::DbKind::Main).await.unwrap();
+        let db = Database::open_in_memory(sonarr_db::DbKind::Main)
+            .await
+            .unwrap();
         ensure_initial_user(&file, &db).await;
         let users = UserService::new(&db);
         assert!(users
@@ -246,13 +248,11 @@ mod tests {
         let file = ConfigFile::load(&path, &Env::from_pairs::<&str, &str>([])).unwrap();
         let key = file.config().api_key.expose().to_string();
         let build = BuildInfo::current();
-        let db = Database::open_in_memory(sonarr_db::DbKind::Main).await.unwrap();
-        let core = sonarr_core::app::AppContext::new(
-            db.clone(),
-            None,
-            dir.path(),
-            reqwest::Client::new(),
-        );
+        let db = Database::open_in_memory(sonarr_db::DbKind::Main)
+            .await
+            .unwrap();
+        let core =
+            sonarr_core::app::AppContext::new(db.clone(), None, dir.path(), reqwest::Client::new());
         let (frontend, sessions) = build_frontend(&file, dir.path(), &build).await;
         let state = sonarr_api::AppState::new(api_config(file.config(), &build))
             .with_ui_sessions(sessions)
@@ -302,7 +302,10 @@ mod tests {
         assert!(text.contains("<Port>9090</Port>"));
         assert!(text.contains("<InstanceName>Sonarr TV</InstanceName>"));
         assert!(text.contains(&format!("<ApiKey>{key}</ApiKey>")));
-        assert!(!text.contains("pw123456"), "the password is not in config.xml");
+        assert!(
+            !text.contains("pw123456"),
+            "the password is not in config.xml"
+        );
         assert!(UserService::new(&db)
             .find_user_by_credentials("admin", "pw123456")
             .await

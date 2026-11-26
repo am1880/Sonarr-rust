@@ -1,0 +1,4 @@
+{"MediaContainer":{"size":3,"allowSync":false,"title1":"Plex Library","Directory":[
+{"allowSync":true,"art":"/:/resources/show-fanart.jpg","key":"1","type":"show","title":"TV Shows","agent":"tv.plex.agents.series","scanner":"Plex TV Series","language":"en-US","Location":[{"id":1,"path":"/Test/TV"}]},
+{"allowSync":true,"key":"2","type":"show","title":"Other TV","language":"en-US","Location":[{"id":2,"path":"/Test/OtherTv"}]},
+{"allowSync":true,"key":"3","type":"movie","title":"Movies","language":"en-US","Location":[{"id":3,"path":"/Test/Movies"}]}]}}

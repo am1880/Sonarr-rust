@@ -16,6 +16,10 @@ tracing.workspace = true
 tokio.workspace = true
 async-trait.workspace = true
 regex.workspace = true
+unicode-normalization.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
 
 [dev-dependencies]
 tokio.workspace = true

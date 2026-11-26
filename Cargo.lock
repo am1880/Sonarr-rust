@@ -2110,6 +2110,7 @@ dependencies = [
  "insta",
  "pretty_assertions",
  "regex",
+ "rustix",
  "serde",
  "serde_json",
  "sonarr-parser",
@@ -2117,6 +2118,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "tracing",
+ "unicode-normalization",
  "wiremock",
 ]
 

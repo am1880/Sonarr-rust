@@ -6,3 +6,7 @@
 .DS_Store
 .idea/
 .vscode/
+
+# Frontend build (see frontend/README.md)
+/frontend/node_modules/
+/frontend/_output/

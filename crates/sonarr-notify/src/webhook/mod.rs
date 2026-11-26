@@ -202,6 +202,10 @@ impl Notification for Webhook {
         self.settings.validate()
     }
 
+    fn test_failure_field(&self, _error: &NotifyError) -> &'static str {
+        "Url"
+    }
+
     async fn on_grab(&self, message: &GrabMessage) -> Result<(), NotifyError> {
         self.send(&self.builder.grab(message)).await
     }

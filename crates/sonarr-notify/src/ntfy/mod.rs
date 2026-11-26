@@ -241,6 +241,14 @@ impl Notification for Ntfy {
         self.settings.validate()
     }
 
+    fn test_failure_field(&self, error: &NotifyError) -> &'static str {
+        match error {
+            NotifyError::Auth(m) if m.contains("username") => "UserName",
+            NotifyError::Auth(_) => "AccessToken",
+            _ => "ServerUrl",
+        }
+    }
+
     fn supports(&self, event: NotificationEvent) -> bool {
         !matches!(event, NotificationEvent::Rename)
     }

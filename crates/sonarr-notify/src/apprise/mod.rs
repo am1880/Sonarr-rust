@@ -262,6 +262,13 @@ impl Notification for Apprise {
         self.settings.validate()
     }
 
+    fn test_failure_field(&self, error: &NotifyError) -> &'static str {
+        match error {
+            NotifyError::Auth(_) => "AuthUsername",
+            _ => "Url",
+        }
+    }
+
     fn supports(&self, event: NotificationEvent) -> bool {
         !matches!(event, NotificationEvent::Rename)
     }

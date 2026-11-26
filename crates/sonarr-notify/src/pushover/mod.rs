@@ -228,6 +228,10 @@ impl Notification for Pushover {
         self.settings.validate()
     }
 
+    fn test_failure_field(&self, _error: &NotifyError) -> &'static str {
+        "ApiKey"
+    }
+
     fn supports(&self, event: NotificationEvent) -> bool {
         !matches!(event, NotificationEvent::Rename)
     }

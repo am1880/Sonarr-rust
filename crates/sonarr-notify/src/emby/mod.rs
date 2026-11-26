@@ -357,6 +357,14 @@ impl Notification for MediaBrowser {
         self.settings.validate()
     }
 
+    fn test_failure_field(&self, error: &NotifyError) -> &'static str {
+        match error {
+            NotifyError::Auth(_) => "ApiKey",
+            NotifyError::InvalidConfig(m) if m.contains("Send Notifications") => "Notify",
+            _ => "Host",
+        }
+    }
+
     fn supports(&self, event: NotificationEvent) -> bool {
         !matches!(event, NotificationEvent::ManualInteractionRequired)
     }

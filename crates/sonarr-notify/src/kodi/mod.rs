@@ -433,6 +433,10 @@ impl Notification for Xbmc {
         self.settings.validate()
     }
 
+    fn test_failure_field(&self, _error: &NotifyError) -> &'static str {
+        "Host"
+    }
+
     fn supports(&self, _event: NotificationEvent) -> bool {
         true
     }

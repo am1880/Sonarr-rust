@@ -920,9 +920,9 @@ impl Notification for CustomScript {
             .map(|m| m.is_file())
             .unwrap_or(false);
         if !exists {
-            return Err(NotifyError::InvalidConfig(
-                "Path: File does not exist".to_string(),
-            ));
+            return Err(NotifyError::Validation(vec![
+                crate::common::ValidationFailure::new("Path", "File does not exist"),
+            ]));
         }
         let output = self.execute(&self.test_environment()).await?;
         if output.exit_code != 0 {

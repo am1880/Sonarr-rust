@@ -100,6 +100,15 @@ pub trait Notification: Send + Sync {
         Ok(())
     }
 
+    /// The settings field (upstream `PropertyName`) a failed
+    /// [`Notification::test`] is reported against by
+    /// [`Notification::test_failures`], as upstream's `Test()` does (e.g.
+    /// `"Host"` for Kodi, `"Url"` for webhooks). Default: none.
+    fn test_failure_field(&self, error: &NotifyError) -> &'static str {
+        let _ = error;
+        ""
+    }
+
     /// Runs deferred work queued by the event handlers (upstream
     /// `ProcessQueue`): Plex, Emby / Jellyfin and Kodi queue library
     /// updates per series and perform them here, so that several imports
@@ -188,7 +197,17 @@ pub trait Notification: Send + Sync {
     async fn test_failures(&self) -> Vec<ValidationFailure> {
         match self.test().await {
             Ok(()) => Vec::new(),
-            Err(e) => e.into_validation_failures(),
+            Err(NotifyError::Validation(failures)) => failures,
+            Err(e) => {
+                let field = self.test_failure_field(&e);
+                e.into_validation_failures()
+                    .into_iter()
+                    .map(|f| ValidationFailure {
+                        property_name: field.to_string(),
+                        ..f
+                    })
+                    .collect()
+            }
         }
     }
 }

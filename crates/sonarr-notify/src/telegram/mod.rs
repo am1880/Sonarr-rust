@@ -320,6 +320,13 @@ impl Notification for Telegram {
         self.settings.validate()
     }
 
+    fn test_failure_field(&self, error: &NotifyError) -> &'static str {
+        match error {
+            NotifyError::HttpStatus { .. } => "Connection",
+            _ => "BotToken",
+        }
+    }
+
     fn supports(&self, event: NotificationEvent) -> bool {
         // Upstream Telegram does not implement OnRename.
         !matches!(event, NotificationEvent::Rename)

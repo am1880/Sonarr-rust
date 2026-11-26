@@ -435,7 +435,14 @@ async fn test_fails_on_non_zero_exit_or_missing_file() {
         .test()
         .await
         .expect_err("fails");
-    assert!(matches!(err, NotifyError::InvalidConfig(ref m) if m == "Path: File does not exist"));
+    assert_eq!(err.to_string(), "Path: File does not exist");
+    assert_eq!(
+        err.into_validation_failures(),
+        vec![sonarr_notify::ValidationFailure::new(
+            "Path",
+            "File does not exist"
+        )]
+    );
     assert!(matches!(
         script(&missing.to_string_lossy())
             .on_series_add(&fixtures::series_add())

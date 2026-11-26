@@ -386,6 +386,13 @@ impl Notification for PlexServer {
         self.settings.validate()
     }
 
+    fn test_failure_field(&self, error: &NotifyError) -> &'static str {
+        match error {
+            NotifyError::Auth(_) => "AuthToken",
+            _ => "Host",
+        }
+    }
+
     fn supports(&self, event: NotificationEvent) -> bool {
         matches!(
             event,

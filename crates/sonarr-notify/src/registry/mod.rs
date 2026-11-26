@@ -589,6 +589,10 @@ impl Notification for Defined {
         self.inner.validate_settings()
     }
 
+    fn test_failure_field(&self, error: &NotifyError) -> &'static str {
+        self.inner.test_failure_field(error)
+    }
+
     async fn process_queue(&self) -> Result<(), NotifyError> {
         self.inner.process_queue().await
     }

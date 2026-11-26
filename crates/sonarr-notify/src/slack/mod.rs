@@ -373,6 +373,10 @@ impl Notification for Slack {
         self.settings.validate()
     }
 
+    fn test_failure_field(&self, _error: &NotifyError) -> &'static str {
+        "Unable to post"
+    }
+
     async fn on_grab(&self, message: &GrabMessage) -> Result<(), NotifyError> {
         self.send(&self.build_grab(message)).await
     }

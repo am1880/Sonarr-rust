@@ -384,3 +384,38 @@ async fn registry_builds_new_providers_from_settings_json() {
     let failures = n.test_failures().await;
     assert_eq!(failures[0].property_name, "ApiKey");
 }
+
+#[tokio::test]
+async fn test_failures_carry_upstream_field_names() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(500))
+        .mount(&server)
+        .await;
+    let webhook = create_notification(
+        "Webhook",
+        NotificationDefinition::default(),
+        &json!({ "url": format!("{}/hook", server.uri()), "method": 1 }),
+        client(),
+        AppContext::default(),
+    )
+    .unwrap();
+    let failures = webhook.test_failures().await;
+    assert_eq!(failures.len(), 1);
+    assert_eq!(failures[0].property_name, "Url");
+    assert!(!failures[0].is_warning);
+
+    // Settings validation keeps its own field names.
+    let webhook = create_notification(
+        "Webhook",
+        NotificationDefinition::default(),
+        &json!({ "url": "not a url" }),
+        client(),
+        AppContext::default(),
+    )
+    .unwrap();
+    let Err(NotifyError::Validation(failures)) = webhook.validate_settings() else {
+        panic!("expected a validation failure");
+    };
+    assert_eq!(failures, vec![ValidationFailure::new("Url", "Invalid Url")]);
+}

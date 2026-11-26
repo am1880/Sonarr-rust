@@ -149,6 +149,10 @@ impl Notification for Notifiarr {
         self.settings.validate()
     }
 
+    fn test_failure_field(&self, _error: &NotifyError) -> &'static str {
+        "APIKey"
+    }
+
     fn supports(&self, _event: NotificationEvent) -> bool {
         true
     }

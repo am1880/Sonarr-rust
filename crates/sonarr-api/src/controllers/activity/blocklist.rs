@@ -77,16 +77,17 @@ async fn list(
     ))
 }
 
+/// `[RestDeleteById] void DeleteBlocklist(id)`: 200 with an empty body.
 async fn remove(
     State(state): State<AppState>,
     IdPath(id): IdPath,
-) -> ApiResult<ApiJson<serde_json::Value>> {
+) -> ApiResult<axum::http::StatusCode> {
     let ctx = state.core()?;
     BlocklistService::new(ctx)
         .delete(id)
         .await
         .map_err(api_error)?;
-    Ok(ApiJson::ok(serde_json::json!({})))
+    Ok(axum::http::StatusCode::OK)
 }
 
 async fn remove_bulk(

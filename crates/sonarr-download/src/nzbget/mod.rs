@@ -55,7 +55,10 @@ pub fn make_i64(high: u32, low: u32) -> i64 {
 impl Nzbget {
     /// Creates a client with a default definition and HTTP client.
     pub fn new(settings: NzbgetSettings) -> Result<Self, DownloadClientError> {
-        Ok(Self::with_http_client(settings, crate::common::http_client()?))
+        Ok(Self::with_http_client(
+            settings,
+            crate::common::http_client()?,
+        ))
     }
 
     /// Creates a client with a default definition and the given HTTP client.

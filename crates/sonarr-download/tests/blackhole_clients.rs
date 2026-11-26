@@ -10,7 +10,8 @@ use sonarr_download::blackhole::{
     UsenetBlackholeSettings,
 };
 use sonarr_download::{
-    DownloadClient, DownloadClientItem, DownloadItemStatus, DownloadProtocol, RemoteRelease,
+    DownloadClient, DownloadClientDefinition, DownloadClientItem, DownloadItemStatus,
+    DownloadProtocol, RemoteRelease,
 };
 use wiremock::matchers::path as url_path;
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -151,11 +152,9 @@ fn torrent(d: &Dirs, settings: impl FnOnce(&mut TorrentBlackholeSettings)) -> To
         ..Default::default()
     };
     settings(&mut s_);
-    let http = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .unwrap();
-    TorrentBlackhole::with_http_client(s_, http).with_scanner(Arc::new(ScanWatchFolder::new()))
+    TorrentBlackhole::new(s_)
+        .unwrap()
+        .with_scanner(Arc::new(ScanWatchFolder::new()))
 }
 
 fn item_for(path: PathBuf) -> DownloadClientItem {
@@ -282,7 +281,7 @@ async fn usenet_download_should_download_file_if_it_doesnt_exist() {
         ..Default::default()
     };
     let id = usenet(&d).download(&release).await.unwrap();
-    assert_eq!(id, "");
+    assert_eq!(id, None);
     assert_eq!(hits(&server, "/release.nzb").await, 1);
     assert_eq!(
         std::fs::read(d.blackhole.join(format!("{TITLE}.nzb"))).unwrap(),
@@ -320,9 +319,20 @@ async fn usenet_should_return_status_with_outputdirs() {
 #[tokio::test]
 async fn usenet_download_ids_use_definition_name() {
     let d = dirs();
-    let c = usenet(&d)
-        .with_definition("My Blackhole", false)
-        .with_scan_grace_period(Duration::ZERO);
+    let c = UsenetBlackhole::from_definition(
+        DownloadClientDefinition {
+            name: "My Blackhole".into(),
+            remove_completed_downloads: false,
+            ..Default::default()
+        },
+        UsenetBlackholeSettings {
+            nzb_folder: s(&d.blackhole),
+            watch_folder: s(&d.completed),
+        },
+        reqwest::Client::new(),
+    )
+    .with_scanner(Arc::new(ScanWatchFolder::new()))
+    .with_scan_grace_period(Duration::ZERO);
     given_completed_item(&d.completed);
     let item = &c.get_items().await.unwrap()[0];
     assert!(
@@ -389,7 +399,7 @@ async fn torrent_download_should_download_file_if_it_doesnt_exist() {
         .await
         .unwrap();
     // should_return_null_hash
-    assert_eq!(result, "");
+    assert_eq!(result, None);
     assert_eq!(hits(&server, "/release.torrent").await, 1);
     assert_eq!(
         std::fs::read(d.blackhole.join(format!("{TITLE}.torrent"))).unwrap(),

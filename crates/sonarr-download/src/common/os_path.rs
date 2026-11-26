@@ -167,7 +167,10 @@ impl OsPath {
         if root_length > index + 1 {
             return self.path[..root_length].to_string();
         }
-        trim_trailing_slash(self.path[index..].trim_start_matches(['/', '\\']), self.kind)
+        trim_trailing_slash(
+            self.path[index..].trim_start_matches(['/', '\\']),
+            self.kind,
+        )
     }
 
     /// The path with exactly one trailing separator (upstream `AsDirectory`).
@@ -464,7 +467,10 @@ mod tests {
         );
         assert_eq!(OsPath::new("/a/b/").name(), "b");
         assert_eq!(OsPath::new(r"C:\").name(), r"C:\");
-        assert_eq!(OsPath::new("/ünï/cödé").file_name().as_deref(), Some("cödé"));
+        assert_eq!(
+            OsPath::new("/ünï/cödé").file_name().as_deref(),
+            Some("cödé")
+        );
     }
 
     #[test]
@@ -488,7 +494,9 @@ mod tests {
         let win = OsPath::new(r"Y:\nzbget\root");
         let win_rel = OsPath::new(r"completed\downloads");
         assert_eq!(
-            win.checked_join(&win_rel).map(OsPath::into_string).as_deref(),
+            win.checked_join(&win_rel)
+                .map(OsPath::into_string)
+                .as_deref(),
             Some(r"Y:\nzbget\root\completed\downloads")
         );
         let unix = OsPath::new("/nzbget/root");

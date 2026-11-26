@@ -71,7 +71,10 @@ pub struct TorrentClientBase {
 
 impl TorrentClientBase {
     /// `implementation` names the client in log messages.
-    pub fn new(implementation: &'static str, ports: &ClientPorts) -> Result<Self, DownloadClientError> {
+    pub fn new(
+        implementation: &'static str,
+        ports: &ClientPorts,
+    ) -> Result<Self, DownloadClientError> {
         Ok(Self {
             implementation,
             fetch_http: super::release_fetch_client()?,
@@ -112,7 +115,10 @@ impl TorrentClientBase {
 
         if adder.prefer_torrent_file() {
             if has_torrent {
-                match self.download_from_web_url(adder, release, torrent_url).await {
+                match self
+                    .download_from_web_url(adder, release, torrent_url)
+                    .await
+                {
                     Ok(id) => return Ok(id),
                     Err(e @ DownloadClientError::ReleaseBlocked(_)) => return Err(e),
                     Err(e) if magnet_url.is_none() => return Err(e),
@@ -138,7 +144,9 @@ impl TorrentClientBase {
                 }
             }
             if has_torrent {
-                return self.download_from_web_url(adder, release, torrent_url).await;
+                return self
+                    .download_from_web_url(adder, release, torrent_url)
+                    .await;
             }
         }
 
@@ -176,7 +184,8 @@ impl TorrentClientBase {
         let filename = format!("{}.torrent", clean_file_name(&release.title));
         let hash = info_hash_from_torrent_file(&torrent_file)?;
 
-        self.ensure_release_is_not_blocklisted(release, &hash).await?;
+        self.ensure_release_is_not_blocklisted(release, &hash)
+            .await?;
 
         let actual_hash = adder
             .add_from_torrent_file(release, &hash, &filename, &torrent_file)
@@ -198,7 +207,8 @@ impl TorrentClientBase {
             ))
         })?;
 
-        self.ensure_release_is_not_blocklisted(release, &hash).await?;
+        self.ensure_release_is_not_blocklisted(release, &hash)
+            .await?;
 
         let actual_hash = adder
             .add_from_magnet_link(release, &hash, magnet_url)
@@ -225,7 +235,9 @@ impl TorrentClientBase {
         release: &RemoteRelease,
         hash: &str,
     ) -> Result<(), DownloadClientError> {
-        if non_blank(release.info_hash.as_deref()).is_some() || !release.reject_blocklisted_torrent_hash {
+        if non_blank(release.info_hash.as_deref()).is_some()
+            || !release.reject_blocklisted_torrent_hash
+        {
             return Ok(());
         }
         let (Some(blocklist), Some(series)) = (&self.blocklist, &release.series) else {
@@ -245,7 +257,9 @@ impl TorrentClientBase {
         url: &str,
     ) -> Result<Fetched, DownloadClientError> {
         let mut current = url::Url::parse(url).map_err(|e| {
-            DownloadClientError::ReleaseDownload(format!("Downloading torrent failed: invalid url ({e})"))
+            DownloadClientError::ReleaseDownload(format!(
+                "Downloading torrent failed: invalid url ({e})"
+            ))
         })?;
 
         for _ in 0..=MAX_REDIRECTS {
@@ -386,7 +400,10 @@ pub(crate) fn check_release_status(
             retry_after: retry_after(response.headers()),
         });
     }
-    tracing::error!("Downloading {what} for episode '{title}' failed (HTTP {})", status.as_u16());
+    tracing::error!(
+        "Downloading {what} for episode '{title}' failed (HTTP {})",
+        status.as_u16()
+    );
     Err(DownloadClientError::ReleaseDownload(format!(
         "Downloading {what} failed (HTTP {})",
         status.as_u16()
@@ -400,7 +417,9 @@ fn retry_after(headers: &header::HeaderMap) -> Option<Duration> {
         return Some(Duration::from_secs(seconds));
     }
     let date = chrono::DateTime::parse_from_rfc2822(value).ok()?;
-    (date.with_timezone(&chrono::Utc) - chrono::Utc::now()).to_std().ok()
+    (date.with_timezone(&chrono::Utc) - chrono::Utc::now())
+        .to_std()
+        .ok()
 }
 
 /// Upstream `DownloadClientBase.RetryStrategy`: requests that fail with a
@@ -458,7 +477,8 @@ mod tests {
     use super::*;
     use crate::ReleaseSeriesInfo;
 
-    const MAGNET: &str = "magnet:?xt=urn:btih:c9e15763f722f23e98a29decdfae341b98d53056&tr=udp%3A%2F%2Ft";
+    const MAGNET: &str =
+        "magnet:?xt=urn:btih:c9e15763f722f23e98a29decdfae341b98d53056&tr=udp%3A%2F%2Ft";
     const MAGNET_HASH: &str = "C9E15763F722F23E98A29DECDFAE341B98D53056";
 
     fn torrent() -> (Vec<u8>, String) {
@@ -500,7 +520,10 @@ mod tests {
             filename: &str,
             _file_content: &[u8],
         ) -> Result<Option<String>, DownloadClientError> {
-            self.calls.lock().unwrap().push(format!("file:{hash}:{filename}"));
+            self.calls
+                .lock()
+                .unwrap()
+                .push(format!("file:{hash}:{filename}"));
             Ok(Some(hash.to_string()))
         }
     }
@@ -531,11 +554,20 @@ mod tests {
         let url = Some(format!("{}/t", server.uri()));
 
         let adder = Recorder::default();
-        let id = base().download(&adder, &release(url.clone(), Some(MAGNET))).await.unwrap();
+        let id = base()
+            .download(&adder, &release(url.clone(), Some(MAGNET)))
+            .await
+            .unwrap();
         assert_eq!(id.as_deref(), Some(MAGNET_HASH));
 
-        let adder = Recorder { prefer_file: true, ..Default::default() };
-        let id = base().download(&adder, &release(url, Some(MAGNET))).await.unwrap();
+        let adder = Recorder {
+            prefer_file: true,
+            ..Default::default()
+        };
+        let id = base()
+            .download(&adder, &release(url, Some(MAGNET)))
+            .await
+            .unwrap();
         assert_eq!(id, Some(hash.clone()));
         assert_eq!(
             adder.calls.lock().unwrap().as_slice(),
@@ -552,9 +584,15 @@ mod tests {
             .mount(&server)
             .await;
 
-        let adder = Recorder { magnet_unsupported: true, ..Default::default() };
+        let adder = Recorder {
+            magnet_unsupported: true,
+            ..Default::default()
+        };
         let id = base()
-            .download(&adder, &release(Some(format!("{}/t", server.uri())), Some(MAGNET)))
+            .download(
+                &adder,
+                &release(Some(format!("{}/t", server.uri())), Some(MAGNET)),
+            )
             .await
             .unwrap();
         assert_eq!(id, Some(hash));
@@ -563,7 +601,10 @@ mod tests {
             .download(&adder, &release(None, Some(MAGNET)))
             .await
             .unwrap_err();
-        assert!(matches!(&err, DownloadClientError::ReleaseDownload(m) if m.contains("Magnet not supported")), "{err:?}");
+        assert!(
+            matches!(&err, DownloadClientError::ReleaseDownload(m) if m.contains("Magnet not supported")),
+            "{err:?}"
+        );
     }
 
     #[tokio::test]
@@ -584,9 +625,15 @@ mod tests {
             .await;
 
         let adder = Recorder::default();
-        let id = base().download(&adder, &release(Some(format!("{}/a", server.uri())), None)).await.unwrap();
+        let id = base()
+            .download(&adder, &release(Some(format!("{}/a", server.uri())), None))
+            .await
+            .unwrap();
         assert_eq!(id, Some(hash));
-        let id = base().download(&adder, &release(Some(format!("{}/m", server.uri())), None)).await.unwrap();
+        let id = base()
+            .download(&adder, &release(Some(format!("{}/m", server.uri())), None))
+            .await
+            .unwrap();
         assert_eq!(id.as_deref(), Some(MAGNET_HASH));
     }
 
@@ -615,16 +662,28 @@ mod tests {
         let get = |p: &str| release(Some(format!("{}/{p}", server.uri())), None);
 
         let err = base().download(&adder, &get("gone")).await.unwrap_err();
-        assert!(matches!(err, DownloadClientError::ReleaseUnavailable(_)), "{err:?}");
+        assert!(
+            matches!(err, DownloadClientError::ReleaseUnavailable(_)),
+            "{err:?}"
+        );
         let err = base().download(&adder, &get("limited")).await.unwrap_err();
         assert!(
             matches!(err, DownloadClientError::ReleaseRateLimited { retry_after: Some(d), .. } if d == Duration::from_secs(120)),
             "{err:?}"
         );
         let err = base().download(&adder, &get("broken")).await.unwrap_err();
-        assert!(matches!(err, DownloadClientError::ReleaseDownload(_)), "{err:?}");
-        let err = base().download(&adder, &get("nolocation")).await.unwrap_err();
-        assert!(matches!(err, DownloadClientError::ReleaseDownload(_)), "{err:?}");
+        assert!(
+            matches!(err, DownloadClientError::ReleaseDownload(_)),
+            "{err:?}"
+        );
+        let err = base()
+            .download(&adder, &get("nolocation"))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err, DownloadClientError::ReleaseDownload(_)),
+            "{err:?}"
+        );
         assert!(adder.calls.lock().unwrap().is_empty());
     }
 
@@ -636,7 +695,10 @@ mod tests {
         r.file_content = Some(data);
         assert_eq!(base().download(&adder, &r).await.unwrap(), Some(hash));
 
-        let err = base().download(&adder, &release(None, None)).await.unwrap_err();
+        let err = base()
+            .download(&adder, &release(None, None))
+            .await
+            .unwrap_err();
         assert!(matches!(err, DownloadClientError::Rejected(_)));
         let err = base()
             .download(&adder, &release(None, Some("magnet:?dn=nohash")))
@@ -664,13 +726,19 @@ mod tests {
         let adder = Recorder::default();
 
         let mut r = release(None, Some(MAGNET));
-        r.series = Some(ReleaseSeriesInfo { id: 7, ..Default::default() });
+        r.series = Some(ReleaseSeriesInfo {
+            id: 7,
+            ..Default::default()
+        });
         // Not requested: no check.
         assert!(base.download(&adder, &r).await.is_ok());
 
         r.reject_blocklisted_torrent_hash = true;
         let err = base.download(&adder, &r).await.unwrap_err();
-        assert!(matches!(err, DownloadClientError::ReleaseBlocked(_)), "{err:?}");
+        assert!(
+            matches!(err, DownloadClientError::ReleaseBlocked(_)),
+            "{err:?}"
+        );
 
         // A hash known from the indexer was already checked by core.
         r.info_hash = Some(MAGNET_HASH.into());
@@ -684,9 +752,15 @@ mod tests {
             .respond_with(ResponseTemplate::new(200).set_body_bytes(b"not a torrent".to_vec()))
             .mount(&server)
             .await;
-        let adder = Recorder { prefer_file: true, ..Default::default() };
+        let adder = Recorder {
+            prefer_file: true,
+            ..Default::default()
+        };
         let url = Some(format!("{}/t", server.uri()));
-        let id = base().download(&adder, &release(url.clone(), Some(MAGNET))).await.unwrap();
+        let id = base()
+            .download(&adder, &release(url.clone(), Some(MAGNET)))
+            .await
+            .unwrap();
         assert_eq!(id.as_deref(), Some(MAGNET_HASH));
         assert!(base().download(&adder, &release(url, None)).await.is_err());
     }

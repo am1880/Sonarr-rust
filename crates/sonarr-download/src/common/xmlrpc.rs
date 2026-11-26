@@ -344,7 +344,10 @@ pub fn decode_response(xml: &str) -> Result<Response, DownloadClientError> {
     if let Some(fault) = root.child("fault") {
         let value = fault.child("value").map(decode_value).unwrap_or(Value::Nil);
         return Ok(Response::Fault(Fault {
-            code: value.member("faultCode").and_then(Value::as_i64).unwrap_or(0),
+            code: value
+                .member("faultCode")
+                .and_then(Value::as_i64)
+                .unwrap_or(0),
             message: value
                 .member("faultString")
                 .and_then(Value::to_text)
@@ -426,7 +429,10 @@ mod tests {
         let value = decode_response(ok).unwrap().into_value().unwrap();
         assert_eq!(value.member("gid").and_then(Value::as_str), Some("abc"));
         assert_eq!(value.member("n").and_then(Value::as_i64), Some(5));
-        assert_eq!(value.member("n").and_then(Value::to_text).as_deref(), Some("5"));
+        assert_eq!(
+            value.member("n").and_then(Value::to_text).as_deref(),
+            Some("5")
+        );
         assert_eq!(value.member("bare").and_then(Value::as_str), Some("text"));
         assert_eq!(value.find_member("deep").and_then(Value::as_str), Some("d"));
         assert_eq!(value.first_string(), Some("abc"));

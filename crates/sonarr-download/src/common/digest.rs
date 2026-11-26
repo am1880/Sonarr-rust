@@ -110,7 +110,10 @@ impl DigestChallenge {
         }
         header.push_str(&format!(", response=\"{response}\""));
         if use_qop {
-            header.push_str(&format!(", qop=auth, nc={nc}, cnonce=\"{}\"", quote(cnonce)));
+            header.push_str(&format!(
+                ", qop=auth, nc={nc}, cnonce=\"{}\"",
+                quote(cnonce)
+            ));
         }
         if let Some(opaque) = &self.opaque {
             header.push_str(&format!(", opaque=\"{}\"", quote(opaque)));
@@ -207,13 +210,18 @@ mod tests {
         let c = DigestChallenge::parse(RFC2617_CHALLENGE).unwrap();
         assert_eq!(c.realm, "testrealm@host.com");
         assert_eq!(c.nonce, "dcd98b7102dd2f0e8b11d0f600bfb0c093");
-        assert_eq!(c.opaque.as_deref(), Some("5ccc069c403ebaf9f0171e9517f40e41"));
+        assert_eq!(
+            c.opaque.as_deref(),
+            Some("5ccc069c403ebaf9f0171e9517f40e41")
+        );
         assert_eq!(c.qop, vec!["auth", "auth-int"]);
 
         assert!(DigestChallenge::parse(r#"Basic realm="x""#).is_none());
         assert!(DigestChallenge::parse(r#"Digest realm="x""#).is_none());
         assert!(DigestChallenge::parse(r#"Digest realm="x", nonce="n", qop="auth-int""#).is_none());
-        assert!(DigestChallenge::parse(r#"Digest realm="x", nonce="n", algorithm=SHA-256"#).is_none());
+        assert!(
+            DigestChallenge::parse(r#"Digest realm="x", nonce="n", algorithm=SHA-256"#).is_none()
+        );
         let found = DigestChallenge::from_headers([r#"Basic realm="x""#, RFC2617_CHALLENGE]);
         assert!(found.is_some());
 
@@ -254,8 +262,9 @@ mod tests {
         assert!(header.contains(&format!("response=\"{expected}\"")));
         assert!(!header.contains("qop="));
 
-        let sess = DigestChallenge::parse(r#"Digest realm="r", nonce="n", algorithm=MD5-sess, qop=auth"#)
-            .unwrap();
+        let sess =
+            DigestChallenge::parse(r#"Digest realm="r", nonce="n", algorithm=MD5-sess, qop=auth"#)
+                .unwrap();
         let header = sess.authorization("u", "p", "POST", "/RPC2", 2, "c");
         let ha1 = md5_hex(&format!("{}:n:c", md5_hex("u:r:p")));
         let expected = md5_hex(&format!("{ha1}:n:00000002:c:auth:{ha2}"));

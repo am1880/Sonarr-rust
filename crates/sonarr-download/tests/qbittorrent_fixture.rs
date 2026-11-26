@@ -11,8 +11,9 @@ use sonarr_download::qbittorrent::{
     QBittorrentTorrent,
 };
 use sonarr_download::{
-    DownloadClient, DownloadClientError, DownloadClientItem, DownloadItemStatus, DownloadProtocol,
-    ReleaseSeriesInfo, RemoteRelease, TorrentSeedConfiguration,
+    ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError, DownloadClientItem,
+    DownloadItemStatus, DownloadProtocol, ReleaseSeriesInfo, RemoteRelease,
+    TorrentSeedConfiguration,
 };
 use wiremock::matchers::any;
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
@@ -488,7 +489,7 @@ async fn single_file_torrent_outputpath_should_have_sanitised_name() {
         download_id: "HASH".to_string(),
         ..Default::default()
     };
-    let result = f.subject().get_import_item(&item).await.unwrap();
+    let result = f.subject().get_import_item(&item, None).await.unwrap();
     assert_eq!(
         result.output_path.as_deref(),
         Some("/C/Torrents/Droned.S01E01.Tests.1080p.WEB-DL-DRONE.mkv")
@@ -511,7 +512,7 @@ async fn single_file_torrent_with_folder_should_only_have_first_subfolder() {
         download_id: "HASH".to_string(),
         ..Default::default()
     };
-    let result = f.subject().get_import_item(&item).await.unwrap();
+    let result = f.subject().get_import_item(&item, None).await.unwrap();
     assert_eq!(result.output_path.as_deref(), Some("/C/Torrents/Folder"));
 }
 
@@ -545,7 +546,7 @@ async fn multi_file_torrent_outputpath_should_have_sanitised_name() {
         download_id: "HASH".to_string(),
         ..Default::default()
     };
-    let result = f.subject().get_import_item(&item).await.unwrap();
+    let result = f.subject().get_import_item(&item, None).await.unwrap();
     assert_eq!(
         result.output_path.as_deref(),
         Some("/C/Torrents/Droned.S01.12")
@@ -567,7 +568,7 @@ async fn api_261_should_use_content_path() {
             output_path: Some("/C/Torrents/Droned.S01.12".to_string()),
             ..Default::default()
         };
-        let result = f.subject().get_import_item(&item).await.unwrap();
+        let result = f.subject().get_import_item(&item, None).await.unwrap();
         assert_eq!(
             result.output_path.as_deref(),
             Some("/C/Torrents/Droned.S01.12")
@@ -670,7 +671,12 @@ async fn should_warn_when_stripped_multifile_content_path_is_the_save_path() {
 async fn download_should_return_unique_id() {
     let f = Fixture::new().await;
     f.given_successful_download();
-    let id = f.subject().download(&f.release()).await.unwrap();
+    let id = f
+        .subject()
+        .download(&f.release())
+        .await
+        .unwrap()
+        .expect("download id");
     assert_eq!(id, TORRENT_HASH);
     assert_eq!(f.requests("/api/v2/torrents/add")[0].method, "POST");
 
@@ -686,7 +692,12 @@ async fn download_should_get_hash_from_magnet_url() {
     f.given_successful_download();
     let mut release = f.release();
     release.download_url = Some(MAGNET.to_string());
-    let id = f.subject().download(&release).await.unwrap();
+    let id = f
+        .subject()
+        .download(&release)
+        .await
+        .unwrap()
+        .expect("download id");
     assert_eq!(id, MAGNET_HASH);
     assert_eq!(
         f.single_form("/api/v2/torrents/add")
@@ -704,7 +715,7 @@ async fn download_should_refuse_magnet_if_no_trackers_provided_and_dht_is_disabl
     release.download_url = Some("magnet:?xt=urn:btih:ZPBPA2P6ROZPKRHK44D5OW6NHXU5Z6KR".to_string());
     let result = f.subject().download(&release).await;
     assert!(
-        matches!(result, Err(DownloadClientError::Rejected(_))),
+        matches!(&result, Err(DownloadClientError::ReleaseDownload(m)) if m.contains("Magnet not supported")),
         "{result:?}"
     );
     assert!(f.requests("/api/v2/torrents/add").is_empty());
@@ -717,7 +728,11 @@ async fn download_should_accept_magnet_if_trackers_provided_and_dht_is_disabled(
     let mut release = f.release();
     release.download_url =
         Some("magnet:?xt=urn:btih:ZPBPA2P6ROZPKRHK44D5OW6NHXU5Z6KR&tr=udp://abc".to_string());
-    f.subject().download(&release).await.unwrap();
+    f.subject()
+        .download(&release)
+        .await
+        .unwrap()
+        .expect("download id");
     assert_eq!(f.requests("/api/v2/torrents/add").len(), 1);
 }
 
@@ -726,7 +741,11 @@ async fn download_should_set_top_priority() {
     let mut f = Fixture::new().await;
     f.given_high_priority();
     f.given_successful_download();
-    f.subject().download(&f.release()).await.unwrap();
+    f.subject()
+        .download(&f.release())
+        .await
+        .unwrap()
+        .expect("download id");
     let top = f.single_form("/api/v2/torrents/topPrio");
     assert_eq!(
         top.get("hashes").map(String::as_str),
@@ -742,7 +761,12 @@ async fn download_should_not_fail_if_top_priority_not_available() {
     f.state()
         .status_overrides
         .insert("/api/v2/torrents/topPrio".to_string(), 403);
-    let id = f.subject().download(&f.release()).await.unwrap();
+    let id = f
+        .subject()
+        .download(&f.release())
+        .await
+        .unwrap()
+        .expect("download id");
     assert!(!id.is_empty());
 }
 
@@ -795,7 +819,12 @@ async fn download_should_handle_http_redirect_to_magnet() {
     let f = Fixture::new().await;
     f.given_successful_download();
     f.state().torrent_redirect = Some(MAGNET.to_string());
-    let id = f.subject().download(&f.release()).await.unwrap();
+    let id = f
+        .subject()
+        .download(&f.release())
+        .await
+        .unwrap()
+        .expect("download id");
     assert_eq!(id, MAGNET_HASH);
 }
 
@@ -804,7 +833,12 @@ async fn download_should_handle_http_redirect_to_torrent() {
     let f = Fixture::new().await;
     f.given_successful_download();
     f.state().torrent_redirect = Some("/not-a-real-torrent.torrent".to_string());
-    let id = f.subject().download(&f.release()).await.unwrap();
+    let id = f
+        .subject()
+        .download(&f.release())
+        .await
+        .unwrap()
+        .expect("download id");
     assert_eq!(id, TORRENT_HASH);
     assert_eq!(f.requests("/not-a-real-torrent.torrent").len(), 1);
 }
@@ -1092,12 +1126,19 @@ async fn should_not_be_removable_when_remove_completed_downloads_is_off() {
             ..Default::default()
         },
     );
-    let items = f
-        .subject()
-        .with_remove_completed_downloads(false)
-        .get_items()
-        .await
-        .unwrap();
+    let items = QBittorrent::from_definition(
+        DownloadClientDefinition {
+            remove_completed_downloads: false,
+            ..Default::default()
+        },
+        f.settings.clone(),
+        reqwest::Client::new(),
+        ClientPorts::default(),
+    )
+    .unwrap()
+    .get_items()
+    .await
+    .unwrap();
     assert!(!items[0].can_be_removed);
     assert!(!items[0].client_info.remove_completed_downloads);
 }
@@ -1183,7 +1224,8 @@ async fn download_should_send_total_seeding_time_limit_by_default() {
             Duration::from_secs(3600),
         ))
         .await
-        .unwrap();
+        .unwrap()
+        .expect("download id");
     let form = f.single_form("/api/v2/torrents/add");
     assert_eq!(form.get("seedingTimeLimit").map(String::as_str), Some("60"));
     assert_eq!(form.get("ratioLimit").map(String::as_str), Some("1.5"));
@@ -1201,7 +1243,8 @@ async fn download_should_send_total_seeding_time_limit_when_seed_time_type_is_to
             Duration::from_secs(3600),
         ))
         .await
-        .unwrap();
+        .unwrap()
+        .expect("download id");
     let form = f.single_form("/api/v2/torrents/add");
     assert_eq!(form.get("seedingTimeLimit").map(String::as_str), Some("60"));
     assert!(!form.contains_key("inactiveSeedingTimeLimit"));
@@ -1219,7 +1262,8 @@ async fn download_should_send_inactive_seeding_time_limit_when_seed_time_type_is
                 Duration::from_secs(3600),
             ))
             .await
-            .unwrap();
+            .unwrap()
+            .expect("download id");
         let form = f.single_form("/api/v2/torrents/add");
         assert_eq!(
             form.get("inactiveSeedingTimeLimit").map(String::as_str),
@@ -1237,7 +1281,11 @@ async fn download_magnet_should_send_inactive_seeding_time_limit_when_seed_time_
     f.given_proxy_v2("2.11.0");
     let mut release = release_with_seed_configuration(&f, Duration::from_secs(3600));
     release.download_url = Some(MAGNET.to_string());
-    f.subject().download(&release).await.unwrap();
+    f.subject()
+        .download(&release)
+        .await
+        .unwrap()
+        .expect("download id");
     let form = f.single_form("/api/v2/torrents/add");
     assert_eq!(
         form.get("inactiveSeedingTimeLimit").map(String::as_str),
@@ -1258,7 +1306,8 @@ async fn download_should_send_seed_time_in_minutes_as_inactive_seeding_time_limi
             Duration::from_secs(7 * 24 * 3600),
         ))
         .await
-        .unwrap();
+        .unwrap()
+        .expect("download id");
     let form = f.single_form("/api/v2/torrents/add");
     assert_eq!(
         form.get("inactiveSeedingTimeLimit").map(String::as_str),
@@ -1280,7 +1329,11 @@ async fn download_should_not_send_seeding_time_limit_when_seed_time_is_not_set_a
         }),
         ..f.release()
     };
-    f.subject().download(&release).await.unwrap();
+    f.subject()
+        .download(&release)
+        .await
+        .unwrap()
+        .expect("download id");
     let form = f.single_form("/api/v2/torrents/add");
     assert_eq!(form.get("ratioLimit").map(String::as_str), Some("1.5"));
     assert!(!form.contains_key("seedingTimeLimit"));
@@ -1299,7 +1352,8 @@ async fn download_should_fall_back_to_total_seeding_time_limit_when_inactive_is_
             Duration::from_secs(3600),
         ))
         .await
-        .unwrap();
+        .unwrap()
+        .expect("download id");
     let form = f.single_form("/api/v2/torrents/add");
     assert_eq!(form.get("seedingTimeLimit").map(String::as_str), Some("60"));
     assert!(!form.contains_key("inactiveSeedingTimeLimit"));
@@ -1318,7 +1372,8 @@ async fn download_should_fall_back_to_total_seeding_time_limit_when_share_limits
             Duration::from_secs(3600),
         ))
         .await
-        .unwrap();
+        .unwrap()
+        .expect("download id");
 
     let add = f.single_form("/api/v2/torrents/add");
     assert!(!add.contains_key("seedingTimeLimit"));
@@ -1347,7 +1402,11 @@ async fn download_should_send_initial_state_and_options() {
     f.given_proxy_v2("2.11.0");
     let mut release = f.release();
     release.download_url = Some(MAGNET.to_string());
-    f.subject().download(&release).await.unwrap();
+    f.subject()
+        .download(&release)
+        .await
+        .unwrap()
+        .expect("download id");
     let form = f.single_form("/api/v2/torrents/add");
     assert_eq!(form.get("stopped").map(String::as_str), Some("true"));
     assert_eq!(
@@ -1371,7 +1430,11 @@ async fn download_should_send_paused_before_api_2_11() {
     f.given_proxy_v2("2.8.19");
     let mut release = f.release();
     release.download_url = Some(MAGNET.to_string());
-    f.subject().download(&release).await.unwrap();
+    f.subject()
+        .download(&release)
+        .await
+        .unwrap()
+        .expect("download id");
     let form = f.single_form("/api/v2/torrents/add");
     assert_eq!(form.get("paused").map(String::as_str), Some("false"));
 }
@@ -1388,7 +1451,11 @@ async fn download_should_force_start_and_add_tags() {
         tags: vec!["anime".to_string(), "4k".to_string()],
         ..Default::default()
     });
-    f.subject().download(&release).await.unwrap();
+    f.subject()
+        .download(&release)
+        .await
+        .unwrap()
+        .expect("download id");
 
     let add = f.single_form("/api/v2/torrents/add");
     assert!(!add.contains_key("stopped") && !add.contains_key("paused"));

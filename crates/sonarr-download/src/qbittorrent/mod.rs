@@ -28,9 +28,9 @@ use crate::common::net::is_localhost;
 use crate::common::os_path::OsPath;
 use crate::common::torrent_client::{TorrentAdder, TorrentClientBase};
 use crate::{
-    ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError,
-    DownloadClientInfo, DownloadClientItem, DownloadClientItemClientInfo, DownloadItemStatus,
-    DownloadProtocol, RemoteRelease, ValidationFailure, Version,
+    ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError, DownloadClientInfo,
+    DownloadClientItem, DownloadClientItemClientInfo, DownloadItemStatus, DownloadProtocol,
+    RemoteRelease, ValidationFailure, Version,
 };
 
 const NAME: &str = "qBittorrent";

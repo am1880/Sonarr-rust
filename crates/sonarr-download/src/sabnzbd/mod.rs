@@ -96,7 +96,10 @@ pub struct Sabnzbd {
 impl Sabnzbd {
     /// Creates a client with a default definition and HTTP client.
     pub fn new(settings: SabnzbdSettings) -> Result<Self, DownloadClientError> {
-        Ok(Self::with_http_client(settings, crate::common::http_client()?))
+        Ok(Self::with_http_client(
+            settings,
+            crate::common::http_client()?,
+        ))
     }
 
     /// Creates a client with a default definition and the given HTTP client.

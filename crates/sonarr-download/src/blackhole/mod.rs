@@ -24,8 +24,8 @@ use crate::common::usenet_client::fetch_nzb;
 use crate::common::validation::test_folder;
 use crate::common::{clean_file_name, delete_item_data};
 use crate::{
-    ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError,
-    DownloadClientInfo, DownloadClientItem, DownloadProtocol, RemoteRelease, ValidationFailure,
+    ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError, DownloadClientInfo,
+    DownloadClientItem, DownloadProtocol, RemoteRelease, ValidationFailure,
 };
 
 /// Default `ScanGracePeriod`.
@@ -141,7 +141,10 @@ pub struct UsenetBlackhole {
 impl UsenetBlackhole {
     /// Creates a client with a default definition and HTTP client.
     pub fn new(settings: UsenetBlackholeSettings) -> Result<Self, DownloadClientError> {
-        Ok(Self::with_http_client(settings, crate::common::http_client()?))
+        Ok(Self::with_http_client(
+            settings,
+            crate::common::http_client()?,
+        ))
     }
 
     /// Creates a client with a default definition and the given HTTP client
@@ -172,7 +175,6 @@ impl UsenetBlackhole {
     pub fn settings(&self) -> &UsenetBlackholeSettings {
         &self.settings
     }
-
 }
 
 #[async_trait]

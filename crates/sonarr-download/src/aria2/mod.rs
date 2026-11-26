@@ -13,9 +13,9 @@ use crate::common::os_path::longest_common_path;
 use crate::common::torrent_client::{TorrentAdder, TorrentClientBase};
 use crate::common::xmlrpc::{self, Param, Response, Value};
 use crate::{
-    ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError,
-    DownloadClientInfo, DownloadClientItem, DownloadClientItemClientInfo, DownloadItemStatus,
-    DownloadProtocol, RemoteRelease, ValidationFailure, Version,
+    ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError, DownloadClientInfo,
+    DownloadClientItem, DownloadClientItemClientInfo, DownloadItemStatus, DownloadProtocol,
+    RemoteRelease, ValidationFailure, Version,
 };
 
 /// Aria2 settings (upstream `Aria2Settings`); field names match the

@@ -119,10 +119,7 @@ mod tests {
             "http://h:1/base/"
         );
         assert_eq!(build_base_url(false, "h", 1, Some("  ")), "http://h:1");
-        assert_eq!(
-            build_base_url(false, "[::1]", 1, None),
-            "http://[::1]:1"
-        );
+        assert_eq!(build_base_url(false, "[::1]", 1, None), "http://[::1]:1");
     }
 
     #[test]

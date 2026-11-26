@@ -15,10 +15,9 @@ use crate::common::net::is_localhost;
 use crate::common::os_path::OsPath;
 use crate::common::torrent_client::{TorrentAdder, TorrentClientBase};
 use crate::{
-    ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError,
-    DownloadClientInfo, DownloadClientItem, DownloadClientItemClientInfo, DownloadItemStatus,
-    DownloadProtocol, RemoteRelease, SeedConfigProvider, TorrentSeedConfiguration,
-    ValidationFailure,
+    ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError, DownloadClientInfo,
+    DownloadClientItem, DownloadClientItemClientInfo, DownloadItemStatus, DownloadProtocol,
+    RemoteRelease, SeedConfigProvider, TorrentSeedConfiguration, ValidationFailure,
 };
 
 use proxy::FloodProxy;
@@ -330,7 +329,6 @@ impl Flood {
         }
         items
     }
-
 }
 
 /// Pure half of Flood's [`get_import_item`](DownloadClient::get_import_item).

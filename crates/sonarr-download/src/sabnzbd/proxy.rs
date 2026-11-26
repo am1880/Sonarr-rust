@@ -34,12 +34,7 @@ impl SabnzbdProxy {
     /// `http(s)://host:port/urlBase[/relative]`.
     pub fn base_url(&self, relative_path: Option<&str>) -> String {
         let s = &self.settings;
-        let base = build_base_url(
-            s.use_ssl,
-            &s.host,
-            s.port,
-            s.url_base.as_deref(),
-        );
+        let base = build_base_url(s.use_ssl, &s.host, s.port, s.url_base.as_deref());
         match relative_path {
             Some(rel) => combine_path(&base, rel),
             None => base,

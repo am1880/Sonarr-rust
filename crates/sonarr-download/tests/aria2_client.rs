@@ -142,7 +142,14 @@ async fn download_magnet_adds_uri_with_token_and_dir() {
         download_url: Some(MAGNET.into()),
         ..Default::default()
     };
-    assert_eq!(client(&server).download(&release).await.unwrap(), HASH);
+    assert_eq!(
+        client(&server)
+            .download(&release)
+            .await
+            .unwrap()
+            .expect("download id"),
+        HASH
+    );
 }
 
 #[tokio::test]
@@ -178,7 +185,11 @@ async fn download_torrent_file_adds_base64_torrent() {
         file_content: Some(torrent),
         ..Default::default()
     };
-    let id = client(&server).download(&release).await.unwrap();
+    let id = client(&server)
+        .download(&release)
+        .await
+        .unwrap()
+        .expect("download id");
     assert_eq!(id.len(), 40);
 }
 
@@ -362,6 +373,20 @@ async fn test_checks_version() {
     assert!(err.to_string().contains("at least 1.34.0"), "{err}");
 }
 
+/// The validation failure for `property` in a failed `test()`.
+fn failure_for<'a>(
+    err: &'a DownloadClientError,
+    property: &str,
+) -> &'a sonarr_download::ValidationFailure {
+    match err {
+        DownloadClientError::Validation(failures) => failures
+            .iter()
+            .find(|f| f.property_name == property)
+            .unwrap_or_else(|| panic!("no {property} failure in {failures:?}")),
+        other => panic!("expected validation failures, got {other:?}"),
+    }
+}
+
 #[tokio::test]
 async fn wrong_secret_is_an_auth_error() {
     let server = MockServer::start().await;
@@ -376,7 +401,15 @@ async fn wrong_secret_is_an_auth_error() {
         .mount(&server)
         .await;
     let err = client(&server).test().await.unwrap_err();
-    assert!(matches!(err, DownloadClientError::Auth(_)), "{err:?}");
+    let failure = failure_for(&err, "Host");
+    assert_eq!(failure.message, "Unable to connect to Aria2");
+    assert!(
+        failure
+            .detailed_description
+            .as_deref()
+            .is_some_and(|d| d.contains("Unauthorized")),
+        "{failure:?}"
+    );
     let err = client(&server).get_items().await.unwrap_err();
     assert!(
         err.to_string()

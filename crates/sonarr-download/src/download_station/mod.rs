@@ -26,9 +26,9 @@ use crate::common::os_path::OsPath;
 use crate::common::torrent_client::{TorrentAdder, TorrentClientBase};
 use crate::common::usenet_client::fetch_nzb;
 use crate::{
-    ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError,
-    DownloadClientInfo, DownloadClientItem, DownloadClientItemClientInfo, DownloadItemStatus,
-    DownloadProtocol, RemoteRelease, ValidationFailure,
+    ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError, DownloadClientInfo,
+    DownloadClientItem, DownloadClientItemClientInfo, DownloadItemStatus, DownloadProtocol,
+    RemoteRelease, ValidationFailure,
 };
 
 /// Download Station settings (upstream `DownloadStationSettings`); field
@@ -463,8 +463,11 @@ impl Inner {
             Err(e) => {
                 tracing::error!("Unable to connect to Download Station: {e}");
                 return Some(
-                    ValidationFailure::error("Host", format!("Unable to connect to {}", self.name()))
-                        .detail(e.to_string()),
+                    ValidationFailure::error(
+                        "Host",
+                        format!("Unable to connect to {}", self.name()),
+                    )
+                    .detail(e.to_string()),
                 );
             }
         };
@@ -526,11 +529,16 @@ impl Inner {
         match result {
             Ok(failure) => failure,
             Err(e @ DownloadClientError::Auth(_)) => {
-                Some(ValidationFailure::error("Username", "Authentication Failure").detail(e.to_string()))
+                // The user may lack permission to access Download Station.
+                tracing::error!("{e}");
+                Some(ValidationFailure::error("", e.to_string()))
             }
             Err(e) => {
                 tracing::error!("Error testing Download Station output path: {e}");
-                Some(ValidationFailure::error("", format!("Unknown exception: {e}")))
+                Some(ValidationFailure::error(
+                    "",
+                    format!("Unknown exception: {e}"),
+                ))
             }
         }
     }

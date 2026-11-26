@@ -482,7 +482,12 @@ impl DiskStation {
 
         let url = format!(
             "{}/webapi/{}",
-            crate::common::net::build_base_url(settings.use_ssl, &settings.host, settings.port, None),
+            crate::common::net::build_base_url(
+                settings.use_ssl,
+                &settings.host,
+                settings.port,
+                None
+            ),
             info.path
         );
 
@@ -720,9 +725,7 @@ impl DiskStation {
         let shared_folder_path = OsPath::new(shared_folder_path);
         let folder = OsPath::new(&folder);
         // Upstream `mapping.PhysicalPath + (sharedFolderPath - mapping.SharedFolder)`.
-        let relative = shared_folder_path
-            .relative_to(&folder)
-            .unwrap_or(folder);
+        let relative = shared_folder_path.relative_to(&folder).unwrap_or(folder);
         Ok(OsPath::new(&physical).join(&relative).into_string())
     }
 

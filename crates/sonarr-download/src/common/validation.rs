@@ -117,7 +117,8 @@ pub async fn test_folder(
 /// Upstream `DiskProviderBase.FolderWritable`: tries to create and delete a
 /// probe file.
 async fn folder_writable(folder: &str) -> bool {
-    let probe = std::path::Path::new(folder).join(format!("sonarr_write_test.{}", super::new_guid_n()));
+    let probe =
+        std::path::Path::new(folder).join(format!("sonarr_write_test.{}", super::new_guid_n()));
     match tokio::fs::write(&probe, b"").await {
         Ok(()) => {
             let _ = tokio::fs::remove_file(&probe).await;
@@ -141,7 +142,10 @@ mod tests {
             ValidationFailure::error("Host", "Unable to connect").detail("check the port"),
         ];
         let e = failures_to_result(err).unwrap_err();
-        assert!(e.to_string().contains("Unable to connect (check the port)"), "{e}");
+        assert!(
+            e.to_string().contains("Unable to connect (check the port)"),
+            "{e}"
+        );
         assert!(matches!(e, DownloadClientError::Validation(f) if f.len() == 2));
     }
 

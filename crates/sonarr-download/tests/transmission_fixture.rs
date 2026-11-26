@@ -86,7 +86,12 @@ async fn magnet_download_should_be_returned_as_queued() {
 async fn download_should_return_unique_id() {
     let f = Fixture::new(K).await;
     f.given_successful_download();
-    let id = f.subject().download(&f.release()).await.unwrap();
+    let id = f
+        .subject()
+        .download(&f.release())
+        .await
+        .unwrap()
+        .expect("download id");
     assert_eq!(id, TORRENT_HASH);
     let add = &f.rpcs("torrent-add")[0];
     assert!(add.arguments["metainfo"]
@@ -104,7 +109,11 @@ async fn download_with_tv_directory_should_force_directory() {
     let mut f = Fixture::new(K).await;
     f.given_tv_directory();
     f.given_successful_download();
-    f.subject().download(&f.release()).await.unwrap();
+    f.subject()
+        .download(&f.release())
+        .await
+        .unwrap()
+        .expect("download id");
     assert_eq!(
         f.added_download_dir().as_deref(),
         Some("C:/Downloads/Finished/sonarr")
@@ -117,7 +126,11 @@ async fn download_with_category_on_v3_should_force_directory() {
     f.given_client_version("3.0.6");
     f.given_tv_category();
     f.given_successful_download();
-    f.subject().download(&f.release()).await.unwrap();
+    f.subject()
+        .download(&f.release())
+        .await
+        .unwrap()
+        .expect("download id");
     assert_eq!(
         f.added_download_dir().as_deref(),
         Some("C:/Downloads/Finished/transmission/sonarr")
@@ -148,7 +161,11 @@ async fn download_with_category_on_v4_should_not_force_directory() {
     let mut f = Fixture::new(K).await;
     f.given_tv_category();
     f.given_successful_download();
-    f.subject().download(&f.release()).await.unwrap();
+    f.subject()
+        .download(&f.release())
+        .await
+        .unwrap()
+        .expect("download id");
     assert_eq!(f.added_download_dir(), None);
     assert_eq!(
         f.rpcs("torrent-add")[0].arguments["labels"],
@@ -162,7 +179,11 @@ async fn download_with_directory_and_category_on_v4_should_use_directory() {
     f.given_tv_directory();
     f.given_tv_category();
     f.given_successful_download();
-    f.subject().download(&f.release()).await.unwrap();
+    f.subject()
+        .download(&f.release())
+        .await
+        .unwrap()
+        .expect("download id");
     assert_eq!(
         f.added_download_dir().as_deref(),
         Some("C:/Downloads/Finished/sonarr")
@@ -179,7 +200,11 @@ async fn download_with_category_on_v3_should_not_have_double_slashes() {
         "download-dir".into(),
         json!("C:/Downloads/Finished/transmission/"),
     );
-    f.subject().download(&f.release()).await.unwrap();
+    f.subject()
+        .download(&f.release())
+        .await
+        .unwrap()
+        .expect("download id");
     assert_eq!(
         f.added_download_dir().as_deref(),
         Some("C:/Downloads/Finished/transmission/sonarr")
@@ -190,7 +215,11 @@ async fn download_with_category_on_v3_should_not_have_double_slashes() {
 async fn download_without_tv_directory_and_category_should_use_default() {
     let f = Fixture::new(K).await;
     f.given_successful_download();
-    f.subject().download(&f.release()).await.unwrap();
+    f.subject()
+        .download(&f.release())
+        .await
+        .unwrap()
+        .expect("download id");
     assert_eq!(f.added_download_dir(), None);
 }
 
@@ -200,7 +229,12 @@ async fn download_should_get_hash_from_magnet_url() {
     f.given_successful_download();
     let mut release = f.release();
     release.download_url = Some(MAGNET.to_string());
-    let id = f.subject().download(&release).await.unwrap();
+    let id = f
+        .subject()
+        .download(&release)
+        .await
+        .unwrap()
+        .expect("download id");
     assert_eq!(id, MAGNET_HASH);
     assert_eq!(
         f.rpcs("torrent-add")[0].arguments["filename"],
@@ -219,7 +253,11 @@ async fn download_should_set_seed_limits_and_priority() {
         ratio: Some(1.5),
         seed_time: Some(Duration::from_secs(90 * 60)),
     });
-    f.subject().download(&release).await.unwrap();
+    f.subject()
+        .download(&release)
+        .await
+        .unwrap()
+        .expect("download id");
 
     let set = &f.rpcs("torrent-set")[0].arguments;
     assert_eq!(set["ids"], json!([MAGNET_HASH]));
@@ -237,7 +275,11 @@ async fn download_should_set_seed_limits_and_priority() {
 async fn download_should_not_set_seed_limits_without_configuration() {
     let f = Fixture::new(K).await;
     f.given_successful_download();
-    f.subject().download(&f.release()).await.unwrap();
+    f.subject()
+        .download(&f.release())
+        .await
+        .unwrap()
+        .expect("download id");
     assert!(f.rpcs("torrent-set").is_empty());
     assert!(f.rpcs("queue-move-top").is_empty());
 }

@@ -40,21 +40,18 @@ pub(crate) async fn fetch_nzb_with(
                         release.title
                     ))
                 })?;
-            let response = retry
-                .send("nzb", || http.get(url))
-                .await
-                .map_err(|e| {
-                    let e = e.without_url();
-                    tracing::error!(
-                        "Downloading nzb for episode '{}' failed: {}",
-                        release.title,
-                        e
-                    );
-                    DownloadClientError::ReleaseDownload(format!(
-                        "Downloading nzb failed: {}",
-                        e.without_url()
-                    ))
-                })?;
+            let response = retry.send("nzb", || http.get(url)).await.map_err(|e| {
+                let e = e.without_url();
+                tracing::error!(
+                    "Downloading nzb for episode '{}' failed: {}",
+                    release.title,
+                    e
+                );
+                DownloadClientError::ReleaseDownload(format!(
+                    "Downloading nzb failed: {}",
+                    e.without_url()
+                ))
+            })?;
             check_release_status(&response, "nzb", &release.title)?;
             let bytes = response.bytes().await.map_err(|e| {
                 DownloadClientError::ReleaseDownload(format!(
@@ -167,7 +164,11 @@ mod tests {
     #[test]
     fn validates_nzbs() {
         assert!(validate_nzb("a.nzb", NZB).is_ok());
-        assert!(validate_nzb("a.nzb", b"<?xml version=\"1.0\"?><nzb><file subject=\"x\"/></nzb>").is_ok());
+        assert!(validate_nzb(
+            "a.nzb",
+            b"<?xml version=\"1.0\"?><nzb><file subject=\"x\"/></nzb>"
+        )
+        .is_ok());
         assert!(validate_nzb("a.nzb", b"<nzb></nzb>").is_err());
         assert!(validate_nzb("a.nzb", b"<nzb/>").is_err());
         assert!(validate_nzb("a.nzb", b"").is_err());
@@ -212,14 +213,26 @@ mod tests {
             ..Default::default()
         };
 
-        let (name, data) = fetch_nzb_with(&http, retry, &release("redirect")).await.unwrap();
+        let (name, data) = fetch_nzb_with(&http, retry, &release("redirect"))
+            .await
+            .unwrap();
         assert_eq!(name, "Show - S01E01.nzb");
         assert_eq!(data, NZB);
 
-        let err = fetch_nzb_with(&http, retry, &release("gone")).await.unwrap_err();
-        assert!(matches!(err, DownloadClientError::ReleaseUnavailable(_)), "{err:?}");
-        let err = fetch_nzb_with(&http, retry, &release("flaky")).await.unwrap_err();
-        assert!(matches!(err, DownloadClientError::ReleaseDownload(_)), "{err:?}");
+        let err = fetch_nzb_with(&http, retry, &release("gone"))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err, DownloadClientError::ReleaseUnavailable(_)),
+            "{err:?}"
+        );
+        let err = fetch_nzb_with(&http, retry, &release("flaky"))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err, DownloadClientError::ReleaseDownload(_)),
+            "{err:?}"
+        );
 
         let prefetched = RemoteRelease {
             title: "x".into(),

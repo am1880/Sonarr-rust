@@ -4,8 +4,9 @@
 use serde_json::{json, Value};
 use sonarr_download::flood::{Flood, FloodSettings};
 use sonarr_download::{
-    DownloadClient, DownloadClientError, DownloadClientItem, DownloadItemStatus, ReleaseSeriesInfo,
-    RemoteRelease,
+    ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError, DownloadClientItem,
+    DownloadItemStatus, ReleaseSeriesInfo, RemoteRelease, SeedConfigProvider,
+    TorrentSeedConfiguration,
 };
 use wiremock::matchers::{body_json, header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -105,7 +106,8 @@ async fn download_magnet_posts_add_urls_with_tags_destination_and_start() {
         .unwrap()
         .download(&magnet_release())
         .await
-        .unwrap();
+        .unwrap()
+        .expect("download id");
     assert_eq!(id, HASH);
 }
 
@@ -136,7 +138,12 @@ async fn download_torrent_file_posts_add_files_base64() {
         download_url: Some(format!("{}/release.torrent", server.uri())),
         ..Default::default()
     };
-    let id = Flood::new(s).unwrap().download(&release).await.unwrap();
+    let id = Flood::new(s)
+        .unwrap()
+        .download(&release)
+        .await
+        .unwrap()
+        .expect("download id");
     assert_eq!(id.len(), 40);
 
     let requests = server.received_requests().await.unwrap();
@@ -179,7 +186,8 @@ async fn magnet_redirect_from_torrent_url_is_followed() {
         .unwrap()
         .download(&release)
         .await
-        .unwrap();
+        .unwrap()
+        .expect("download id");
     assert_eq!(id, HASH);
 }
 
@@ -248,15 +256,36 @@ async fn completed_item_is_removable_after_seed_goal() {
         .mount(&server)
         .await;
 
-    let flood = Flood::new(settings(&server)).unwrap();
-    let release = RemoteRelease {
-        seed_configuration: Some(sonarr_download::TorrentSeedConfiguration {
-            ratio: Some(1.0),
-            seed_time: None,
-        }),
-        ..magnet_release()
-    };
-    flood.download(&release).await.unwrap();
+    // Core's seed-config provider knows the goals recorded at grab time.
+    struct Goals;
+    #[async_trait::async_trait]
+    impl SeedConfigProvider for Goals {
+        async fn get_seed_configuration(
+            &self,
+            info_hash: &str,
+        ) -> Option<TorrentSeedConfiguration> {
+            (info_hash == HASH).then_some(TorrentSeedConfiguration {
+                ratio: Some(1.0),
+                seed_time: None,
+            })
+        }
+    }
+    let flood = Flood::from_definition(
+        DownloadClientDefinition::default(),
+        settings(&server),
+        reqwest::Client::new(),
+        ClientPorts {
+            seed_config: Some(std::sync::Arc::new(Goals)),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let release = magnet_release();
+    flood
+        .download(&release)
+        .await
+        .unwrap()
+        .expect("download id");
     let items = flood.get_items().await.unwrap();
     assert!(items[0].can_be_removed);
     assert!(items[0].can_move_files);
@@ -364,7 +393,7 @@ async fn import_item_uses_torrent_contents() {
     };
     let result = Flood::new(settings(&server))
         .unwrap()
-        .get_import_item(&item)
+        .get_import_item(&item, None)
         .await
         .unwrap();
     assert_eq!(
@@ -387,6 +416,20 @@ async fn test_verifies_auth() {
     Flood::new(settings(&server)).unwrap().test().await.unwrap();
 }
 
+/// The validation failure for `property` in a failed `test()`.
+fn failure_for<'a>(
+    err: &'a DownloadClientError,
+    property: &str,
+) -> &'a sonarr_download::ValidationFailure {
+    match err {
+        DownloadClientError::Validation(failures) => failures
+            .iter()
+            .find(|f| f.property_name == property)
+            .unwrap_or_else(|| panic!("no {property} failure in {failures:?}")),
+        other => panic!("expected validation failures, got {other:?}"),
+    }
+}
+
 #[tokio::test]
 async fn auth_failure_is_reported_and_cookie_cleared() {
     let server = MockServer::start().await;
@@ -397,7 +440,12 @@ async fn auth_failure_is_reported_and_cookie_cleared() {
         .await;
     let flood = Flood::new(settings(&server)).unwrap();
     let err = flood.test().await.unwrap_err();
-    assert!(matches!(err, DownloadClientError::Auth(_)), "{err:?}");
+    assert!(
+        failure_for(&err, "Password")
+            .message
+            .contains("authenticate"),
+        "{err:?}"
+    );
     // Authentication is retried on the next call.
     let _ = flood.get_items().await.unwrap_err();
     let auths = server
@@ -419,7 +467,9 @@ async fn unreachable_flood_is_unavailable() {
     };
     let err = Flood::new(s).unwrap().test().await.unwrap_err();
     assert!(
-        matches!(err, DownloadClientError::Unavailable(_)),
+        failure_for(&err, "Host")
+            .message
+            .contains("Unable to connect"),
         "{err:?}"
     );
 }

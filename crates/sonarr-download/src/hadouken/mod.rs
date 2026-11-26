@@ -13,9 +13,9 @@ use crate::common::net::is_localhost;
 use crate::common::os_path::OsPath;
 use crate::common::torrent_client::{TorrentAdder, TorrentClientBase};
 use crate::{
-    ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError,
-    DownloadClientInfo, DownloadClientItem, DownloadClientItemClientInfo, DownloadItemStatus,
-    DownloadProtocol, RemoteRelease, ValidationFailure, Version,
+    ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError, DownloadClientInfo,
+    DownloadClientItem, DownloadClientItemClientInfo, DownloadItemStatus, DownloadProtocol,
+    RemoteRelease, ValidationFailure, Version,
 };
 
 use proxy::HadoukenProxy;
@@ -202,13 +202,19 @@ impl Hadouken {
             Ok(info) => info,
             Err(DownloadClientError::Auth(msg)) => {
                 tracing::error!("Unable to authenticate with Hadouken: {msg}");
-                return Some(ValidationFailure::error("Password", "Authentication Failure"));
+                return Some(ValidationFailure::error(
+                    "Password",
+                    "Authentication Failure",
+                ));
             }
             Err(e) => {
                 tracing::error!("Unable to connect to Hadouken: {e}");
                 return Some(
-                    ValidationFailure::error("Host", format!("Unable to connect to {}", Self::NAME))
-                        .detail(e.to_string()),
+                    ValidationFailure::error(
+                        "Host",
+                        format!("Unable to connect to {}", Self::NAME),
+                    )
+                    .detail(e.to_string()),
                 );
             }
         };

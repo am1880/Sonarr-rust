@@ -332,7 +332,7 @@ async fn download_should_return_unique_id() {
     let c = f.mount().await;
     let mut release = f.release();
     release.is_recent = true;
-    let id = c.download(&release).await.unwrap();
+    let id = c.download(&release).await.unwrap().expect("download id");
     assert_eq!(id.len(), 32);
     let append = &f.calls("append").await[0]["params"];
     assert_eq!(append[0], json!(format!("{TITLE}.nzb")));
@@ -353,7 +353,11 @@ async fn download_should_set_drone_parameter_on_legacy_versions() {
     f.append_result = json!(1);
     f.queue = vec![queued()];
     let c = f.mount().await;
-    let id = c.download(&f.release()).await.unwrap();
+    let id = c
+        .download(&f.release())
+        .await
+        .unwrap()
+        .expect("download id");
     let edit = &f.calls("editqueue").await[0]["params"];
     assert_eq!(
         edit,

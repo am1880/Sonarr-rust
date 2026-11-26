@@ -7,10 +7,10 @@ use std::time::Duration;
 use base64::Engine;
 use regex::Regex;
 use sha1::{Digest, Sha1};
-use sonarr_download::rtorrent::{RTorrent, RTorrentSettings, SeedConfigProvider};
+use sonarr_download::rtorrent::{RTorrent, RTorrentSettings};
 use sonarr_download::{
-    DownloadClient, DownloadClientError, DownloadItemStatus, DownloadProtocol, RemoteRelease,
-    TorrentSeedConfiguration,
+    ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError, DownloadItemStatus,
+    DownloadProtocol, RemoteRelease, SeedConfigProvider, TorrentSeedConfiguration,
 };
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
@@ -277,7 +277,8 @@ async fn download_should_return_unique_id() {
     let id = client
         .download(&release(&format!("{}/file.torrent", fake.server.uri())))
         .await
-        .unwrap();
+        .unwrap()
+        .expect("download id");
 
     assert_eq!(id, hash);
     let loads = fake.calls("load.raw_start");
@@ -298,7 +299,12 @@ async fn download_should_return_unique_id() {
 async fn download_magnet_uses_load_start_and_returns_hash() {
     let fake = FakeRTorrent::start().await;
 
-    let id = fake.client().download(&release(MAGNET)).await.unwrap();
+    let id = fake
+        .client()
+        .download(&release(MAGNET))
+        .await
+        .unwrap()
+        .expect("download id");
 
     assert_eq!(id, MAGNET_HASH);
     // Normal priority and no label / directory: no commands.
@@ -313,7 +319,12 @@ async fn download_magnet_returns_hash_even_when_not_resolved() {
     let fake = FakeRTorrent::start().await;
     fake.state.lock().unwrap().d_name = Some(format!("{MAGNET_HASH}.meta"));
 
-    let id = fake.client().download(&release(MAGNET)).await.unwrap();
+    let id = fake
+        .client()
+        .download(&release(MAGNET))
+        .await
+        .unwrap()
+        .expect("download id");
 
     assert_eq!(id, MAGNET_HASH);
     assert_eq!(fake.calls("d.name").len(), 2);
@@ -381,8 +392,9 @@ async fn get_items_paused_when_inactive() {
 
 struct FixedSeedConfig(TorrentSeedConfiguration);
 
+#[async_trait::async_trait]
 impl SeedConfigProvider for FixedSeedConfig {
-    fn get_seed_configuration(&self, info_hash: &str) -> Option<TorrentSeedConfiguration> {
+    async fn get_seed_configuration(&self, info_hash: &str) -> Option<TorrentSeedConfiguration> {
         (info_hash == "HASH").then_some(self.0)
     }
 }
@@ -411,12 +423,20 @@ async fn get_items_uses_seed_configuration_for_removal() {
             ratio: goal_ratio,
             seed_time: goal_secs.map(Duration::from_secs),
         }));
-        let items = fake
-            .client()
-            .with_seed_config_provider(provider)
-            .get_items()
-            .await
-            .unwrap();
+        let ports = ClientPorts {
+            seed_config: Some(provider),
+            ..Default::default()
+        };
+        let items = RTorrent::from_definition(
+            DownloadClientDefinition::default(),
+            fake.settings(),
+            reqwest::Client::new(),
+            ports,
+        )
+        .unwrap()
+        .get_items()
+        .await
+        .unwrap();
 
         assert_eq!(items[0].can_be_removed, expected, "ratio {ratio} ago {ago}");
         assert_eq!(items[0].can_move_files, expected);

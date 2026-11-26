@@ -171,7 +171,8 @@ async fn download_with_tv_directory_should_force_directory() {
         let id = subject(&ds, |s| s.tv_directory = Some(TV_DIRECTORY.into()))
             .download(&release())
             .await
-            .unwrap();
+            .unwrap()
+            .expect("download id");
         assert_eq!(id, format!("{}:id1", hashed_serial()));
         assert_eq!(create_destination(&ds).await.as_deref(), Some(TV_DIRECTORY));
     }
@@ -187,7 +188,8 @@ async fn download_with_category_should_force_directory() {
         let id = subject(&ds, |s| s.tv_category = Some(CATEGORY.into()))
             .download(&release())
             .await
-            .unwrap();
+            .unwrap()
+            .expect("download id");
         assert!(!id.is_empty());
         assert_eq!(
             create_destination(&ds).await,
@@ -203,7 +205,11 @@ async fn download_without_tv_directory_and_category_should_use_default() {
         ds.given_serial_number().await;
         ds.given_tasks(vec![queued()]).await;
         ds.given_successful_task_calls().await;
-        let id = subject(&ds, |_| {}).download(&release()).await.unwrap();
+        let id = subject(&ds, |_| {})
+            .download(&release())
+            .await
+            .unwrap()
+            .expect("download id");
         assert!(!id.is_empty());
         assert_eq!(
             create_destination(&ds).await.as_deref(),
@@ -254,7 +260,11 @@ async fn download_torrent_file_uploads_data() {
             download_url: Some(format!("{}/file.torrent", ds.server.uri())),
             ..release()
         };
-        let id = subject(&ds, |_| {}).download(&release).await.unwrap();
+        let id = subject(&ds, |_| {})
+            .download(&release)
+            .await
+            .unwrap()
+            .expect("download id");
         assert_eq!(id, format!("{}:id9", hashed_serial()));
 
         let create = ds.requests_to(ds.task_api(), "create").await;
@@ -625,9 +635,13 @@ async fn test_reports_authentication_failure() {
         .mount(&ds.server)
         .await;
     let err = subject(&ds, |_| {}).test().await.unwrap_err();
+    let sonarr_download::DownloadClientError::Validation(failures) = &err else {
+        panic!("expected validation failures, got {err:?}");
+    };
+    // The output path check (which needs a login) reports the error.
     assert!(
-        matches!(err, sonarr_download::DownloadClientError::Auth(_)),
-        "{err:?}"
+        failures[0].message.starts_with("authentication failed"),
+        "{failures:?}"
     );
     assert!(
         err.to_string()

@@ -97,7 +97,11 @@ async fn download_with(v2: bool, f: impl FnOnce(&mut DownloadStationSettings)) -
     ds.given_tasks(vec![queued()]).await;
     ds.given_successful_task_calls().await;
     let release = release(&ds).await;
-    let id = subject(&ds, f).download(&release).await.unwrap();
+    let id = subject(&ds, f)
+        .download(&release)
+        .await
+        .unwrap()
+        .expect("download id");
     (ds, id)
 }
 

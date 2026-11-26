@@ -125,7 +125,10 @@ enum Bencode<'a> {
 impl<'a> Bencode<'a> {
     fn get(&self, key: &[u8]) -> Option<&Bencode<'a>> {
         match self {
-            Bencode::Dict(entries) => entries.iter().find(|(k, _, _)| *k == key).map(|(_, v, _)| v),
+            Bencode::Dict(entries) => entries
+                .iter()
+                .find(|(k, _, _)| *k == key)
+                .map(|(_, v, _)| v),
             _ => None,
         }
     }
@@ -146,7 +149,10 @@ fn parse_bencode(data: &[u8], pos: usize, depth: usize) -> Option<(Bencode<'_>, 
     match *data.get(pos)? {
         b'i' => {
             let end = pos + data.get(pos..)?.iter().position(|&b| b == b'e')?;
-            let value = std::str::from_utf8(data.get(pos + 1..end)?).ok()?.parse().ok()?;
+            let value = std::str::from_utf8(data.get(pos + 1..end)?)
+                .ok()?
+                .parse()
+                .ok()?;
             Some((Bencode::Int(value), end + 1))
         }
         b'l' => {
@@ -181,7 +187,10 @@ fn parse_bencode(data: &[u8], pos: usize, depth: usize) -> Option<(Bencode<'_>, 
 /// Parses a bencoded byte string at `pos`; returns it and the next position.
 fn parse_bytes(data: &[u8], pos: usize) -> Option<(&[u8], usize)> {
     let colon = pos + data.get(pos..)?.iter().position(|&b| b == b':')?;
-    let len: usize = std::str::from_utf8(data.get(pos..colon)?).ok()?.parse().ok()?;
+    let len: usize = std::str::from_utf8(data.get(pos..colon)?)
+        .ok()?
+        .parse()
+        .ok()?;
     let start = colon + 1;
     let end = start.checked_add(len)?;
     Some((data.get(start..end)?, end))
@@ -223,7 +232,10 @@ pub fn info_hash_from_torrent_file(data: &[u8]) -> Result<String, DownloadClient
 pub fn file_names_from_torrent_file(data: &[u8]) -> Result<Vec<String>, DownloadClientError> {
     let (root, _) = parse_torrent(data)?;
     let info = root.get(b"info").ok_or_else(invalid_torrent)?;
-    let name = info.get(b"name").and_then(Bencode::as_str).unwrap_or_default();
+    let name = info
+        .get(b"name")
+        .and_then(Bencode::as_str)
+        .unwrap_or_default();
 
     match info.get(b"files") {
         Some(Bencode::List(files)) => Ok(files
@@ -245,7 +257,10 @@ mod tests {
     use super::*;
 
     fn sha1_hex(data: &[u8]) -> String {
-        Sha1::digest(data).iter().map(|b| format!("{b:02X}")).collect()
+        Sha1::digest(data)
+            .iter()
+            .map(|b| format!("{b:02X}"))
+            .collect()
     }
 
     #[test]
@@ -254,10 +269,16 @@ mod tests {
         let mut torrent = b"d8:announce3:foo4:info".to_vec();
         torrent.extend_from_slice(info);
         torrent.push(b'e');
-        assert_eq!(info_hash_from_torrent_file(&torrent).unwrap(), sha1_hex(info));
+        assert_eq!(
+            info_hash_from_torrent_file(&torrent).unwrap(),
+            sha1_hex(info)
+        );
 
         let data = b"d8:announce3:foo4:infod4:name1:aee";
-        assert_eq!(info_hash_from_torrent_file(data).unwrap(), sha1_hex(b"d4:name1:ae"));
+        assert_eq!(
+            info_hash_from_torrent_file(data).unwrap(),
+            sha1_hex(b"d4:name1:ae")
+        );
     }
 
     #[test]
@@ -276,7 +297,7 @@ mod tests {
     fn lists_file_names() {
         let single = b"d4:infod6:lengthi1e4:name5:a.mkvee";
         assert_eq!(file_names_from_torrent_file(single).unwrap(), vec!["a.mkv"]);
-        let multi = b"d4:infod5:filesld6:lengthi1e4:pathl3:sub5:a.mkveed6:lengthi1e4:pathl5:b.exeee4:name4:showee";
+        let multi = b"d4:infod5:filesld6:lengthi1e4:pathl3:sub5:a.mkveed6:lengthi1e4:pathl5:b.exeeee4:name4:showee";
         assert_eq!(
             file_names_from_torrent_file(multi).unwrap(),
             vec!["sub/a.mkv", "b.exe"]

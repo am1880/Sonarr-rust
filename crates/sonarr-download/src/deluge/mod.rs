@@ -16,9 +16,8 @@ use crate::common::net::{is_localhost, non_blank};
 use crate::common::os_path::OsPath;
 use crate::common::torrent_client::{TorrentAdder, TorrentClientBase};
 use crate::{
-    ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError,
-    DownloadClientInfo, DownloadClientItem, DownloadItemStatus, DownloadProtocol, RemoteRelease,
-    ValidationFailure,
+    ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError, DownloadClientInfo,
+    DownloadClientItem, DownloadItemStatus, DownloadProtocol, RemoteRelease, ValidationFailure,
 };
 
 /// Implementation name.
@@ -217,7 +216,10 @@ impl Deluge {
             Ok(_) => None,
             Err(DownloadClientError::Auth(msg)) => {
                 tracing::error!("Unable to authenticate: {msg}");
-                Some(ValidationFailure::error("Password", "Authentication Failure"))
+                Some(ValidationFailure::error(
+                    "Password",
+                    "Authentication Failure",
+                ))
             }
             Err(e) => {
                 tracing::error!("Unable to test connection: {e}");

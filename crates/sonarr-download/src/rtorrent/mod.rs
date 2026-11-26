@@ -14,9 +14,9 @@ use self::proxy::{RTorrentProxy, RTorrentTorrent};
 use crate::common::net::{is_localhost, non_blank};
 use crate::common::torrent_client::{TorrentAdder, TorrentClientBase};
 use crate::{
-    ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError,
-    DownloadClientInfo, DownloadClientItem, DownloadItemStatus, DownloadProtocol, RemoteRelease,
-    SeedConfigProvider, ValidationFailure, Version,
+    ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError, DownloadClientInfo,
+    DownloadClientItem, DownloadItemStatus, DownloadProtocol, RemoteRelease, SeedConfigProvider,
+    ValidationFailure, Version,
 };
 
 /// Implementation name.
@@ -429,10 +429,11 @@ impl DownloadClient for RTorrent {
             }
             Err(e) => {
                 tracing::error!("Failed to test rTorrent: {e}");
-                return vec![
-                    ValidationFailure::error("Host", format!("Unable to connect to {NAME}"))
-                        .detail(e.to_string()),
-                ];
+                return vec![ValidationFailure::error(
+                    "Host",
+                    format!("Unable to connect to {NAME}"),
+                )
+                .detail(e.to_string())];
             }
         }
 
@@ -462,4 +463,3 @@ impl DownloadClient for RTorrent {
         failures
     }
 }
-

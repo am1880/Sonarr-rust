@@ -42,9 +42,9 @@ pub use ports::{ClientPorts, SeedConfigProvider, TorrentBlocklist};
 pub use registry::{create_download_client, implementations, ImplementationInfo};
 pub use schema::{settings_schema, FieldSchema, FieldType, PrivacyLevel, SelectOption};
 pub use types::{
-    DownloadClientDefinition, DownloadClientInfo, DownloadClientItem,
-    DownloadClientItemClientInfo, DownloadItemStatus, DownloadProtocol, ReleaseSeriesInfo,
-    RemoteRelease, TorrentSeedConfiguration,
+    DownloadClientDefinition, DownloadClientInfo, DownloadClientItem, DownloadClientItemClientInfo,
+    DownloadItemStatus, DownloadProtocol, ReleaseSeriesInfo, RemoteRelease,
+    TorrentSeedConfiguration,
 };
 
 use async_trait::async_trait;
@@ -71,8 +71,10 @@ pub trait DownloadClient: Send + Sync {
     /// (for torrents, the upper-case info hash; for Usenet, the client's
     /// job id), or `None` when the client cannot track the download
     /// (blackholes; upstream returns `null`).
-    async fn download(&self, release: &RemoteRelease)
-        -> Result<Option<String>, DownloadClientError>;
+    async fn download(
+        &self,
+        release: &RemoteRelease,
+    ) -> Result<Option<String>, DownloadClientError>;
 
     /// Lists the items in the client that belong to Sonarr (its category /
     /// label / directory).

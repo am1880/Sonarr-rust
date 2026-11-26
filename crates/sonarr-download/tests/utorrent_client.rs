@@ -354,7 +354,8 @@ async fn download_should_return_unique_id() {
         .client()
         .download(&release(&format!("{}/file.torrent", fake.server.uri())))
         .await
-        .unwrap();
+        .unwrap()
+        .expect("download id");
 
     assert_eq!(id, hash);
     assert_eq!(fake.state.lock().unwrap().uploads, 1);
@@ -389,7 +390,12 @@ async fn get_items_should_ignore_downloads_from_other_categories() {
 async fn download_should_get_hash_from_magnet_url() {
     let fake = FakeUTorrent::start().await;
 
-    let id = fake.client().download(&release(MAGNET)).await.unwrap();
+    let id = fake
+        .client()
+        .download(&release(MAGNET))
+        .await
+        .unwrap()
+        .expect("download id");
 
     assert_eq!(id, MAGNET_HASH);
     assert_eq!(
@@ -412,7 +418,7 @@ async fn download_applies_seed_configuration_priority_and_initial_state() {
         seed_time: Some(Duration::from_secs(3600)),
     });
 
-    client.download(&rel).await.unwrap();
+    client.download(&rel).await.unwrap().expect("download id");
 
     assert_eq!(
         fake.actions(),
@@ -557,7 +563,8 @@ async fn download_should_handle_http_redirect_to_magnet() {
         .client()
         .download(&release(&format!("{}/redirect.ext", fake.server.uri())))
         .await
-        .unwrap();
+        .unwrap()
+        .expect("download id");
 
     assert_eq!(id, MAGNET_HASH);
     assert_eq!(
@@ -587,7 +594,8 @@ async fn download_should_handle_http_redirect_to_torrent() {
         .client()
         .download(&release(&format!("{}/redirect.ext", fake.server.uri())))
         .await
-        .unwrap();
+        .unwrap()
+        .expect("download id");
 
     assert_eq!(id, hash);
 }
@@ -607,7 +615,10 @@ async fn download_fails_when_torrent_no_longer_exists() {
         .await
         .unwrap_err();
 
-    assert!(matches!(err, DownloadClientError::Rejected(_)));
+    assert!(
+        matches!(err, DownloadClientError::ReleaseUnavailable(_)),
+        "{err:?}"
+    );
 }
 
 #[tokio::test]

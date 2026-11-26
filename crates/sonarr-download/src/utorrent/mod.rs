@@ -15,9 +15,8 @@ use crate::common::net::{is_localhost, non_blank};
 use crate::common::os_path::OsPath;
 use crate::common::torrent_client::{TorrentAdder, TorrentClientBase};
 use crate::{
-    ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError,
-    DownloadClientInfo, DownloadClientItem, DownloadItemStatus, DownloadProtocol, RemoteRelease,
-    ValidationFailure,
+    ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError, DownloadClientInfo,
+    DownloadClientItem, DownloadItemStatus, DownloadProtocol, RemoteRelease, ValidationFailure,
 };
 
 /// Implementation name.
@@ -430,10 +429,11 @@ impl DownloadClient for UTorrent {
             }
             Err(e) => {
                 tracing::error!("Failed to test uTorrent: {e}");
-                return vec![
-                    ValidationFailure::error("Host", format!("Unable to connect to {NAME}"))
-                        .detail(e.to_string()),
-                ];
+                return vec![ValidationFailure::error(
+                    "Host",
+                    format!("Unable to connect to {NAME}"),
+                )
+                .detail(e.to_string())];
             }
         }
 

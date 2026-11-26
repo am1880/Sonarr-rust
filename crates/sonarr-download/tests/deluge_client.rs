@@ -286,7 +286,8 @@ async fn download_should_return_unique_id() {
     let id = client
         .download(&release(&format!("{}/file.torrent", fake.server.uri())))
         .await
-        .unwrap();
+        .unwrap()
+        .expect("download id");
 
     assert_eq!(id, hash);
 
@@ -313,7 +314,11 @@ async fn download_should_get_hash_from_magnet_url() {
     let fake = FakeDeluge::start().await;
     let client = fake.client(|_| {});
 
-    let id = client.download(&release(MAGNET)).await.unwrap();
+    let id = client
+        .download(&release(MAGNET))
+        .await
+        .unwrap()
+        .expect("download id");
 
     assert_eq!(id, MAGNET_HASH);
     let add = fake.calls("core.add_torrent_magnet");
@@ -339,7 +344,7 @@ async fn download_applies_options_seed_ratio_and_queue_priority() {
         ratio: Some(2.5),
         seed_time: None,
     });
-    client.download(&rel).await.unwrap();
+    client.download(&rel).await.unwrap().expect("download id");
 
     let add = fake.calls("core.add_torrent_magnet");
     assert_eq!(

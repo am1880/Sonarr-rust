@@ -1,5 +1,7 @@
 //! Provider registry (placeholder).
-use crate::{ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError, DownloadProtocol};
+use crate::{
+    ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError, DownloadProtocol,
+};
 
 /// Static description of a download client implementation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,5 +25,7 @@ pub fn create_download_client(
     ports: ClientPorts,
 ) -> Result<Box<dyn DownloadClient>, DownloadClientError> {
     let _ = (definition, settings_json, client, ports);
-    Err(DownloadClientError::NotSupported(implementation.to_string()))
+    Err(DownloadClientError::NotSupported(
+        implementation.to_string(),
+    ))
 }

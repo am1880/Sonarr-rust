@@ -7,9 +7,10 @@
 use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Map, Value};
-use sonarr_download::transmission::{Transmission, TransmissionSettings, ValidationFailure, Vuze};
+use sonarr_download::transmission::{Transmission, TransmissionSettings, Vuze};
 use sonarr_download::{
     DownloadClient, DownloadClientItem, DownloadProtocol, ReleaseSeriesInfo, RemoteRelease,
+    ValidationFailure,
 };
 use wiremock::matchers::any;
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};

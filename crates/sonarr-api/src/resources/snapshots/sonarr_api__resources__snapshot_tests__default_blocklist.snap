@@ -1,0 +1,9 @@
+---
+source: crates/sonarr-api/src/resources/snapshot_tests.rs
+expression: "BlocklistResource::default()"
+---
+{
+  "seriesId": 0,
+  "date": "1970-01-01T00:00:00Z",
+  "protocol": "unknown"
+}

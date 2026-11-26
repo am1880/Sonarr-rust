@@ -1,0 +1,8 @@
+---
+source: crates/sonarr-api/src/resources/snapshot_tests.rs
+expression: "DiskSpaceResource::default()"
+---
+{
+  "freeSpace": 0,
+  "totalSpace": 0
+}

@@ -1,0 +1,7 @@
+---
+source: crates/sonarr-api/src/resources/snapshot_tests.rs
+expression: "RootFolderResource::default()"
+---
+{
+  "accessible": false
+}

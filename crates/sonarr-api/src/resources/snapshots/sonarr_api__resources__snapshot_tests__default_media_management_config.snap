@@ -1,0 +1,24 @@
+---
+source: crates/sonarr-api/src/resources/snapshot_tests.rs
+expression: "MediaManagementConfigResource::default()"
+---
+{
+  "autoUnmonitorPreviouslyDownloadedEpisodes": false,
+  "recycleBinCleanupDays": 0,
+  "downloadPropersAndRepacks": "preferAndUpgrade",
+  "createEmptySeriesFolders": false,
+  "deleteEmptyFolders": false,
+  "fileDate": "none",
+  "rescanAfterRefresh": "always",
+  "setPermissionsLinux": false,
+  "episodeTitleRequired": "always",
+  "skipFreeSpaceCheckWhenGrabbing": false,
+  "skipFreeSpaceCheckWhenImporting": false,
+  "minimumFreeSpaceWhenImporting": 0,
+  "copyUsingHardlinks": false,
+  "useScriptImport": false,
+  "importExtraFiles": false,
+  "enableMediaInfo": false,
+  "seasonPackUpgrade": "all",
+  "seasonPackUpgradeThreshold": 0.0
+}

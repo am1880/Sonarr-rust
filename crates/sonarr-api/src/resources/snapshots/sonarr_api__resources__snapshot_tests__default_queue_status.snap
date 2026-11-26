@@ -1,0 +1,13 @@
+---
+source: crates/sonarr-api/src/resources/snapshot_tests.rs
+expression: "QueueStatusResource::default()"
+---
+{
+  "totalCount": 0,
+  "count": 0,
+  "unknownCount": 0,
+  "errors": false,
+  "warnings": false,
+  "unknownErrors": false,
+  "unknownWarnings": false
+}

@@ -1,0 +1,9 @@
+---
+source: crates/sonarr-api/src/resources/snapshot_tests.rs
+expression: "DownloadClientConfigResource::default()"
+---
+{
+  "enableCompletedDownloadHandling": false,
+  "autoRedownloadFailed": false,
+  "autoRedownloadFailedFromInteractiveSearch": false
+}

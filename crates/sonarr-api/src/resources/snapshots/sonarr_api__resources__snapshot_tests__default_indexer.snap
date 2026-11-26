@@ -1,0 +1,15 @@
+---
+source: crates/sonarr-api/src/resources/snapshot_tests.rs
+expression: "IndexerResource::default()"
+---
+{
+  "enableRss": false,
+  "enableAutomaticSearch": false,
+  "enableInteractiveSearch": false,
+  "supportsRss": false,
+  "supportsSearch": false,
+  "protocol": "unknown",
+  "priority": 0,
+  "seasonSearchMaximumSingleEpisodeAge": 0,
+  "downloadClientId": 0
+}

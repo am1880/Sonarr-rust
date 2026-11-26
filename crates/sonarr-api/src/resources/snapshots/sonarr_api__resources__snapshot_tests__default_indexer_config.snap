@@ -1,0 +1,10 @@
+---
+source: crates/sonarr-api/src/resources/snapshot_tests.rs
+expression: "IndexerConfigResource::default()"
+---
+{
+  "minimumAge": 0,
+  "retention": 0,
+  "maximumSize": 0,
+  "rssSyncInterval": 0
+}

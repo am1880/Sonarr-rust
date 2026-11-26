@@ -1,0 +1,22 @@
+---
+source: crates/sonarr-api/src/resources/snapshot_tests.rs
+expression: res
+---
+{
+  "id": 2,
+  "name": "No x265",
+  "enabled": true,
+  "required": [],
+  "ignored": [
+    "x265",
+    "/hevc/i"
+  ],
+  "airDateRestriction": false,
+  "airDateGracePeriod": 0,
+  "allowSeasonPackWithoutAllEpisodesAired": false,
+  "indexerId": 5,
+  "tags": [
+    1
+  ],
+  "excludedTags": []
+}

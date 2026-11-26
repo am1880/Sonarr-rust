@@ -1,0 +1,24 @@
+---
+source: crates/sonarr-api/src/resources/snapshot_tests.rs
+expression: "HostConfigResource::default()"
+---
+{
+  "port": 0,
+  "sslPort": 0,
+  "enableSsl": false,
+  "launchBrowser": false,
+  "authenticationMethod": "none",
+  "authenticationRequired": "enabled",
+  "analyticsEnabled": false,
+  "logSizeLimit": 0,
+  "updateAutomatically": false,
+  "updateMechanism": "builtIn",
+  "proxyEnabled": false,
+  "proxyType": "http",
+  "proxyPort": 0,
+  "proxyBypassLocalAddresses": false,
+  "certificateValidation": "enabled",
+  "backupInterval": 0,
+  "backupRetention": 0,
+  "trustCgnatIpAddresses": false
+}

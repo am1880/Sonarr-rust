@@ -1,0 +1,11 @@
+---
+source: crates/sonarr-api/src/resources/snapshot_tests.rs
+expression: "DownloadClientResource::default()"
+---
+{
+  "enable": false,
+  "protocol": "unknown",
+  "priority": 0,
+  "removeCompletedDownloads": false,
+  "removeFailedDownloads": false
+}

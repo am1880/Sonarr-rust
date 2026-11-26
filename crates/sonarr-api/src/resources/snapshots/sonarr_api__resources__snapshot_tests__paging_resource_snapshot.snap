@@ -1,0 +1,26 @@
+---
+source: crates/sonarr-api/src/resources/snapshot_tests.rs
+expression: "spec.into_resource(1, vec![ep])"
+---
+{
+  "page": 1,
+  "pageSize": 20,
+  "sortKey": "airDateUtc",
+  "sortDirection": "descending",
+  "totalRecords": 1,
+  "records": [
+    {
+      "id": 10,
+      "seriesId": 1,
+      "tvdbId": 0,
+      "episodeFileId": 0,
+      "seasonNumber": 0,
+      "episodeNumber": 0,
+      "title": "Pilot",
+      "runtime": 0,
+      "hasFile": false,
+      "monitored": false,
+      "unverifiedSceneNumbering": false
+    }
+  ]
+}

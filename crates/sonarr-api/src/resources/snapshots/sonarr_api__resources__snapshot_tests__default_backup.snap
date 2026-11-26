@@ -1,0 +1,9 @@
+---
+source: crates/sonarr-api/src/resources/snapshot_tests.rs
+expression: "BackupResource::default()"
+---
+{
+  "type": "scheduled",
+  "size": 0,
+  "time": "1970-01-01T00:00:00Z"
+}

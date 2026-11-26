@@ -9,8 +9,14 @@ fn is_match(term: &str, value: &str) -> Result<bool, TermError> {
 
 #[test]
 fn lookahead_terms() {
-    assert_eq!(is_match(r"/\bHEVC(?=\.)/", "Show.S01E01.HEVC.mkv"), Ok(true));
-    assert_eq!(is_match(r"/\bHEVC(?=\.)/", "Show.S01E01.HEVC-Grp"), Ok(false));
+    assert_eq!(
+        is_match(r"/\bHEVC(?=\.)/", "Show.S01E01.HEVC.mkv"),
+        Ok(true)
+    );
+    assert_eq!(
+        is_match(r"/\bHEVC(?=\.)/", "Show.S01E01.HEVC-Grp"),
+        Ok(false)
+    );
     assert_eq!(
         is_match(r"/^(?!.*\bFRENCH\b).*1080p/i", "Show.S01E01.1080p"),
         Ok(true)
@@ -23,9 +29,18 @@ fn lookahead_terms() {
 
 #[test]
 fn lookbehind_terms() {
-    assert_eq!(is_match(r"/(?<=-)NTb$/", "Show.S01E01.1080p.WEB-NTb"), Ok(true));
-    assert_eq!(is_match(r"/(?<=-)NTb$/", "Show.S01E01.1080p.WEB.NTb"), Ok(false));
-    assert_eq!(is_match(r"/(?<!WEB-)DL\b/i", "Show.S01E01.WEB-DL"), Ok(false));
+    assert_eq!(
+        is_match(r"/(?<=-)NTb$/", "Show.S01E01.1080p.WEB-NTb"),
+        Ok(true)
+    );
+    assert_eq!(
+        is_match(r"/(?<=-)NTb$/", "Show.S01E01.1080p.WEB.NTb"),
+        Ok(false)
+    );
+    assert_eq!(
+        is_match(r"/(?<!WEB-)DL\b/i", "Show.S01E01.WEB-DL"),
+        Ok(false)
+    );
     assert_eq!(is_match(r"/(?<!WEB-)DL\b/i", "Show.S01E01.HD.DL"), Ok(true));
 }
 
@@ -64,5 +79,8 @@ fn invalid_terms_are_errors_not_panics() {
         is_match("/(?<n>a/", "x"),
         Err(TermError::InvalidRegex { .. })
     ));
-    assert_eq!(is_match("/a/z", "a"), Err(TermError::UnsupportedModifier('z')));
+    assert_eq!(
+        is_match("/a/z", "a"),
+        Err(TermError::UnsupportedModifier('z'))
+    );
 }

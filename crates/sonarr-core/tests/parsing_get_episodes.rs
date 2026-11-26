@@ -93,10 +93,13 @@ impl GetEpisodes {
     fn given_series_episodes(&self, episodes: Vec<Vec<Episode>>) {
         let all: Vec<Episode> = episodes.into_iter().flatten().collect();
         let series_id = self.series.id.get();
-        self.fx
-            .episodes
-            .episodes_by_series
-            .set(move |id| if id == series_id { all.clone() } else { Vec::new() });
+        self.fx.episodes.episodes_by_series.set(move |id| {
+            if id == series_id {
+                all.clone()
+            } else {
+                Vec::new()
+            }
+        });
     }
 
     fn given_scene_mappings(&self, mappings: BTreeMap<i32, SceneMapping>) {
@@ -202,12 +205,11 @@ async fn should_match_early_daily_release_to_known_air_date(days: i64) {
             (id == series_id && d == expected_date && part.is_none()).then(|| episode.clone())
         });
 
-    let result = t
-        .fx
-        .subject
-        .map_to_series(&parsed, &t.series)
-        .await
-        .unwrap();
+    let result =
+        t.fx.subject
+            .map_to_series(&parsed, &t.series)
+            .await
+            .unwrap();
 
     assert_eq!(result.episodes, vec![t.episodes[0].clone()]);
 }
@@ -235,12 +237,11 @@ async fn should_not_match_early_daily_release_without_matching_episode_metadata(
     let parsed = parse_title(&format!("30.Stone.{date}.1080p.WEB-DL.H264-Sonarr"))
         .expect("early daily release parses");
 
-    let result = t
-        .fx
-        .subject
-        .map_to_series(&parsed, &t.series)
-        .await
-        .unwrap();
+    let result =
+        t.fx.subject
+            .map_to_series(&parsed, &t.series)
+            .await
+            .unwrap();
 
     assert!(result.episodes.is_empty());
 }
@@ -388,7 +389,13 @@ fn given_scene_season_number(t: &GetEpisodes, season: i32) {
 fn given_scene_numbering_result(t: &GetEpisodes, season: i32, episodes: Vec<Episode>) {
     t.fx.episodes
         .find_episodes_by_scene_numbering
-        .set(move |(_, s, _)| if s == season { episodes.clone() } else { Vec::new() });
+        .set(move |(_, s, _)| {
+            if s == season {
+                episodes.clone()
+            } else {
+                Vec::new()
+            }
+        });
 }
 
 async fn should_use_scene_numbering_when_scene_season_number_has_value(season: i32) {
@@ -939,12 +946,11 @@ async fn should_only_use_first_season_to_find_tvdb_id_of_a_multi_season_pack() {
         .find_tvdb_id
         .set(move |(_, _, s)| (s == 2).then_some(tvdb_id));
 
-    let result = t
-        .fx
-        .subject
-        .get_series("30.Stone.S01-S02.1080p.BluRay.x264-RlsGrp")
-        .await
-        .unwrap();
+    let result =
+        t.fx.subject
+            .get_series("30.Stone.S01-S02.1080p.BluRay.x264-RlsGrp")
+            .await
+            .unwrap();
 
     assert_eq!(result.as_ref(), Some(&t.series));
     assert_eq!(

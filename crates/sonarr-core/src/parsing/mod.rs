@@ -24,12 +24,16 @@ pub mod scene_mapping;
 pub mod service;
 pub mod validate;
 
-pub use aggregation::{aggregate_languages, resolve_indexer_multi_languages, RemoteEpisodeAggregator};
+pub use aggregation::{
+    aggregate_languages, resolve_indexer_multi_languages, RemoteEpisodeAggregator,
+};
 pub use ports::{
     EpisodeFinder, IndexerLanguageSettings, IndexerSettingsLookup, NoIndexers, SceneMappingSource,
     SeriesFinder,
 };
 pub use release_mapper::ParsingReleaseMapper;
 pub use scene_mapping::{InMemorySceneMappings, InvalidSceneMapping};
-pub use service::{map_season_number, uses_official_season_order, FindSeriesResult, ParsingService};
+pub use service::{
+    map_season_number, uses_official_season_order, FindSeriesResult, ParsingService,
+};
 pub use validate::validate_for_series_type;

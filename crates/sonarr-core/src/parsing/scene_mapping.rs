@@ -121,7 +121,10 @@ fn filter_by_release_title<'a>(
 /// restricted to a season (both season numbers set) apply from their scene
 /// season onwards; the latest applicable one per title wins. Without a
 /// season (`-1`) only unrestricted mappings apply.
-fn filter_by_season(candidates: Vec<&SceneMapping>, scene_season_number: i32) -> Vec<&SceneMapping> {
+fn filter_by_season(
+    candidates: Vec<&SceneMapping>,
+    scene_season_number: i32,
+) -> Vec<&SceneMapping> {
     let (filtered, normal): (Vec<&SceneMapping>, Vec<&SceneMapping>) =
         candidates.into_iter().partition(|m| {
             m.scene_season_number.unwrap_or(-1) != -1 && m.season_number.unwrap_or(-1) != -1
@@ -137,10 +140,10 @@ fn filter_by_season(candidates: Vec<&SceneMapping>, scene_season_number: i32) ->
 
     // GroupBy(Title) keeps the order of first appearance.
     let mut groups: Vec<(&str, Vec<&SceneMapping>)> = Vec::new();
-    for mapping in filtered
-        .into_iter()
-        .filter(|m| m.scene_season_number.is_some_and(|s| s <= scene_season_number))
-    {
+    for mapping in filtered.into_iter().filter(|m| {
+        m.scene_season_number
+            .is_some_and(|s| s <= scene_season_number)
+    }) {
         match groups.iter_mut().find(|(title, _)| *title == mapping.title) {
             Some((_, group)) => group.push(mapping),
             None => groups.push((&mapping.title, vec![mapping])),
@@ -190,7 +193,7 @@ pub fn find_mappings<'a>(
         .copied()
         .filter(|m| m.title == series_title)
         .collect();
-    exact.sort_by(|a, b| b.season_number.cmp(&a.season_number));
+    exact.sort_by_key(|m| std::cmp::Reverse(m.season_number));
 
     if !exact.is_empty() {
         return exact;
@@ -305,8 +308,10 @@ pub fn get_scene_season_number(
     series_title: &str,
     release_title: &str,
 ) -> Result<Option<i32>, InvalidSceneMapping> {
-    Ok(find_scene_mapping(mappings, series_title, release_title, -1)?
-        .and_then(|m| m.scene_season_number))
+    Ok(
+        find_scene_mapping(mappings, series_title, release_title, -1)?
+            .and_then(|m| m.scene_season_number),
+    )
 }
 
 /// Upstream `FindByTvdbId`.
@@ -330,7 +335,9 @@ pub fn get_scene_names(
         let scene_season = mapping.scene_season_number.unwrap_or(-1);
         let applies = season_numbers.contains(&season)
             || scene_season_numbers.contains(&scene_season)
-            || (season == -1 && scene_season == -1 && mapping.scene_origin.as_deref() != Some("tvdb"));
+            || (season == -1
+                && scene_season == -1
+                && mapping.scene_origin.as_deref() != Some("tvdb"));
 
         if !applies {
             continue;
@@ -376,7 +383,12 @@ impl InMemorySceneMappings {
         season_numbers: &[i32],
         scene_season_numbers: &[i32],
     ) -> Vec<String> {
-        get_scene_names(&self.mappings, tvdb_id, season_numbers, scene_season_numbers)
+        get_scene_names(
+            &self.mappings,
+            tvdb_id,
+            season_numbers,
+            scene_season_numbers,
+        )
     }
 }
 
@@ -388,10 +400,13 @@ impl SceneMappingSource for InMemorySceneMappings {
         release_title: &str,
         scene_season_number: i32,
     ) -> PortResult<Option<SceneMapping>> {
-        Ok(
-            find_scene_mapping(&self.mappings, series_title, release_title, scene_season_number)?
-                .cloned(),
-        )
+        Ok(find_scene_mapping(
+            &self.mappings,
+            series_title,
+            release_title,
+            scene_season_number,
+        )?
+        .cloned())
     }
 
     async fn find_scene_mappings(

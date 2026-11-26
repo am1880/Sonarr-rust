@@ -164,18 +164,17 @@ async fn should_not_use_tvrageid_when_scene_naming_exception_exists() {
         })
     });
 
-    let result = t
-        .fx
-        .subject
-        .map(
-            &t.parsed,
-            t.series.tvdb_id,
-            t.series.tv_rage_id,
-            t.series.imdb_id.as_deref(),
-            None,
-        )
-        .await
-        .unwrap();
+    let result =
+        t.fx.subject
+            .map(
+                &t.parsed,
+                t.series.tvdb_id,
+                t.series.tv_rage_id,
+                t.series.imdb_id.as_deref(),
+                None,
+            )
+            .await
+            .unwrap();
 
     assert_eq!(t.series_calls(find_by_tv_rage_id), 0);
     assert!(result.series.is_none());
@@ -377,18 +376,17 @@ fn given_xem_mapping(t: &Map, season: i32) -> SceneMapping {
 }
 
 #[tokio::test]
-async fn should_use_scene_season_number_from_xem_mapping_if_alias_matches_a_specific_season_number(
-) {
+async fn should_use_scene_season_number_from_xem_mapping_if_alias_matches_a_specific_season_number()
+{
     let mut t = Map::new();
     t.parsed.season_numbers = vec![1];
     let mapping = given_xem_mapping(&t, 1);
 
-    let result = t
-        .fx
-        .subject
-        .map_to_series(&t.parsed, &t.series)
-        .await
-        .unwrap();
+    let result =
+        t.fx.subject
+            .map_to_series(&t.parsed, &t.series)
+            .await
+            .unwrap();
 
     assert_eq!(result.mapped_season_number, mapping.scene_season_number);
 }
@@ -400,12 +398,11 @@ async fn should_not_use_scene_season_number_from_xem_mapping_if_alias_matches_a_
     t.parsed.season_numbers = vec![2];
     let mapping = given_xem_mapping(&t, 2);
 
-    let result = t
-        .fx
-        .subject
-        .map_to_series(&t.parsed, &t.series)
-        .await
-        .unwrap();
+    let result =
+        t.fx.subject
+            .map_to_series(&t.parsed, &t.series)
+            .await
+            .unwrap();
 
     assert_eq!(result.mapped_season_number, mapping.scene_season_number);
 }
@@ -428,18 +425,17 @@ async fn should_use_tvdbid_matching_when_alias_without_year_is_found() {
         .find_by_tvdb_id
         .set(move |id| (id == series_id).then(|| series.clone()));
 
-    let result = t
-        .fx
-        .subject
-        .map(
-            &t.parsed,
-            t.series.tvdb_id,
-            t.series.tv_rage_id,
-            t.series.imdb_id.as_deref(),
-            None,
-        )
-        .await
-        .unwrap();
+    let result =
+        t.fx.subject
+            .map(
+                &t.parsed,
+                t.series.tvdb_id,
+                t.series.tv_rage_id,
+                t.series.imdb_id.as_deref(),
+                None,
+            )
+            .await
+            .unwrap();
 
     assert_eq!(result.series.as_ref(), Some(&t.series));
     assert_eq!(t.series_calls(find_by_tvdb_id), 1);
@@ -463,12 +459,11 @@ async fn should_not_use_tvdbid_matching_when_alias_without_year_is_found_with_wr
         .find_by_tvdb_id
         .set(move |id| (id == series_id).then(|| series.clone()));
 
-    let result = t
-        .fx
-        .subject
-        .map(&t.parsed, 0, 0, Some(""), None)
-        .await
-        .unwrap();
+    let result =
+        t.fx.subject
+            .map(&t.parsed, 0, 0, Some(""), None)
+            .await
+            .unwrap();
 
     assert!(result.series.is_none());
     assert_eq!(t.series_calls(find_by_tvdb_id), 1);
@@ -485,22 +480,19 @@ async fn should_use_year_when_looking_up_by_all_titles_in_release_title() {
 
     let series = t.series.clone();
     let year = t.series.year;
-    t.fx.series
-        .find_all_by_title_and_year
-        .set(move |(t, y)| {
-            if t == title && y == year {
-                vec![series.clone()]
-            } else {
-                Vec::new()
-            }
-        });
+    t.fx.series.find_all_by_title_and_year.set(move |(t, y)| {
+        if t == title && y == year {
+            vec![series.clone()]
+        } else {
+            Vec::new()
+        }
+    });
 
-    let result = t
-        .fx
-        .subject
-        .map(&t.parsed, 0, 0, Some(""), None)
-        .await
-        .unwrap();
+    let result =
+        t.fx.subject
+            .map(&t.parsed, 0, 0, Some(""), None)
+            .await
+            .unwrap();
 
     assert_eq!(result.series.as_ref(), Some(&t.series));
 }
@@ -524,12 +516,11 @@ async fn should_use_title_with_year_when_looking_up_by_all_titles_in_release_tit
         }
     });
 
-    let result = t
-        .fx
-        .subject
-        .map(&t.parsed, 0, 0, Some(""), None)
-        .await
-        .unwrap();
+    let result =
+        t.fx.subject
+            .map(&t.parsed, 0, 0, Some(""), None)
+            .await
+            .unwrap();
 
     assert_eq!(result.series.as_ref(), Some(&t.series));
 }
@@ -549,18 +540,17 @@ async fn should_not_have_a_mapped_season_number_when_the_scene_mapping_has_no_se
         })
     });
 
-    let result = t
-        .fx
-        .subject
-        .map(
-            &t.parsed,
-            t.series.tvdb_id,
-            t.series.tv_rage_id,
-            t.series.imdb_id.as_deref(),
-            None,
-        )
-        .await
-        .unwrap();
+    let result =
+        t.fx.subject
+            .map(
+                &t.parsed,
+                t.series.tvdb_id,
+                t.series.tv_rage_id,
+                t.series.imdb_id.as_deref(),
+                None,
+            )
+            .await
+            .unwrap();
 
     assert_eq!(result.mapped_season_number, None);
 }
@@ -598,18 +588,17 @@ async fn should_ignore_scene_mapping_for_multi_season_pack_when_series_uses_non_
             .collect()
     });
 
-    let result = t
-        .fx
-        .subject
-        .map(
-            &t.parsed,
-            t.series.tvdb_id,
-            t.series.tv_rage_id,
-            t.series.imdb_id.as_deref(),
-            None,
-        )
-        .await
-        .unwrap();
+    let result =
+        t.fx.subject
+            .map(
+                &t.parsed,
+                t.series.tvdb_id,
+                t.series.tv_rage_id,
+                t.series.imdb_id.as_deref(),
+                None,
+            )
+            .await
+            .unwrap();
 
     assert_eq!(result.mapped_season_number, Some(1));
     assert!(result.scene_mapping.is_none());
@@ -648,18 +637,17 @@ async fn should_not_apply_xem_mapping_of_later_season_to_first_season_of_multi_s
         })
     });
 
-    let result = t
-        .fx
-        .subject
-        .map(
-            &t.parsed,
-            t.series.tvdb_id,
-            t.series.tv_rage_id,
-            t.series.imdb_id.as_deref(),
-            None,
-        )
-        .await
-        .unwrap();
+    let result =
+        t.fx.subject
+            .map(
+                &t.parsed,
+                t.series.tvdb_id,
+                t.series.tv_rage_id,
+                t.series.imdb_id.as_deref(),
+                None,
+            )
+            .await
+            .unwrap();
 
     assert_eq!(result.mapped_season_number, Some(1));
     assert!(result.scene_mapping.is_none());
@@ -675,12 +663,7 @@ async fn should_report_ambiguous_series_when_title_matches_multiple_series() {
     let both = vec![t.series.clone(), other.clone()];
     t.fx.series.find_all_by_title.set(move |_| both.clone());
 
-    let result = t
-        .fx
-        .subject
-        .map(&t.parsed, 0, 0, None, None)
-        .await
-        .unwrap();
+    let result = t.fx.subject.map(&t.parsed, 0, 0, None, None).await.unwrap();
 
     assert!(result.series.is_none());
     assert_eq!(result.ambiguous_series, vec![t.series.clone(), other]);
@@ -701,12 +684,11 @@ async fn should_match_by_id_when_title_matches_multiple_series() {
         .find_by_tvdb_id
         .set(move |id| (id == 81189).then(|| series.clone()));
 
-    let result = t
-        .fx
-        .subject
-        .map(&t.parsed, 81189, 0, None, None)
-        .await
-        .unwrap();
+    let result =
+        t.fx.subject
+            .map(&t.parsed, 81189, 0, None, None)
+            .await
+            .unwrap();
 
     assert_eq!(result.series.as_ref(), Some(&t.series));
     assert_eq!(result.series_match_type, SeriesMatchType::Id);
@@ -722,16 +704,19 @@ async fn should_select_series_by_title_when_multiple_series_share_an_imdb_id() {
     };
     t.series.clean_title = "30stone".to_string();
     let both = vec![other, t.series.clone()];
-    t.fx.series
-        .find_by_imdb_id
-        .set(move |id| if id == "tt0496424" { both.clone() } else { Vec::new() });
+    t.fx.series.find_by_imdb_id.set(move |id| {
+        if id == "tt0496424" {
+            both.clone()
+        } else {
+            Vec::new()
+        }
+    });
 
-    let result = t
-        .fx
-        .subject
-        .map(&t.parsed, 0, 0, Some("tt0496424"), None)
-        .await
-        .unwrap();
+    let result =
+        t.fx.subject
+            .map(&t.parsed, 0, 0, Some("tt0496424"), None)
+            .await
+            .unwrap();
 
     assert_eq!(result.series.as_ref(), Some(&t.series));
 }
@@ -757,16 +742,19 @@ async fn should_report_ambiguous_series_when_multiple_series_share_an_imdb_id_an
     let t = Map::new();
     let (series, other) = two_unrelated_series();
     let both = vec![series.clone(), other.clone()];
-    t.fx.series
-        .find_by_imdb_id
-        .set(move |id| if id == "tt0496424" { both.clone() } else { Vec::new() });
+    t.fx.series.find_by_imdb_id.set(move |id| {
+        if id == "tt0496424" {
+            both.clone()
+        } else {
+            Vec::new()
+        }
+    });
 
-    let result = t
-        .fx
-        .subject
-        .map(&t.parsed, 0, 0, Some("tt0496424"), None)
-        .await
-        .unwrap();
+    let result =
+        t.fx.subject
+            .map(&t.parsed, 0, 0, Some("tt0496424"), None)
+            .await
+            .unwrap();
 
     assert!(result.series.is_none());
     assert_eq!(result.ambiguous_series, vec![series, other]);
@@ -778,16 +766,19 @@ async fn should_report_ambiguous_series_when_multiple_series_share_a_tvrage_id_a
     let t = Map::new();
     let (series, other) = two_unrelated_series();
     let both = vec![series.clone(), other.clone()];
-    t.fx.series
-        .find_by_tv_rage_id
-        .set(move |id| if id == 12345 { both.clone() } else { Vec::new() });
+    t.fx.series.find_by_tv_rage_id.set(move |id| {
+        if id == 12345 {
+            both.clone()
+        } else {
+            Vec::new()
+        }
+    });
 
-    let result = t
-        .fx
-        .subject
-        .map(&t.parsed, 0, 12345, None, None)
-        .await
-        .unwrap();
+    let result =
+        t.fx.subject
+            .map(&t.parsed, 0, 12345, None, None)
+            .await
+            .unwrap();
 
     assert!(result.series.is_none());
     assert_eq!(result.ambiguous_series, vec![series, other]);
@@ -802,16 +793,19 @@ async fn should_map_to_series_and_episodes_by_id() {
         .get_series
         .set(move |id| (id == 1).then(|| series.clone()));
     let episodes = t.episodes.clone();
-    t.fx.episodes
-        .episodes_by_ids
-        .set(move |ids| if ids == vec![1] { episodes.clone() } else { Vec::new() });
+    t.fx.episodes.episodes_by_ids.set(move |ids| {
+        if ids == vec![1] {
+            episodes.clone()
+        } else {
+            Vec::new()
+        }
+    });
 
-    let result = t
-        .fx
-        .subject
-        .map_to_episodes(&t.parsed, SeriesId::new(1), &[1.into()])
-        .await
-        .unwrap();
+    let result =
+        t.fx.subject
+            .map_to_episodes(&t.parsed, SeriesId::new(1), &[1.into()])
+            .await
+            .unwrap();
 
     assert_eq!(result.series.as_ref(), Some(&t.series));
     assert_eq!(result.episodes, t.episodes);
@@ -825,12 +819,11 @@ async fn should_flag_requested_episodes_from_search_criteria() {
     t.given_match_by_series_title();
     let criteria = t.criteria();
 
-    let result = t
-        .fx
-        .subject
-        .map(&t.parsed, 0, 0, None, Some(&criteria))
-        .await
-        .unwrap();
+    let result =
+        t.fx.subject
+            .map(&t.parsed, 0, 0, None, Some(&criteria))
+            .await
+            .unwrap();
 
     assert_eq!(result.episodes, t.episodes);
     assert!(result.episode_requested);

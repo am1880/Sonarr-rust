@@ -247,13 +247,13 @@ impl RemoteEpisodeAggregator {
 
     /// `AggregateLanguages.Aggregate`, including the indexer lookup.
     pub async fn aggregate_languages(&self, remote_episode: &mut RemoteEpisode) -> PortResult<()> {
-        let multi_languages =
-            if remote_episode.series.is_some() && !remote_episode.release.title.trim().is_empty() {
-                resolve_indexer_multi_languages(&remote_episode.release, self.indexers.as_ref())
-                    .await?
-            } else {
-                Vec::new()
-            };
+        let multi_languages = if remote_episode.series.is_some()
+            && !remote_episode.release.title.trim().is_empty()
+        {
+            resolve_indexer_multi_languages(&remote_episode.release, self.indexers.as_ref()).await?
+        } else {
+            Vec::new()
+        };
 
         remote_episode.languages = aggregate_languages(remote_episode, &multi_languages)?;
         Ok(())

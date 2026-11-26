@@ -97,7 +97,8 @@ pub struct FakeSeries {
 #[async_trait]
 impl SeriesFinder for FakeSeries {
     async fn find_all_by_title(&self, title: &str) -> PortResult<Vec<Series>> {
-        self.calls.push(SeriesCall::FindAllByTitle(title.to_string()));
+        self.calls
+            .push(SeriesCall::FindAllByTitle(title.to_string()));
         Ok(self.find_all_by_title.call(title.to_string()))
     }
 
@@ -126,7 +127,8 @@ impl SeriesFinder for FakeSeries {
     }
 
     async fn find_by_imdb_id(&self, imdb_id: &str) -> PortResult<Vec<Series>> {
-        self.calls.push(SeriesCall::FindByImdbId(imdb_id.to_string()));
+        self.calls
+            .push(SeriesCall::FindByImdbId(imdb_id.to_string()));
         Ok(self.find_by_imdb_id.call(imdb_id.to_string()))
     }
 
@@ -259,8 +261,10 @@ impl EpisodeFinder for FakeEpisodes {
         series_id: SeriesId,
         season_number: i32,
     ) -> PortResult<Vec<Episode>> {
-        self.calls
-            .push(EpisodeCall::EpisodesBySeason(series_id.get(), season_number));
+        self.calls.push(EpisodeCall::EpisodesBySeason(
+            series_id.get(),
+            season_number,
+        ));
         Ok(self
             .episodes_by_season
             .call((series_id.get(), season_number)))
@@ -281,7 +285,8 @@ impl EpisodeFinder for FakeEpisodes {
     }
 
     async fn episodes_by_series(&self, series_id: SeriesId) -> PortResult<Vec<Episode>> {
-        self.calls.push(EpisodeCall::EpisodesBySeries(series_id.get()));
+        self.calls
+            .push(EpisodeCall::EpisodesBySeries(series_id.get()));
         Ok(self.episodes_by_series.call(series_id.get()))
     }
 
@@ -300,12 +305,15 @@ pub enum SceneCall {
     GetSceneSeasonNumber(String, String),
 }
 
+/// `(seriesTitle, releaseTitle, tvdbId, sceneSeasonNumbers)`.
+pub type FindSceneMappingsArgs = (String, String, i32, Vec<i32>);
+
 /// A scene-mapping mock: each method is independent (no derived defaults),
 /// as with Moq.
 #[derive(Default)]
 pub struct FakeSceneMappings {
     pub find_scene_mapping: Handler<(String, String, i32), Option<SceneMapping>>,
-    pub find_scene_mappings: Handler<(String, String, i32, Vec<i32>), BTreeMap<i32, SceneMapping>>,
+    pub find_scene_mappings: Handler<FindSceneMappingsArgs, BTreeMap<i32, SceneMapping>>,
     pub find_tvdb_id: Handler<(String, String, i32), Option<i32>>,
     pub get_scene_season_number: Handler<(String, String), Option<i32>>,
     pub calls: Calls<SceneCall>,
@@ -365,8 +373,11 @@ impl SceneMappingSource for FakeSceneMappings {
             release_title.to_string(),
             scene_season_number,
         );
-        self.calls
-            .push(SceneCall::FindTvdbId(args.0.clone(), args.1.clone(), args.2));
+        self.calls.push(SceneCall::FindTvdbId(
+            args.0.clone(),
+            args.1.clone(),
+            args.2,
+        ));
         Ok(self.find_tvdb_id.call(args))
     }
 

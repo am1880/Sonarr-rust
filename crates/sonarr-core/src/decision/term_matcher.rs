@@ -63,7 +63,11 @@ impl TermMatcher {
             TermMatcher::Regex(regex) => match regex.is_match(value) {
                 Ok(matched) => matched,
                 Err(e) => {
-                    warn!("Release profile term '{}' failed to match: {}", regex.as_str(), e);
+                    warn!(
+                        "Release profile term '{}' failed to match: {}",
+                        regex.as_str(),
+                        e
+                    );
                     false
                 }
             },
@@ -81,7 +85,11 @@ impl TermMatcher {
             TermMatcher::Regex(regex) => match regex.find(value) {
                 Ok(found) => found.map(|m| m.as_str().to_string()),
                 Err(e) => {
-                    warn!("Release profile term '{}' failed to match: {}", regex.as_str(), e);
+                    warn!(
+                        "Release profile term '{}' failed to match: {}",
+                        regex.as_str(),
+                        e
+                    );
                     None
                 }
             },

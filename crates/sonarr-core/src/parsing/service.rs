@@ -161,7 +161,8 @@ fn select_series(
         let title_matches: Vec<&Series> = matches
             .iter()
             .filter(|s| {
-                s.clean_title == clean_title || s.clean_original_title.as_deref() == Some(clean_title)
+                s.clean_title == clean_title
+                    || s.clean_original_title.as_deref() == Some(clean_title)
             })
             .collect();
         if let [single] = title_matches.as_slice() {
@@ -367,7 +368,11 @@ impl ParsingService {
         let first_season = parsed.season_numbers.first().copied().unwrap_or(-1);
         let tvdb_id = self
             .scene_mappings
-            .find_tvdb_id(&info.title_without_year, &parsed.release_title, first_season)
+            .find_tvdb_id(
+                &info.title_without_year,
+                &parsed.release_title,
+                first_season,
+            )
             .await?;
 
         if let Some(tvdb_id) = tvdb_id {
@@ -489,7 +494,13 @@ impl ParsingService {
             if let Some(mapped) = remote.mapped_season_number {
                 if validate_for_series_type(parsed, &series, true) {
                     remote.episodes = self
-                        .get_episodes_internal(parsed, &series, mapped, scene_source, search_criteria)
+                        .get_episodes_internal(
+                            parsed,
+                            &series,
+                            mapped,
+                            scene_source,
+                            search_criteria,
+                        )
                         .await?;
                 }
             }
@@ -706,7 +717,10 @@ impl ParsingService {
             ..Default::default()
         };
 
-        debug!("Found special episode {} for title '{}'", info, release_title);
+        debug!(
+            "Found special episode {} for title '{}'",
+            info, release_title
+        );
         Ok(Some(info))
     }
 
@@ -767,15 +781,15 @@ impl ParsingService {
                 season_scene_source = mapping.scene_origin.as_deref() != Some("tvdb");
             }
 
-            let mut season_episodes: Vec<&Episode> = if series.use_scene_numbering && season_scene_source
-            {
-                series_episodes
-                    .iter()
-                    .filter(|e| e.scene_season_number == Some(mapped_season_number))
-                    .collect()
-            } else {
-                Vec::new()
-            };
+            let mut season_episodes: Vec<&Episode> =
+                if series.use_scene_numbering && season_scene_source {
+                    series_episodes
+                        .iter()
+                        .filter(|e| e.scene_season_number == Some(mapped_season_number))
+                        .collect()
+                } else {
+                    Vec::new()
+                };
 
             if season_episodes.is_empty() {
                 season_episodes = series_episodes
@@ -898,7 +912,9 @@ impl ParsingService {
         if series.is_none() {
             // Upstream only skips this when `AllTitles` is null; an empty list
             // matches nothing either way.
-            series = self.get_series_by_all_titles(parsed, &mut ambiguous).await?;
+            series = self
+                .get_series_by_all_titles(parsed, &mut ambiguous)
+                .await?;
             match_type = SeriesMatchType::Title;
         }
 
@@ -1046,7 +1062,11 @@ impl ParsingService {
                         .await?;
 
                     if episodes.is_empty() {
-                        episodes.extend(self.episodes.find_episode(series.id, season, absolute).await?);
+                        episodes.extend(
+                            self.episodes
+                                .find_episode(series.id, season, absolute)
+                                .await?,
+                        );
                     }
                 } else {
                     episodes = self
@@ -1141,7 +1161,10 @@ impl ParsingService {
                 episode = single_or_none(
                     &criteria.episodes,
                     &format!("{mapped_season_number}x{episode_number:02}"),
-                    |e| e.season_number == mapped_season_number && e.episode_number == episode_number,
+                    |e| {
+                        e.season_number == mapped_season_number
+                            && e.episode_number == episode_number
+                    },
                 )?
                 .cloned();
             }

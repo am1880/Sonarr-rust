@@ -1,0 +1,10 @@
+---
+source: crates/sonarr-db/tests/schema.rs
+expression: schema_dump(&db).await
+---
+CREATE TABLE "Logs" ("Id" INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, "Message" TEXT NOT NULL, "Time" DATETIME NOT NULL, "Logger" TEXT NOT NULL, "Exception" TEXT, "ExceptionType" TEXT, "Level" TEXT NOT NULL);
+CREATE INDEX "IX_Logs_Time" ON "Logs" ("Time" ASC);
+CREATE TABLE "UpdateHistory" ("Id" INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, "Date" DATETIME NOT NULL, "Version" TEXT NOT NULL, "EventType" INTEGER NOT NULL);
+CREATE INDEX "IX_UpdateHistory_Date" ON "UpdateHistory" ("Date" ASC);
+CREATE TABLE "VersionInfo" ("Version" INTEGER NOT NULL, "AppliedOn" DATETIME, "Description" TEXT);
+CREATE UNIQUE INDEX "UC_Version" ON "VersionInfo" ("Version" ASC);

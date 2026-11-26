@@ -358,12 +358,13 @@ impl Xbmc {
             );
             UPDATE_QUEUE.add(&self.identifier(), series, clean);
         }
-        self.process_queue().await
+        // Runs on the next `process_queue`, like upstream.
+        Ok(())
     }
 
-    /// Processes pending library updates / cleans (upstream
-    /// `ProcessQueue`). Event handlers call this themselves.
-    pub async fn process_queue(&self) -> Result<(), NotifyError> {
+    /// Processes pending library updates (upstream `ProcessQueue`); see
+    /// [`Notification::process_queue`].
+    async fn process_update_queue(&self) -> Result<(), NotifyError> {
         UPDATE_QUEUE
             .process(&self.identifier(), |items| async move {
                 tracing::debug!("Performing library update for {} series", items.len());
@@ -426,6 +427,10 @@ impl Notification for Xbmc {
 
     fn link(&self) -> &str {
         "https://kodi.tv/"
+    }
+
+    fn validate_settings(&self) -> Result<(), NotifyError> {
+        self.settings.validate()
     }
 
     fn supports(&self, _event: NotificationEvent) -> bool {
@@ -508,6 +513,10 @@ impl Notification for Xbmc {
     }
 
     /// Upstream `XbmcService.Test`: always sends a GUI notification.
+    async fn process_queue(&self) -> Result<(), NotifyError> {
+        self.process_update_queue().await
+    }
+
     async fn test(&self) -> Result<(), NotifyError> {
         self.settings.validate()?;
         self.notify(

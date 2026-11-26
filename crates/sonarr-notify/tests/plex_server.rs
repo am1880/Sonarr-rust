@@ -235,10 +235,10 @@ async fn on_download_updates_library() {
         series: series(),
         ..Default::default()
     };
-    plex(&server, PlexServerSettings::default())
-        .on_download(&message)
-        .await
-        .unwrap();
+    let n = plex(&server, PlexServerSettings::default());
+    n.on_download(&message).await.unwrap();
+    // Library updates run on `process_queue`, like upstream.
+    n.process_queue().await.unwrap();
 }
 
 #[tokio::test]
@@ -252,7 +252,10 @@ async fn update_library_disabled_sends_nothing() {
         update_library: false,
         ..Default::default()
     };
-    plex(&server, settings).on_download(&message).await.unwrap();
+    let n = plex(&server, settings);
+    n.on_download(&message).await.unwrap();
+    // Library updates run on `process_queue`, like upstream.
+    n.process_queue().await.unwrap();
     assert!(server.received_requests().await.unwrap().is_empty());
 }
 
@@ -264,10 +267,10 @@ async fn series_delete_without_files_is_ignored() {
         deleted_files: false,
         ..Default::default()
     };
-    plex(&server, PlexServerSettings::default())
-        .on_series_delete(&message)
-        .await
-        .unwrap();
+    let n = plex(&server, PlexServerSettings::default());
+    n.on_series_delete(&message).await.unwrap();
+    // Library updates run on `process_queue`, like upstream.
+    n.process_queue().await.unwrap();
     assert!(server.received_requests().await.unwrap().is_empty());
 }
 
@@ -370,4 +373,45 @@ fn settings_round_trip_upstream_json() {
         back,
         serde_json::from_str::<serde_json::Value>(json).unwrap()
     );
+}
+
+#[tokio::test]
+async fn updates_are_deferred_and_batched_until_process_queue() {
+    let server = MockServer::start().await;
+    mount_identity(&server).await;
+    mount_sections(&server, sections_body(&[(1, &["/Test/TV"])])).await;
+    expect_refresh(&server, 1, 1).await;
+
+    let message = DownloadMessage {
+        series: series(),
+        ..Default::default()
+    };
+    let n = plex(&server, PlexServerSettings::default());
+    n.on_download(&message).await.unwrap();
+    n.on_download(&message).await.unwrap();
+    assert!(server.received_requests().await.unwrap().is_empty());
+    n.process_queue().await.unwrap();
+    // Drained: nothing more to do.
+    n.process_queue().await.unwrap();
+}
+
+#[tokio::test]
+async fn partial_scan_uses_the_series_root_folder() {
+    let server = MockServer::start().await;
+    mount_identity(&server).await;
+    // Only the configured root folder `/Test` is a section location; the
+    // series' parent directory `/Test/TV` is not.
+    mount_sections(&server, sections_body(&[(3, &["/Test"])])).await;
+    expect_refresh(&server, 3, 1).await;
+
+    let message = DownloadMessage {
+        series: SeriesInfo {
+            root_folder_path: Some("/Test".into()),
+            ..series()
+        },
+        ..Default::default()
+    };
+    let n = plex(&server, PlexServerSettings::default());
+    n.on_download(&message).await.unwrap();
+    n.process_queue().await.unwrap();
 }

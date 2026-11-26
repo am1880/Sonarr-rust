@@ -145,6 +145,10 @@ impl Notification for Notifiarr {
         "https://notifiarr.com"
     }
 
+    fn validate_settings(&self) -> Result<(), NotifyError> {
+        self.settings.validate()
+    }
+
     fn supports(&self, _event: NotificationEvent) -> bool {
         true
     }

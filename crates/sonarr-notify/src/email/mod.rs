@@ -311,6 +311,10 @@ impl Notification for Email {
         ""
     }
 
+    fn validate_settings(&self) -> Result<(), NotifyError> {
+        self.settings.validate()
+    }
+
     fn supports(&self, event: NotificationEvent) -> bool {
         // Upstream Email does not implement OnRename.
         !matches!(event, NotificationEvent::Rename)

@@ -861,6 +861,10 @@ impl Notification for CustomScript {
         "https://wiki.servarr.com/sonarr/settings#connections"
     }
 
+    fn validate_settings(&self) -> Result<(), NotifyError> {
+        self.settings.validate()
+    }
+
     async fn on_grab(&self, m: &GrabMessage) -> Result<(), NotifyError> {
         self.run(self.grab_environment(m)).await
     }

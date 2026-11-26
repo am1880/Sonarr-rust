@@ -1085,6 +1085,10 @@ impl Notification for Discord {
         "https://support.discordapp.com/hc/en-us/articles/228383668-Intro-to-Webhooks"
     }
 
+    fn validate_settings(&self) -> Result<(), NotifyError> {
+        self.settings.validate()
+    }
+
     async fn on_grab(&self, message: &GrabMessage) -> Result<(), NotifyError> {
         self.send(&self.build_grab(message)).await
     }

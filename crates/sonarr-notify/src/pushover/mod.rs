@@ -224,6 +224,10 @@ impl Notification for Pushover {
         "https://pushover.net/"
     }
 
+    fn validate_settings(&self) -> Result<(), NotifyError> {
+        self.settings.validate()
+    }
+
     fn supports(&self, event: NotificationEvent) -> bool {
         !matches!(event, NotificationEvent::Rename)
     }

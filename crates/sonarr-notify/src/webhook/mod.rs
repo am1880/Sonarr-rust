@@ -198,6 +198,10 @@ impl Notification for Webhook {
         "https://wiki.servarr.com/sonarr/settings#connections"
     }
 
+    fn validate_settings(&self) -> Result<(), NotifyError> {
+        self.settings.validate()
+    }
+
     async fn on_grab(&self, message: &GrabMessage) -> Result<(), NotifyError> {
         self.send(&self.builder.grab(message)).await
     }

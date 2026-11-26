@@ -184,8 +184,8 @@ impl PlexServer {
     }
 
     /// Processes pending library updates for this server (upstream
-    /// `ProcessQueue`). Event handlers call this themselves.
-    pub async fn process_queue(&self) -> Result<(), NotifyError> {
+    /// `ProcessQueue`); see [`Notification::process_queue`].
+    async fn process_update_queue(&self) -> Result<(), NotifyError> {
         UPDATE_QUEUE
             .process(&self.settings.identifier(), |items| async move {
                 if self.settings.update_library {
@@ -198,9 +198,11 @@ impl PlexServer {
             .await
     }
 
-    async fn queue_update(&self, series: &SeriesInfo) -> Result<(), NotifyError> {
+    /// Queues a library update; it runs on the next
+    /// [`Notification::process_queue`], like upstream.
+    fn queue_update(&self, series: &SeriesInfo) -> Result<(), NotifyError> {
         self.update_if_enabled(series);
-        self.process_queue().await
+        Ok(())
     }
 
     /// Updates the library for `series` (upstream
@@ -380,6 +382,10 @@ impl Notification for PlexServer {
         "https://www.plex.tv/"
     }
 
+    fn validate_settings(&self) -> Result<(), NotifyError> {
+        self.settings.validate()
+    }
+
     fn supports(&self, event: NotificationEvent) -> bool {
         matches!(
             event,
@@ -395,34 +401,38 @@ impl Notification for PlexServer {
     }
 
     async fn on_download(&self, message: &DownloadMessage) -> Result<(), NotifyError> {
-        self.queue_update(&message.series).await
+        self.queue_update(&message.series)
     }
 
     async fn on_import_complete(&self, message: &ImportCompleteMessage) -> Result<(), NotifyError> {
-        self.queue_update(&message.series).await
+        self.queue_update(&message.series)
     }
 
     async fn on_rename(&self, message: &RenameMessage) -> Result<(), NotifyError> {
-        self.queue_update(&message.series).await
+        self.queue_update(&message.series)
     }
 
     async fn on_episode_file_delete(
         &self,
         message: &EpisodeDeleteMessage,
     ) -> Result<(), NotifyError> {
-        self.queue_update(&message.series).await
+        self.queue_update(&message.series)
     }
 
     async fn on_series_add(&self, message: &SeriesAddMessage) -> Result<(), NotifyError> {
-        self.queue_update(&message.series).await
+        self.queue_update(&message.series)
     }
 
     async fn on_series_delete(&self, message: &SeriesDeleteMessage) -> Result<(), NotifyError> {
         if message.deleted_files {
-            self.queue_update(&message.series).await
+            self.queue_update(&message.series)
         } else {
             Ok(())
         }
+    }
+
+    async fn process_queue(&self) -> Result<(), NotifyError> {
+        self.process_update_queue().await
     }
 
     /// Upstream `PlexServerService.Test`: lists the TV sections.

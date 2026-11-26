@@ -258,6 +258,10 @@ impl Notification for Apprise {
         "https://github.com/caronc/apprise"
     }
 
+    fn validate_settings(&self) -> Result<(), NotifyError> {
+        self.settings.validate()
+    }
+
     fn supports(&self, event: NotificationEvent) -> bool {
         !matches!(event, NotificationEvent::Rename)
     }

@@ -316,6 +316,10 @@ impl Notification for Telegram {
         "https://telegram.org/"
     }
 
+    fn validate_settings(&self) -> Result<(), NotifyError> {
+        self.settings.validate()
+    }
+
     fn supports(&self, event: NotificationEvent) -> bool {
         // Upstream Telegram does not implement OnRename.
         !matches!(event, NotificationEvent::Rename)

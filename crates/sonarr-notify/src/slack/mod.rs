@@ -369,6 +369,10 @@ impl Notification for Slack {
         "https://my.slack.com/services/new/incoming-webhook/"
     }
 
+    fn validate_settings(&self) -> Result<(), NotifyError> {
+        self.settings.validate()
+    }
+
     async fn on_grab(&self, message: &GrabMessage) -> Result<(), NotifyError> {
         self.send(&self.build_grab(message)).await
     }

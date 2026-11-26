@@ -316,12 +316,13 @@ impl MediaBrowser {
             );
             UPDATE_QUEUE.add(&self.identifier(), series, update_type);
         }
-        self.process_queue().await
+        // Runs on the next `process_queue`, like upstream.
+        Ok(())
     }
 
-    /// Processes pending library updates (upstream `ProcessQueue`). Event
-    /// handlers call this themselves.
-    pub async fn process_queue(&self) -> Result<(), NotifyError> {
+    /// Processes pending library updates (upstream `ProcessQueue`); see
+    /// [`Notification::process_queue`].
+    async fn process_update_queue(&self) -> Result<(), NotifyError> {
         UPDATE_QUEUE
             .process(&self.identifier(), |items| async move {
                 if self.settings.update_library {
@@ -350,6 +351,10 @@ impl Notification for MediaBrowser {
 
     fn link(&self) -> &str {
         "https://emby.media/"
+    }
+
+    fn validate_settings(&self) -> Result<(), NotifyError> {
+        self.settings.validate()
     }
 
     fn supports(&self, event: NotificationEvent) -> bool {
@@ -420,6 +425,10 @@ impl Notification for MediaBrowser {
     }
 
     /// Upstream `MediaBrowserService.Test`.
+    async fn process_queue(&self) -> Result<(), NotifyError> {
+        self.process_update_queue().await
+    }
+
     async fn test(&self) -> Result<(), NotifyError> {
         self.settings.validate()?;
         tracing::debug!(
@@ -481,5 +490,19 @@ mod tests {
         );
         assert!(best_matching_paths(&items[2..], &series).is_empty());
         assert!(best_matching_paths(&[], &series).is_empty());
+    }
+
+    #[test]
+    fn matches_tv_rage_ids() {
+        let series = SeriesInfo {
+            title: "Show".into(),
+            tv_rage_id: 77,
+            ..Default::default()
+        };
+        let items = vec![
+            json!({"Name": "Show", "Path": "/by-name"}),
+            json!({"Name": "X", "Path": "/by-rage", "ProviderIds": {"TvRage": 77}}),
+        ];
+        assert_eq!(best_matching_paths(&items, &series), vec!["/by-rage"]);
     }
 }

@@ -1,0 +1,4 @@
+{"id":"1","jsonrpc":"2.0","result":{"limits":{"end":3,"start":0,"total":3},"tvshows":[
+{"file":"smb://server/TV/Series Title/","imdbnumber":"5","label":"Series Title","tvshowid":1},
+{"file":"smb://server/TV/Other Show/","imdbnumber":"tt12345","label":"Other Show","tvshowid":2},
+{"file":"smb://server/TV/Third/","imdbnumber":"0","label":"Third","tvshowid":3}]}}

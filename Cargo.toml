@@ -52,6 +52,14 @@ futures = "0.3"
 base64 = "0.22"
 uuid = { version = "1", features = ["v4", "serde"] }
 
+# Crypto (Pushover end-to-end encryption)
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc"] }
+hmac = "0.12"
+sha2 = "0.10"
+flate2 = "1"
+getrandom = "0.2"
+
 # Dev / test
 wiremock = "0.6"
 insta = { version = "1", features = ["json"] }

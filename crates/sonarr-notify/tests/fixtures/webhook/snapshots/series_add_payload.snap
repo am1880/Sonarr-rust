@@ -1,0 +1,48 @@
+---
+source: crates/sonarr-notify/tests/webhook_payloads.rs
+expression: "json(&builder().series_add(&fixtures::series_add()))"
+---
+{
+  "series": {
+    "id": 12,
+    "title": "The Office (US)",
+    "titleSlug": "the-office-us",
+    "path": "/tv/The Office (US)",
+    "tvdbId": 73244,
+    "tvMazeId": 526,
+    "tmdbId": 2316,
+    "imdbId": "tt0386676",
+    "malIds": [],
+    "aniListIds": [],
+    "type": "standard",
+    "year": 2005,
+    "genres": [
+      "Comedy",
+      "Sitcom"
+    ],
+    "images": [
+      {
+        "coverType": "poster",
+        "url": "/MediaCover/12/poster.jpg",
+        "remoteUrl": "https://artworks.thetvdb.com/poster.jpg"
+      },
+      {
+        "coverType": "fanart",
+        "url": "/MediaCover/12/fanart.jpg",
+        "remoteUrl": "https://artworks.thetvdb.com/fanart.jpg"
+      }
+    ],
+    "tags": [
+      "alpha",
+      "zeta"
+    ],
+    "originalLanguage": {
+      "id": 1,
+      "name": "English"
+    },
+    "originalCountry": "us"
+  },
+  "eventType": "SeriesAdd",
+  "instanceName": "Sonarr",
+  "applicationUrl": "https://sonarr.example.com"
+}

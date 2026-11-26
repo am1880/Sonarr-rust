@@ -1,0 +1,95 @@
+---
+source: crates/sonarr-notify/tests/webhook_payloads.rs
+expression: "json(&builder().grab(&fixtures::grab()))"
+---
+{
+  "series": {
+    "id": 12,
+    "title": "The Office (US)",
+    "titleSlug": "the-office-us",
+    "path": "/tv/The Office (US)",
+    "tvdbId": 73244,
+    "tvMazeId": 526,
+    "tmdbId": 2316,
+    "imdbId": "tt0386676",
+    "malIds": [],
+    "aniListIds": [],
+    "type": "standard",
+    "year": 2005,
+    "genres": [
+      "Comedy",
+      "Sitcom"
+    ],
+    "images": [
+      {
+        "coverType": "poster",
+        "url": "/MediaCover/12/poster.jpg",
+        "remoteUrl": "https://artworks.thetvdb.com/poster.jpg"
+      },
+      {
+        "coverType": "fanart",
+        "url": "/MediaCover/12/fanart.jpg",
+        "remoteUrl": "https://artworks.thetvdb.com/fanart.jpg"
+      }
+    ],
+    "tags": [
+      "alpha",
+      "zeta"
+    ],
+    "originalLanguage": {
+      "id": 1,
+      "name": "English"
+    },
+    "originalCountry": "us"
+  },
+  "episodes": [
+    {
+      "id": 101,
+      "episodeNumber": 1,
+      "seasonNumber": 2,
+      "title": "Episode 1",
+      "overview": "Overview 1",
+      "airDate": "2005-09-20",
+      "airDateUtc": "2005-09-21T01:00:00Z",
+      "seriesId": 12,
+      "tvdbId": 300001
+    }
+  ],
+  "release": {
+    "quality": "WEBDL-1080p",
+    "qualityVersion": 2,
+    "releaseGroup": "GRP",
+    "releaseTitle": "The.Office.US.S02E01.1080p.WEB-DL.PROPER-GRP",
+    "indexer": "NZBgeek",
+    "size": 1610612736,
+    "customFormatScore": 10,
+    "customFormats": [
+      "Proper"
+    ],
+    "languages": [
+      {
+        "id": 1,
+        "name": "English"
+      }
+    ],
+    "indexerFlags": [
+      "Freeleech",
+      "Halfleech"
+    ]
+  },
+  "downloadClient": "My SAB",
+  "downloadClientType": "SABnzbd",
+  "downloadId": "SABnzbd_nzo_abc",
+  "customFormatInfo": {
+    "customFormats": [
+      {
+        "id": 3,
+        "name": "Proper"
+      }
+    ],
+    "customFormatScore": 10
+  },
+  "eventType": "Grab",
+  "instanceName": "Sonarr",
+  "applicationUrl": "https://sonarr.example.com"
+}

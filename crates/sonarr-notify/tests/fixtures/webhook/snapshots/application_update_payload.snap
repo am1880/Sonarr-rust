@@ -1,0 +1,11 @@
+---
+source: crates/sonarr-notify/tests/webhook_payloads.rs
+expression: "json(&builder().application_update(&fixtures::application_update()))"
+---
+{
+  "message": "Sonarr updated from 4.0.0.1 to 4.0.1.2",
+  "previousVersion": "4.0.0.1",
+  "newVersion": "4.0.1.2",
+  "eventType": "ApplicationUpdate",
+  "instanceName": "Sonarr"
+}

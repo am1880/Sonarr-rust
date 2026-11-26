@@ -26,7 +26,9 @@ impl App {
     async fn new() -> Self {
         let db = Database::open_in_memory(DbKind::Main).await.unwrap();
         let ctx = AppContext::new(db, None, std::env::temp_dir(), reqwest::Client::new());
-        sonarr_core::services::settings::on_startup(&ctx).await.unwrap();
+        sonarr_core::services::settings::on_startup(&ctx)
+            .await
+            .unwrap();
         let state = AppState::new(ApiConfig {
             api_key: KEY.into(),
             ..Default::default()
@@ -49,7 +51,12 @@ impl App {
             }
             None => Body::empty(),
         };
-        let res = self.router.clone().oneshot(req.body(body).unwrap()).await.unwrap();
+        let res = self
+            .router
+            .clone()
+            .oneshot(req.body(body).unwrap())
+            .await
+            .unwrap();
         let status = res.status();
         let location = res
             .headers()
@@ -109,7 +116,9 @@ fn keys(v: &Value) -> Vec<String> {
 #[tokio::test]
 async fn requires_api_key() {
     let app = App::new().await;
-    let req = Request::get("/api/v3/qualityprofile").body(Body::empty()).unwrap();
+    let req = Request::get("/api/v3/qualityprofile")
+        .body(Body::empty())
+        .unwrap();
     let res = app.router.clone().oneshot(req).await.unwrap();
     assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
 }
@@ -128,7 +137,14 @@ async fn quality_profiles_seeded_and_crud() {
         .collect();
     assert_eq!(
         names,
-        ["Any", "SD", "HD-720p", "HD-1080p", "Ultra-HD", "HD - 720p/1080p"]
+        [
+            "Any",
+            "SD",
+            "HD-720p",
+            "HD-1080p",
+            "Ultra-HD",
+            "HD - 720p/1080p"
+        ]
     );
     let first = &r.body[0];
     assert_eq!(
@@ -162,7 +178,10 @@ async fn quality_profiles_seeded_and_crud() {
     let created = app.post("/api/v3/qualityprofile", body).await;
     assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
     let id = created.body["id"].as_i64().unwrap();
-    assert_eq!(created.location.as_deref(), Some(&*format!("/api/v3/qualityprofile/{id}")));
+    assert_eq!(
+        created.location.as_deref(),
+        Some(&*format!("/api/v3/qualityprofile/{id}"))
+    );
 
     let mut body = created.body.clone();
     body["upgradeAllowed"] = json!(true);
@@ -173,11 +192,22 @@ async fn quality_profiles_seeded_and_crud() {
 
     let got = app.get(&format!("/api/v3/qualityprofile/{id}")).await;
     assert_eq!(got.body["name"], "Mine");
-    assert_eq!(app.get("/api/v3/qualityprofile/999").await.status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        app.get("/api/v3/qualityprofile/999").await.status,
+        StatusCode::NOT_FOUND
+    );
 
     let del = app.delete(&format!("/api/v3/qualityprofile/{id}")).await;
     assert_eq!(del.status, StatusCode::OK);
-    assert_eq!(app.get("/api/v3/qualityprofile").await.body.as_array().unwrap().len(), 6);
+    assert_eq!(
+        app.get("/api/v3/qualityprofile")
+            .await
+            .body
+            .as_array()
+            .unwrap()
+            .len(),
+        6
+    );
 }
 
 #[tokio::test]
@@ -188,13 +218,22 @@ async fn quality_profile_validation() {
     let r = app.post("/api/v3/qualityprofile", body).await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
     let e = errors(&r);
-    assert!(e.contains(&("Name".into(), "'Name' must not be empty.".into())), "{e:?}");
+    assert!(
+        e.contains(&("Name".into(), "'Name' must not be empty.".into())),
+        "{e:?}"
+    );
     assert!(e.contains(&(
         "MinUpgradeFormatScore".into(),
         "'Min Upgrade Format Score' must be greater than or equal to '1'.".into()
     )));
-    assert!(e.contains(&("Cutoff".into(), "Cutoff must be an allowed quality or group".into())));
-    assert!(e.contains(&("Items".into(), "Must contain at least one allowed quality".into())));
+    assert!(e.contains(&(
+        "Cutoff".into(),
+        "Cutoff must be an allowed quality or group".into()
+    )));
+    assert!(e.contains(&(
+        "Items".into(),
+        "Must contain at least one allowed quality".into()
+    )));
     assert_eq!(r.body[0]["severity"], "error");
 
     let mut body = app.get("/api/v3/qualityprofile/1").await.body;
@@ -212,7 +251,15 @@ async fn quality_definitions_list_update_and_limits() {
     assert_eq!(list[0]["title"], "Unknown");
     assert_eq!(
         keys(&list[1]),
-        ["id", "maxSize", "minSize", "preferredSize", "quality", "title", "weight"]
+        [
+            "id",
+            "maxSize",
+            "minSize",
+            "preferredSize",
+            "quality",
+            "title",
+            "weight"
+        ]
     );
     assert_eq!(list[1]["quality"]["name"], "SDTV");
     assert_eq!(list[1]["minSize"], 2.0);
@@ -224,17 +271,24 @@ async fn quality_definitions_list_update_and_limits() {
     def["minSize"] = json!(5);
     def["preferredSize"] = json!(50);
     def["maxSize"] = json!(60);
-    let r = app.put(&format!("/api/v3/qualitydefinition/{id}"), def.clone()).await;
+    let r = app
+        .put(&format!("/api/v3/qualitydefinition/{id}"), def.clone())
+        .await;
     assert_eq!(r.status, StatusCode::ACCEPTED, "{}", r.body);
     assert_eq!(r.body["minSize"], 5.0);
 
     def["minSize"] = json!(70);
-    let r = app.put(&format!("/api/v3/qualitydefinition/{id}"), def.clone()).await;
+    let r = app
+        .put(&format!("/api/v3/qualitydefinition/{id}"), def.clone())
+        .await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
     assert_eq!(
         errors(&r),
         [
-            ("MinSize".into(), "'Min Size' must be less than or equal to '50'.".into()),
+            (
+                "MinSize".into(),
+                "'Min Size' must be less than or equal to '50'.".into()
+            ),
             (
                 "PreferredSize".into(),
                 "'Preferred Size' must be greater than or equal to '70'.".into()
@@ -291,25 +345,41 @@ async fn custom_formats_crud_schema_and_bulk() {
         .unwrap();
     assert_eq!(title["presets"].as_array().unwrap().len(), 6);
 
-    let r = app.post("/api/v3/customformat", release_title_format("x264")).await;
+    let r = app
+        .post("/api/v3/customformat", release_title_format("x264"))
+        .await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
     let id = r.body["id"].as_i64().unwrap();
     assert_eq!(r.body["specifications"][0]["fields"][0]["value"], "x264");
-    assert_eq!(r.body["specifications"][0]["implementationName"], "Release Title");
+    assert_eq!(
+        r.body["specifications"][0]["implementationName"],
+        "Release Title"
+    );
 
     // Every profile now scores it.
     let p = app.get("/api/v3/qualityprofile/1").await.body;
-    assert_eq!(p["formatItems"], json!([{"format": id, "name": "x264", "score": 0}]));
+    assert_eq!(
+        p["formatItems"],
+        json!([{"format": id, "name": "x264", "score": 0}])
+    );
 
-    let dup = app.post("/api/v3/customformat", release_title_format("x264")).await;
+    let dup = app
+        .post("/api/v3/customformat", release_title_format("x264"))
+        .await;
     assert_eq!(errors(&dup), [("Name".into(), "Must be unique.".into())]);
     let empty = app
-        .post("/api/v3/customformat", json!({"name": "e", "specifications": []}))
+        .post(
+            "/api/v3/customformat",
+            json!({"name": "e", "specifications": []}),
+        )
         .await;
     assert_eq!(
         errors(&empty),
         [
-            ("Specifications".into(), "'Specifications' must not be empty.".into()),
+            (
+                "Specifications".into(),
+                "'Specifications' must not be empty.".into()
+            ),
             ("".into(), "Must contain at least one Condition".into())
         ]
     );
@@ -322,7 +392,9 @@ async fn custom_formats_crud_schema_and_bulk() {
         .await;
     assert_eq!(r.status, StatusCode::ACCEPTED);
     assert_eq!(r.body[0]["includeCustomFormatWhenRenaming"], true);
-    let r = app.put("/api/v3/customformat/bulk", json!({"ids": []})).await;
+    let r = app
+        .put("/api/v3/customformat/bulk", json!({"ids": []}))
+        .await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
 
     // Updating a profile without the format is refused.
@@ -332,12 +404,19 @@ async fn custom_formats_crud_schema_and_bulk() {
     assert_eq!(r.body[0]["propertyName"], "FormatItems");
 
     let r = app
-        .call(Method::DELETE, "/api/v3/customformat/bulk", Some(json!({"ids": [id]})))
+        .call(
+            Method::DELETE,
+            "/api/v3/customformat/bulk",
+            Some(json!({"ids": [id]})),
+        )
         .await;
     assert_eq!(r.status, StatusCode::OK);
     assert_eq!(r.body, json!({}));
     assert_eq!(app.get("/api/v3/customformat").await.body, json!([]));
-    assert_eq!(app.get("/api/v3/qualityprofile/1").await.body["formatItems"], json!([]));
+    assert_eq!(
+        app.get("/api/v3/qualityprofile/1").await.body["formatItems"],
+        json!([])
+    );
 }
 
 #[tokio::test]
@@ -357,7 +436,10 @@ async fn delay_profiles_crud_reorder_and_rules() {
     let dup = app.post("/api/v3/delayprofile", body).await;
     assert_eq!(
         errors(&dup),
-        [("Tags".into(), "One or more tags is used in another profile".into())]
+        [(
+            "Tags".into(),
+            "One or more tags is used in another profile".into()
+        )]
     );
     let r = app
         .post(
@@ -369,62 +451,109 @@ async fn delay_profiles_crud_reorder_and_rules() {
         errors(&r),
         [
             ("Tags".into(), "'Tags' must not be empty.".into()),
-            ("UsenetDelay".into(), "'Usenet Delay' must be greater than or equal to '0'.".into()),
-            ("".into(), "Either Usenet or Torrent should be enabled".into())
+            (
+                "UsenetDelay".into(),
+                "'Usenet Delay' must be greater than or equal to '0'.".into()
+            ),
+            (
+                "".into(),
+                "Either Usenet or Torrent should be enabled".into()
+            )
         ]
     );
 
     let tag2 = app.post("/api/v3/tag", json!({"label": "b"})).await.body["id"].clone();
     let b = app
-        .post("/api/v3/delayprofile", json!({"enableTorrent": true, "tags": [tag2]}))
+        .post(
+            "/api/v3/delayprofile",
+            json!({"enableTorrent": true, "tags": [tag2]}),
+        )
         .await;
     let b_id = b.body["id"].as_i64().unwrap();
-    let r = app.put(&format!("/api/v3/delayprofile/reorder/{b_id}"), json!({})).await;
+    let r = app
+        .put(&format!("/api/v3/delayprofile/reorder/{b_id}"), json!({}))
+        .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     let order_of = |v: &Value, id: i64| {
-        v.as_array().unwrap().iter().find(|p| p["id"] == id).unwrap()["order"].clone()
+        v.as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["id"] == id)
+            .unwrap()["order"]
+            .clone()
     };
     assert_eq!(order_of(&r.body, b_id), 1);
     assert_eq!(order_of(&r.body, a.body["id"].as_i64().unwrap()), 2);
 
     let r = app.delete("/api/v3/delayprofile/1").await;
     assert_eq!(r.status, StatusCode::METHOD_NOT_ALLOWED);
-    assert_eq!(app.delete(&format!("/api/v3/delayprofile/{b_id}")).await.status, StatusCode::OK);
+    assert_eq!(
+        app.delete(&format!("/api/v3/delayprofile/{b_id}"))
+            .await
+            .status,
+        StatusCode::OK
+    );
 
     // The global profile must keep no tags.
     let mut global = app.get("/api/v3/delayprofile/1").await.body;
     global["tags"] = json!([tag2]);
     let r = app.put("/api/v3/delayprofile/1", global).await;
-    assert_eq!(errors(&r), [("Tags".into(), "Collection Must Be Empty".into())]);
+    assert_eq!(
+        errors(&r),
+        [("Tags".into(), "Collection Must Be Empty".into())]
+    );
 }
 
 #[tokio::test]
 async fn release_profiles_crud() {
     let app = App::new().await;
     let r = app
-        .post("/api/v3/releaseprofile", json!({"name": "x", "enabled": true, "required": [], "ignored": []}))
+        .post(
+            "/api/v3/releaseprofile",
+            json!({"name": "x", "enabled": true, "required": [], "ignored": []}),
+        )
         .await;
     assert_eq!(
         errors(&r),
-        [("Required".into(), "'Must contain' or 'Must not contain' is required".into())]
+        [(
+            "Required".into(),
+            "'Must contain' or 'Must not contain' is required".into()
+        )]
     );
     let r = app
-        .post("/api/v3/releaseprofile", json!({"name": "x", "enabled": true, "indexerId": 5, "required": "a, b"}))
+        .post(
+            "/api/v3/releaseprofile",
+            json!({"name": "x", "enabled": true, "indexerId": 5, "required": "a, b"}),
+        )
         .await;
-    assert_eq!(errors(&r), [("IndexerId".into(), "Indexer does not exist".into())]);
+    assert_eq!(
+        errors(&r),
+        [("IndexerId".into(), "Indexer does not exist".into())]
+    );
     let r = app
-        .post("/api/v3/releaseprofile", json!({"name": "x", "enabled": true, "required": ["proper"], "tags": []}))
+        .post(
+            "/api/v3/releaseprofile",
+            json!({"name": "x", "enabled": true, "required": ["proper"], "tags": []}),
+        )
         .await;
     assert_eq!(r.status, StatusCode::CREATED);
     assert_eq!(r.body["required"], json!(["proper"]));
     assert_eq!(r.body["indexerId"], 0);
     let id = r.body["id"].as_i64().unwrap();
     let r = app
-        .put(&format!("/api/v3/releaseprofile/{id}"), json!({"enabled": false, "ignored": ["cam"]}))
+        .put(
+            &format!("/api/v3/releaseprofile/{id}"),
+            json!({"enabled": false, "ignored": ["cam"]}),
+        )
         .await;
     assert_eq!(r.status, StatusCode::ACCEPTED);
     assert_eq!(r.body["enabled"], false);
-    assert_eq!(app.delete(&format!("/api/v3/releaseprofile/{id}")).await.status, StatusCode::OK);
+    assert_eq!(
+        app.delete(&format!("/api/v3/releaseprofile/{id}"))
+            .await
+            .status,
+        StatusCode::OK
+    );
 }
 
 #[tokio::test]
@@ -434,7 +563,10 @@ async fn tags_and_details() {
     assert_eq!(r.status, StatusCode::CREATED);
     assert_eq!(r.body, json!({"id": 1, "label": "hd"}));
     // Same label again returns the existing tag.
-    assert_eq!(app.post("/api/v3/tag", json!({"label": "hd"})).await.body["id"], 1);
+    assert_eq!(
+        app.post("/api/v3/tag", json!({"label": "hd"})).await.body["id"],
+        1
+    );
     app.post(
         "/api/v3/delayprofile",
         json!({"enableUsenet": true, "tags": [1]}),
@@ -456,7 +588,10 @@ async fn tags_and_details() {
     assert_eq!(r.body["label"], "uhd");
     assert_eq!(app.get("/api/v3/tag/5").await.status, StatusCode::NOT_FOUND);
     let r = app.put("/api/v3/tag/0", json!({"label": "x"})).await;
-    assert_eq!(errors(&r), [("Id".into(), "'Id' must be greater than '0'.".into())]);
+    assert_eq!(
+        errors(&r),
+        [("Id".into(), "'Id' must be greater than '0'.".into())]
+    );
 }
 
 #[tokio::test]
@@ -472,7 +607,9 @@ async fn config_pages_round_trip() {
     let mut body = mm.clone();
     body["downloadPropersAndRepacks"] = json!("doNotPrefer");
     body["minimumFreeSpaceWhenImporting"] = json!(500);
-    let r = app.put("/api/v3/config/mediamanagement/1", body.clone()).await;
+    let r = app
+        .put("/api/v3/config/mediamanagement/1", body.clone())
+        .await;
     assert_eq!(r.status, StatusCode::ACCEPTED, "{}", r.body);
     assert_eq!(r.body["downloadPropersAndRepacks"], "doNotPrefer");
     assert_eq!(
@@ -498,18 +635,35 @@ async fn config_pages_round_trip() {
     );
 
     let ix = app.get("/api/v3/config/indexer").await.body;
-    assert_eq!(ix, json!({"id": 1, "minimumAge": 0, "retention": 0, "maximumSize": 0, "rssSyncInterval": 15}));
+    assert_eq!(
+        ix,
+        json!({"id": 1, "minimumAge": 0, "retention": 0, "maximumSize": 0, "rssSyncInterval": 15})
+    );
     let r = app
-        .put("/api/v3/config/indexer/1", json!({"rssSyncInterval": 5, "minimumAge": -1}))
+        .put(
+            "/api/v3/config/indexer/1",
+            json!({"rssSyncInterval": 5, "minimumAge": -1}),
+        )
         .await;
     assert_eq!(
         errors(&r),
         [
-            ("MinimumAge".into(), "'Minimum Age' must be greater than or equal to '0'.".into()),
-            ("RssSyncInterval".into(), "Must be between 10 and 120 or 0 to disable".into())
+            (
+                "MinimumAge".into(),
+                "'Minimum Age' must be greater than or equal to '0'.".into()
+            ),
+            (
+                "RssSyncInterval".into(),
+                "Must be between 10 and 120 or 0 to disable".into()
+            )
         ]
     );
-    let r = app.put("/api/v3/config/indexer/1", json!({"rssSyncInterval": 60, "retention": 100})).await;
+    let r = app
+        .put(
+            "/api/v3/config/indexer/1",
+            json!({"rssSyncInterval": 60, "retention": 100}),
+        )
+        .await;
     assert_eq!(r.body["rssSyncInterval"], 60);
 
     let dc = app.get("/api/v3/config/downloadclient").await.body;
@@ -526,11 +680,20 @@ async fn config_pages_round_trip() {
     assert_eq!(dc["downloadClientWorkingFolders"], "_UNPACK_|_FAILED_");
 
     let il = app.get("/api/v3/config/importlist").await.body;
-    assert_eq!(il, json!({"id": 1, "listSyncLevel": "disabled", "listSyncTag": 0}));
+    assert_eq!(
+        il,
+        json!({"id": 1, "listSyncLevel": "disabled", "listSyncTag": 0})
+    );
     let r = app
-        .put("/api/v3/config/importlist/1", json!({"listSyncLevel": "keepAndTag", "listSyncTag": 0}))
+        .put(
+            "/api/v3/config/importlist/1",
+            json!({"listSyncLevel": "keepAndTag", "listSyncTag": 0}),
+        )
         .await;
-    assert_eq!(errors(&r), [("ListSyncTag".into(), "Tag must be specified".into())]);
+    assert_eq!(
+        errors(&r),
+        [("ListSyncTag".into(), "Tag must be specified".into())]
+    );
 
     let ui = app.get("/api/v3/config/ui").await.body;
     assert_eq!(ui["theme"], "auto");
@@ -547,7 +710,10 @@ async fn config_pages_round_trip() {
     let r = app.put("/api/v3/config/ui/1", body).await;
     assert_eq!(
         errors(&r),
-        [("UILanguage".into(), "The UI Language value cannot be less than 1".into())]
+        [(
+            "UILanguage".into(),
+            "The UI Language value cannot be less than 1".into()
+        )]
     );
 }
 
@@ -560,13 +726,21 @@ async fn naming_config_and_examples() {
     let id = n["id"].as_i64().unwrap();
 
     let ex = app.get("/api/v3/config/naming/examples").await.body;
-    assert!(ex["singleEpisodeExample"].as_str().unwrap().contains("S01E01"), "{ex}");
-    assert_eq!(ex["seriesFolderExample"], "The Series Title! (2010)");
+    assert!(
+        ex["singleEpisodeExample"]
+            .as_str()
+            .unwrap()
+            .contains("S01E01"),
+        "{ex}"
+    );
+    assert_eq!(ex["seriesFolderExample"], "The Series Title's!");
 
     let mut body = n.clone();
     body["renameEpisodes"] = json!(true);
     body["standardEpisodeFormat"] = json!("{Series Title} {season}");
-    let r = app.put(&format!("/api/v3/config/naming/{id}"), body.clone()).await;
+    let r = app
+        .put(&format!("/api/v3/config/naming/{id}"), body.clone())
+        .await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
     assert_eq!(
         errors(&r),
@@ -581,7 +755,7 @@ async fn naming_config_and_examples() {
     assert_eq!(r.body["renameEpisodes"], true);
 
     let ex = app
-        .get("/api/v3/config/naming/examples?id=1&standardEpisodeFormat=%7BSeries%20Title%7D%20S%7Bseason:00%7DE%7Bepisode:00%7D&seriesFolderFormat=&seasonFolderFormat=Season%20%7Bseason%7D&specialsFolderFormat=Specials&dailyEpisodeFormat=x&animeEpisodeFormat=y&multiEpisodeStyle=5&colonReplacementFormat=4")
+        .get("/api/v3/config/naming/examples?id=1&renameEpisodes=true&standardEpisodeFormat=%7BSeries%20Title%7D%20S%7Bseason:00%7DE%7Bepisode:00%7D&seriesFolderFormat=&seasonFolderFormat=Season%20%7Bseason%7D&specialsFolderFormat=Specials&dailyEpisodeFormat=x&animeEpisodeFormat=y&multiEpisodeStyle=5&colonReplacementFormat=4")
         .await
         .body;
     assert!(ex.get("seriesFolderExample").is_none());
@@ -604,7 +778,10 @@ async fn remote_path_mappings_crud() {
         errors(&r),
         [
             ("Host".into(), "'Host' must not be empty.".into()),
-            ("LocalPath".into(), "Path '/does/not/exist' does not exist".into())
+            (
+                "LocalPath".into(),
+                "Path '/does/not/exist' does not exist".into()
+            )
         ]
     );
     let r = app
@@ -624,8 +801,21 @@ async fn remote_path_mappings_crud() {
         .await;
     assert_eq!(r.status, StatusCode::ACCEPTED, "{}", r.body);
     assert_eq!(r.body["host"], "nas2");
-    assert_eq!(app.get("/api/v3/remotepathmapping").await.body.as_array().unwrap().len(), 1);
-    assert_eq!(app.delete(&format!("/api/v3/remotepathmapping/{id}")).await.status, StatusCode::OK);
+    assert_eq!(
+        app.get("/api/v3/remotepathmapping")
+            .await
+            .body
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        app.delete(&format!("/api/v3/remotepathmapping/{id}"))
+            .await
+            .status,
+        StatusCode::OK
+    );
 }
 
 #[tokio::test]
@@ -665,11 +855,19 @@ async fn auto_tagging_crud_and_schema() {
         .await;
     assert_eq!(
         errors(&bad),
-        [("Max".into(), "'Max' must be greater than or equal to '2000'.".into())]
+        [(
+            "Max".into(),
+            "'Max' must be greater than or equal to '2000'.".into()
+        )]
     );
     let r = app.get("/api/v3/autotagging").await.body;
     assert_eq!(r[0]["name"], "anime");
-    assert_eq!(app.delete(&format!("/api/v3/autotagging/{id}")).await.status, StatusCode::OK);
+    assert_eq!(
+        app.delete(&format!("/api/v3/autotagging/{id}"))
+            .await
+            .status,
+        StatusCode::OK
+    );
     assert_eq!(app.get("/api/v3/autotagging").await.body, json!([]));
 }
 
@@ -678,16 +876,25 @@ async fn import_list_exclusions_crud_paged_bulk() {
     let app = App::new().await;
     for (tvdb, title) in [(1, "b"), (2, "a"), (3, "c")] {
         let r = app
-            .post("/api/v3/importlistexclusion", json!({"tvdbId": tvdb, "title": title}))
+            .post(
+                "/api/v3/importlistexclusion",
+                json!({"tvdbId": tvdb, "title": title}),
+            )
             .await;
         assert_eq!(r.status, StatusCode::CREATED);
     }
     let dup = app
-        .post("/api/v3/importlistexclusion", json!({"tvdbId": 1, "title": "again"}))
+        .post(
+            "/api/v3/importlistexclusion",
+            json!({"tvdbId": 1, "title": "again"}),
+        )
         .await;
     assert_eq!(
         errors(&dup),
-        [("TvdbId".into(), "This exclusion has already been added.".into())]
+        [(
+            "TvdbId".into(),
+            "This exclusion has already been added.".into()
+        )]
     );
     let r = app
         .get("/api/v3/importlistexclusion/paged?page=1&pageSize=2&sortKey=title&sortDirection=ascending")
@@ -702,7 +909,11 @@ async fn import_list_exclusions_crud_paged_bulk() {
     assert_eq!(r["records"][0]["tvdbId"], 3);
 
     let r = app
-        .call(Method::DELETE, "/api/v3/importlistexclusion/bulk", Some(json!({"ids": [1, 2]})))
+        .call(
+            Method::DELETE,
+            "/api/v3/importlistexclusion/bulk",
+            Some(json!({"ids": [1, 2]})),
+        )
         .await;
     assert_eq!(r.status, StatusCode::OK);
     let all = app.get("/api/v3/importlistexclusion").await.body;
@@ -719,10 +930,18 @@ async fn custom_filters_crud() {
     assert_eq!(r.body["filters"][0]["key"], "monitored");
     let id = r.body["id"].as_i64().unwrap();
     let r = app
-        .put(&format!("/api/v3/customfilter/{id}"), json!({"type": "series", "label": "Renamed", "filters": []}))
+        .put(
+            &format!("/api/v3/customfilter/{id}"),
+            json!({"type": "series", "label": "Renamed", "filters": []}),
+        )
         .await;
     assert_eq!(r.body["label"], "Renamed");
-    assert_eq!(app.delete(&format!("/api/v3/customfilter/{id}")).await.status, StatusCode::OK);
+    assert_eq!(
+        app.delete(&format!("/api/v3/customfilter/{id}"))
+            .await
+            .status,
+        StatusCode::OK
+    );
     assert_eq!(app.get("/api/v3/customfilter").await.body, json!([]));
 }
 
@@ -730,6 +949,9 @@ async fn custom_filters_crud() {
 async fn indexer_flags_list() {
     let app = App::new().await;
     let r = app.get("/api/v3/indexerflag").await.body;
-    assert_eq!(r[0], json!({"id": 1, "name": "Freeleech", "nameLower": "freeleech"}));
+    assert_eq!(
+        r[0],
+        json!({"id": 1, "name": "Freeleech", "nameLower": "freeleech"})
+    );
     assert_eq!(r[7]["name"], "Nuked");
 }

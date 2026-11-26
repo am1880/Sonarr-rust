@@ -248,12 +248,7 @@ impl Config {
             create_empty_series_folders: read_bool(v, "CreateEmptySeriesFolders", false),
             delete_empty_folders: read_bool(v, "DeleteEmptyFolders", false),
             file_date: read_enum(v, "FileDate", FILE_DATE_TYPES, 0),
-            rescan_after_refresh: read_enum(
-                v,
-                "RescanAfterRefresh",
-                RESCAN_AFTER_REFRESH_TYPES,
-                0,
-            ),
+            rescan_after_refresh: read_enum(v, "RescanAfterRefresh", RESCAN_AFTER_REFRESH_TYPES, 0),
             set_permissions_linux: read_bool(v, "SetPermissionsLinux", false),
             chmod_folder: read_string(v, "ChmodFolder", "755"),
             chown_group: read_string(v, "ChownGroup", ""),
@@ -394,7 +389,10 @@ impl Config {
             ("ImportExtraFiles", bool_text(self.import_extra_files)),
             ("ExtraFileExtensions", self.extra_file_extensions.clone()),
             ("EnableMediaInfo", bool_text(self.enable_media_info)),
-            ("UserRejectedExtensions", self.user_rejected_extensions.clone()),
+            (
+                "UserRejectedExtensions",
+                self.user_rejected_extensions.clone(),
+            ),
             (
                 "SeasonPackUpgrade",
                 SEASON_PACK_UPGRADE_TYPES.encode(self.season_pack_upgrade),
@@ -415,7 +413,10 @@ impl Config {
                 "EnableCompletedDownloadHandling",
                 bool_text(self.enable_completed_download_handling),
             ),
-            ("AutoRedownloadFailed", bool_text(self.auto_redownload_failed)),
+            (
+                "AutoRedownloadFailed",
+                bool_text(self.auto_redownload_failed),
+            ),
             (
                 "AutoRedownloadFailedFromInteractiveSearch",
                 bool_text(self.auto_redownload_failed_from_interactive_search),

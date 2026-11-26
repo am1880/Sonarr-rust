@@ -86,7 +86,12 @@ async fn validate(state: &AppState, r: &AutoTaggingResource) -> ApiResult<AutoTa
         .map_err(service_error)?;
     let name = r.name.clone().unwrap_or_default();
     if all.iter().any(|t| t.name == name && t.id.get() != r.id) {
-        v.fail("Name", "Must be unique.", "PredicateValidator", name.as_str());
+        v.fail(
+            "Name",
+            "Must be unique.",
+            "PredicateValidator",
+            name.as_str(),
+        );
     }
     if r.tags.as_ref().is_none_or(Vec::is_empty) {
         v.fail(
@@ -172,7 +177,11 @@ async fn update(
         .update(&model)
         .await
         .map_err(service_error)?;
-    Ok(accepted("autotagging", r.id, resource_for(&state, r.id).await?))
+    Ok(accepted(
+        "autotagging",
+        r.id,
+        resource_for(&state, r.id).await?,
+    ))
 }
 
 async fn delete(State(state): State<AppState>, IdPath(id): IdPath) -> ApiResult<Response> {

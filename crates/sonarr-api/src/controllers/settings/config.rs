@@ -27,7 +27,10 @@ pub fn routes() -> Router<AppState> {
         .route("/config/ui", get(get_ui))
         .route("/config/ui/{id}", get(get_ui_by_id).put(put_ui))
         .route("/config/mediamanagement", get(get_mm))
-        .route("/config/mediamanagement/{id}", get(get_mm_by_id).put(put_mm))
+        .route(
+            "/config/mediamanagement/{id}",
+            get(get_mm_by_id).put(put_mm),
+        )
         .route("/config/indexer", get(get_indexer))
         .route(
             "/config/indexer/{id}",
@@ -108,7 +111,10 @@ async fn put_ui(
 
     let (svc, mut c) = load(&state).await?;
     c.first_day_of_week = r.first_day_of_week;
-    set(&mut c.calendar_week_column_header, r.calendar_week_column_header);
+    set(
+        &mut c.calendar_week_column_header,
+        r.calendar_week_column_header,
+    );
     set(&mut c.short_date_format, r.short_date_format);
     set(&mut c.long_date_format, r.long_date_format);
     set(&mut c.time_format, r.time_format);
@@ -145,10 +151,8 @@ fn mm_resource(c: &Config) -> MediaManagementConfigResource {
             .auto_unmonitor_previously_downloaded_episodes,
         recycle_bin: Some(c.recycle_bin.clone()),
         recycle_bin_cleanup_days: c.recycle_bin_cleanup_days,
-        download_propers_and_repacks: ProperDownloadTypes::from_i32(
-            c.download_propers_and_repacks,
-        )
-        .unwrap_or_default(),
+        download_propers_and_repacks: ProperDownloadTypes::from_i32(c.download_propers_and_repacks)
+            .unwrap_or_default(),
         create_empty_series_folders: c.create_empty_series_folders,
         delete_empty_folders: c.delete_empty_folders,
         file_date: FileDateType::from_i32(c.file_date).unwrap_or_default(),
@@ -175,7 +179,9 @@ fn mm_resource(c: &Config) -> MediaManagementConfigResource {
     }
 }
 
-async fn get_mm(State(state): State<AppState>) -> ApiResult<ApiJson<MediaManagementConfigResource>> {
+async fn get_mm(
+    State(state): State<AppState>,
+) -> ApiResult<ApiJson<MediaManagementConfigResource>> {
     let (_, c) = load(&state).await?;
     Ok(ApiJson::ok(mm_resource(&c)))
 }
@@ -213,7 +219,12 @@ async fn put_mm(
     }
     if let Some(bin) = r.recycle_bin.as_deref().filter(|b| !b.trim().is_empty()) {
         if !is_valid_path(bin) {
-            v.fail("RecycleBin", format!("Invalid Path: '{bin}'"), "PathValidator", bin);
+            v.fail(
+                "RecycleBin",
+                format!("Invalid Path: '{bin}'"),
+                "PathValidator",
+                bin,
+            );
         } else if !folder_exists(bin).await {
             v.fail(
                 "RecycleBin",
@@ -356,7 +367,8 @@ fn dc_resource(c: &Config) -> DownloadClientConfigResource {
         download_client_working_folders: Some(c.download_client_working_folders.clone()),
         enable_completed_download_handling: c.enable_completed_download_handling,
         auto_redownload_failed: c.auto_redownload_failed,
-        auto_redownload_failed_from_interactive_search: c.auto_redownload_failed_from_interactive_search,
+        auto_redownload_failed_from_interactive_search: c
+            .auto_redownload_failed_from_interactive_search,
     }
 }
 
@@ -390,7 +402,8 @@ async fn put_dc(
     );
     c.enable_completed_download_handling = r.enable_completed_download_handling;
     c.auto_redownload_failed = r.auto_redownload_failed;
-    c.auto_redownload_failed_from_interactive_search = r.auto_redownload_failed_from_interactive_search;
+    c.auto_redownload_failed_from_interactive_search =
+        r.auto_redownload_failed_from_interactive_search;
     svc.save(&c).await.map_err(service_error)?;
     let (_, c) = load(&state).await?;
     Ok(accepted("config/downloadclient", r.id, dc_resource(&c)))

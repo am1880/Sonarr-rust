@@ -85,7 +85,10 @@ impl ImportListExclusionService {
         Ok(to_model(self.repo.get(id.0).await?))
     }
 
-    pub async fn find_by_tvdb_id(&self, tvdb_id: i32) -> SettingsResult<Option<ImportListExclusion>> {
+    pub async fn find_by_tvdb_id(
+        &self,
+        tvdb_id: i32,
+    ) -> SettingsResult<Option<ImportListExclusion>> {
         Ok(self.repo.find_by_tvdb_id(tvdb_id).await?.map(to_model))
     }
 
@@ -123,30 +126,53 @@ impl ImportListExclusionService {
         ))
     }
 
-    pub async fn add(&self, exclusion: &ImportListExclusion) -> SettingsResult<ImportListExclusion> {
+    pub async fn add(
+        &self,
+        exclusion: &ImportListExclusion,
+    ) -> SettingsResult<ImportListExclusion> {
         let mut row = to_row(exclusion);
         row.id = 0;
         let saved = to_model(self.repo.insert(row).await?);
-        publish(&self.ctx, "importlistexclusion", ResourceAction::Created, None);
+        publish(
+            &self.ctx,
+            "importlistexclusion",
+            ResourceAction::Created,
+            None,
+        );
         Ok(saved)
     }
 
     pub async fn update(&self, exclusion: &ImportListExclusion) -> SettingsResult<()> {
         self.repo.update(&to_row(exclusion)).await?;
-        publish(&self.ctx, "importlistexclusion", ResourceAction::Updated, None);
+        publish(
+            &self.ctx,
+            "importlistexclusion",
+            ResourceAction::Updated,
+            None,
+        );
         Ok(())
     }
 
     pub async fn delete(&self, id: ImportListExclusionId) -> SettingsResult<()> {
         self.repo.delete(id.0).await?;
-        publish(&self.ctx, "importlistexclusion", ResourceAction::Deleted, None);
+        publish(
+            &self.ctx,
+            "importlistexclusion",
+            ResourceAction::Deleted,
+            None,
+        );
         Ok(())
     }
 
     pub async fn delete_many(&self, ids: &[ImportListExclusionId]) -> SettingsResult<()> {
         let ids: Vec<i32> = ids.iter().map(|i| i.0).collect();
         self.repo.delete_many(&ids).await?;
-        publish(&self.ctx, "importlistexclusion", ResourceAction::Deleted, None);
+        publish(
+            &self.ctx,
+            "importlistexclusion",
+            ResourceAction::Deleted,
+            None,
+        );
         Ok(())
     }
 }

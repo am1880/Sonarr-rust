@@ -80,7 +80,9 @@ async fn schema(State(state): State<AppState>) -> ApiResult<ApiJson<QualityProfi
         .default_profile("", None, &[])
         .await
         .map_err(service_error)?;
-    Ok(ApiJson::ok(to_resources(&state, &[profile]).await?.remove(0)))
+    Ok(ApiJson::ok(
+        to_resources(&state, &[profile]).await?.remove(0),
+    ))
 }
 
 fn item_quality_ids(item: &QualityProfileQualityItemResource) -> Vec<Option<i32>> {
@@ -103,12 +105,24 @@ fn validate_items(items: Option<&Vec<QualityProfileQualityItemResource>>, v: &mu
     let Some(items) = items else {
         fail("'Items' must not be empty.", "NotEmptyValidator");
         for (m, c) in [
-            ("Must contain at least one allowed quality", "AllowedValidator`1"),
-            ("Individual qualities should not be named", "QualityNameValidator`1"),
-            ("Groups must contain multiple qualities", "GroupItemValidator`1"),
+            (
+                "Must contain at least one allowed quality",
+                "AllowedValidator`1",
+            ),
+            (
+                "Individual qualities should not be named",
+                "QualityNameValidator`1",
+            ),
+            (
+                "Groups must contain multiple qualities",
+                "GroupItemValidator`1",
+            ),
             ("Groups must have an ID", "ItemGroupIdValidator`1"),
             ("Groups must have a unique ID", "UniqueIdValidator`1"),
-            ("Qualities can only be used once", "UniqueQualityIdValidator`1"),
+            (
+                "Qualities can only be used once",
+                "UniqueQualityIdValidator`1",
+            ),
             ("Must contain all qualities", "AllQualitiesValidator`1"),
             ("Groups must have a name", "ItemGroupNameValidator`1"),
         ] {
@@ -176,7 +190,11 @@ fn validate_items(items: Option<&Vec<QualityProfileQualityItemResource>>, v: &mu
 }
 
 /// The controller's `SharedValidator`.
-async fn validate(state: &AppState, r: &QualityProfileResource, v: &mut Validation) -> ApiResult<()> {
+async fn validate(
+    state: &AppState,
+    r: &QualityProfileResource,
+    v: &mut Validation,
+) -> ApiResult<()> {
     v.not_empty_str("Name", "Name", r.name.as_deref());
     v.at_least(
         "MinUpgradeFormatScore",
@@ -217,9 +235,13 @@ async fn validate(state: &AppState, r: &QualityProfileResource, v: &mut Validati
     }
 
     let scores: Vec<i32> = r.format_items.iter().flatten().map(|f| f.score).collect();
-    let positive: i64 = scores.iter().filter(|s| **s > 0).map(|s| i64::from(*s)).sum();
+    let positive: i64 = scores
+        .iter()
+        .filter(|s| **s > 0)
+        .map(|s| i64::from(*s))
+        .sum();
     let min = i64::from(r.min_format_score);
-    if positive < min && scores.iter().max().map_or(true, |m| i64::from(*m) < min) {
+    if positive < min && scores.iter().max().is_none_or(|m| i64::from(*m) < min) {
         v.custom("Minimum Custom Format Score can never be satisfied");
     }
     Ok(())
@@ -238,7 +260,11 @@ async fn create(
         .await
         .map_err(service_error)?;
     let id = saved.id.get();
-    Ok(created("qualityprofile", id, resource_for(&state, id).await?))
+    Ok(created(
+        "qualityprofile",
+        id,
+        resource_for(&state, id).await?,
+    ))
 }
 
 async fn update(
@@ -256,7 +282,11 @@ async fn update(
         .update(&model)
         .await
         .map_err(service_error)?;
-    Ok(accepted("qualityprofile", r.id, resource_for(&state, r.id).await?))
+    Ok(accepted(
+        "qualityprofile",
+        r.id,
+        resource_for(&state, r.id).await?,
+    ))
 }
 
 async fn delete(State(state): State<AppState>, IdPath(id): IdPath) -> ApiResult<Response> {

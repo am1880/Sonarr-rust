@@ -126,7 +126,12 @@ async fn validate(state: &AppState, r: &CustomFormatResource) -> ApiResult<Custo
         .map_err(service_error)?;
     let name = r.name.clone().unwrap_or_default();
     if all.iter().any(|f| f.name == name && f.id.get() != r.id) {
-        v.fail("Name", "Must be unique.", "PredicateValidator", name.as_str());
+        v.fail(
+            "Name",
+            "Must be unique.",
+            "PredicateValidator",
+            name.as_str(),
+        );
     }
     let specs = r.specifications.as_deref().unwrap_or(&[]);
     if specs.is_empty() {
@@ -204,7 +209,11 @@ async fn update(
         .update(&model)
         .await
         .map_err(service_error)?;
-    Ok(accepted("customformat", r.id, resource_for(&state, r.id).await?))
+    Ok(accepted(
+        "customformat",
+        r.id,
+        resource_for(&state, r.id).await?,
+    ))
 }
 
 async fn delete(State(state): State<AppState>, IdPath(id): IdPath) -> ApiResult<Response> {
@@ -269,6 +278,9 @@ async fn schema(
         .await
         .map_err(service_error)?;
     Ok(ApiJson::ok(
-        cf::schema_templates(&all).iter().map(schema_to_api).collect(),
+        cf::schema_templates(&all)
+            .iter()
+            .map(schema_to_api)
+            .collect(),
     ))
 }

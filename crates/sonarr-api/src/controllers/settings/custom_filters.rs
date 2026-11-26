@@ -87,7 +87,11 @@ async fn update(
         .update(&from_resource(&r))
         .await
         .map_err(service_error)?;
-    Ok(accepted("customfilter", r.id, resource_for(&state, r.id).await?))
+    Ok(accepted(
+        "customfilter",
+        r.id,
+        resource_for(&state, r.id).await?,
+    ))
 }
 
 async fn delete(State(state): State<AppState>, IdPath(id): IdPath) -> ApiResult<Response> {

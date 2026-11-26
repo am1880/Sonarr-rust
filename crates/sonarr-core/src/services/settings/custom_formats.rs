@@ -3,14 +3,15 @@
 
 use std::collections::HashMap;
 
-use sonarr_db::repositories::profiles::{CustomFormatRepository, CustomFormatRow, SpecificationRow};
+use sonarr_db::repositories::profiles::{
+    CustomFormatRepository, CustomFormatRow, SpecificationRow,
+};
 
 use super::quality_profiles::QualityProfileService;
 use super::{publish, SettingsError, SettingsResult};
 use crate::app::{AppContext, ResourceAction};
 use crate::custom_formats::{
-    history_data_values, parse_custom_formats, CustomFormatInput, SourceTitleRelease,
-    Specification,
+    history_data_values, parse_custom_formats, CustomFormatInput, SourceTitleRelease, Specification,
 };
 use crate::decision::ports::{CustomFormatCalculator, HistoryItem};
 use crate::ids::CustomFormatId;
@@ -72,7 +73,12 @@ impl CustomFormatService {
 
     /// Every format, ordered by id.
     pub async fn all(&self) -> SettingsResult<Vec<CustomFormat>> {
-        self.repo.all().await?.into_iter().map(row_to_model).collect()
+        self.repo
+            .all()
+            .await?
+            .into_iter()
+            .map(row_to_model)
+            .collect()
     }
 
     /// Upstream `GetById`.

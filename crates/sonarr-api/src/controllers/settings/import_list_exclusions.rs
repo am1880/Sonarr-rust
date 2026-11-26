@@ -3,7 +3,7 @@
 //! importlistexclusion/paged` and `DELETE importlistexclusion/bulk`.
 
 use axum::extract::{RawQuery, State};
-use axum::http::{HeaderValue};
+use axum::http::HeaderValue;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete as delete_route, get};
 use axum::Router;
@@ -17,7 +17,9 @@ use crate::extract::{validate_id, ApiJsonBody, IdPath};
 use crate::json::ApiJson;
 use crate::paging::{PagingRequest, PagingResource};
 use crate::query::QueryParams;
-use crate::resources::{ImportListExclusionBulkResource, ImportListExclusionResource, SortDirection};
+use crate::resources::{
+    ImportListExclusionBulkResource, ImportListExclusionResource, SortDirection,
+};
 use crate::state::AppState;
 
 pub fn routes() -> Router<AppState> {
@@ -103,8 +105,11 @@ async fn paged(
     RawQuery(query): RawQuery,
 ) -> ApiResult<ApiJson<PagingResource<ImportListExclusionResource>>> {
     let q = QueryParams::parse(query.as_deref());
-    let spec =
-        PagingRequest::from_query(&q)?.to_spec(&["id", "title", "tvdbId"], "id", SortDirection::Descending);
+    let spec = PagingRequest::from_query(&q)?.to_spec(
+        &["id", "title", "tvdbId"],
+        "id",
+        SortDirection::Descending,
+    );
     let key = ExclusionSortKey::parse(&spec.sort_key).unwrap_or(ExclusionSortKey::Id);
     let ascending = spec.sort_direction == SortDirection::Ascending;
     let (rows, total) = ImportListExclusionService::new(state.core()?)
@@ -134,7 +139,11 @@ async fn create(
     validate(&svc, &r, &mut v).await?;
     v.finish()?;
     let saved = svc.add(&from_resource(&r)).await.map_err(service_error)?;
-    Ok(created("importlistexclusion", saved.id.0, to_resource(&saved)))
+    Ok(created(
+        "importlistexclusion",
+        saved.id.0,
+        to_resource(&saved),
+    ))
 }
 
 async fn update(
@@ -148,7 +157,9 @@ async fn update(
     validate(&svc, &r, &mut v).await?;
     v.finish()?;
     validate_id(id)?;
-    svc.update(&from_resource(&r)).await.map_err(service_error)?;
+    svc.update(&from_resource(&r))
+        .await
+        .map_err(service_error)?;
     Ok(accepted(
         "importlistexclusion",
         r.id,

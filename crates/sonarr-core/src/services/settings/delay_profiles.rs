@@ -64,7 +64,13 @@ impl DelayProfileService {
 
     /// Every profile, ordered by id (upstream `All`).
     pub async fn all(&self) -> SettingsResult<Vec<DelayProfile>> {
-        Ok(self.repo.all().await?.into_iter().map(row_to_model).collect())
+        Ok(self
+            .repo
+            .all()
+            .await?
+            .into_iter()
+            .map(row_to_model)
+            .collect())
     }
 
     /// Upstream `Get`.

@@ -52,7 +52,12 @@ async fn validate(r: &RemotePathMappingResource, v: &mut Validation) {
     v.not_empty_str("RemotePath", "Remote Path", r.remote_path.as_deref());
     let local = r.local_path.as_deref().unwrap_or("");
     if !is_path_valid(local, PathValidation::CurrentOs) {
-        v.fail("LocalPath", format!("Invalid Path: '{local}'"), "PathValidator", local);
+        v.fail(
+            "LocalPath",
+            format!("Invalid Path: '{local}'"),
+            "PathValidator",
+            local,
+        );
     } else if tokio::fs::metadata(local).await.is_err() {
         v.fail(
             "LocalPath",
@@ -97,7 +102,11 @@ async fn create(
         .add(&from_resource(&r))
         .await
         .map_err(service_error)?;
-    Ok(created("remotepathmapping", saved.id.get(), to_resource(&saved)))
+    Ok(created(
+        "remotepathmapping",
+        saved.id.get(),
+        to_resource(&saved),
+    ))
 }
 
 async fn update(
@@ -115,7 +124,11 @@ async fn update(
         .await
         .map_err(service_error)?;
     let id = saved.id.get();
-    Ok(accepted("remotepathmapping", id, resource_for(&state, id).await?))
+    Ok(accepted(
+        "remotepathmapping",
+        id,
+        resource_for(&state, id).await?,
+    ))
 }
 
 async fn delete(State(state): State<AppState>, IdPath(id): IdPath) -> ApiResult<Response> {

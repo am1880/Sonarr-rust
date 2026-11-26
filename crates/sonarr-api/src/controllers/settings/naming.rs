@@ -31,22 +31,40 @@ pub fn routes() -> Router<AppState> {
 /// action returns `object`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct NamingExampleResource {
-    #[serde(rename = "singleEpisodeExample", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "singleEpisodeExample",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub single_episode_example: Option<String>,
-    #[serde(rename = "multiEpisodeExample", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "multiEpisodeExample",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub multi_episode_example: Option<String>,
-    #[serde(rename = "dailyEpisodeExample", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "dailyEpisodeExample",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub daily_episode_example: Option<String>,
-    #[serde(rename = "animeEpisodeExample", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "animeEpisodeExample",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub anime_episode_example: Option<String>,
     #[serde(
         rename = "animeMultiEpisodeExample",
         skip_serializing_if = "Option::is_none"
     )]
     pub anime_multi_episode_example: Option<String>,
-    #[serde(rename = "seriesFolderExample", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "seriesFolderExample",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub series_folder_example: Option<String>,
-    #[serde(rename = "seasonFolderExample", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "seasonFolderExample",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub season_folder_example: Option<String>,
     #[serde(
         rename = "specialsFolderExample",
@@ -70,7 +88,9 @@ async fn get_by_id(
     State(state): State<AppState>,
     IdPath(_): IdPath,
 ) -> ApiResult<ApiJson<NamingConfigResource>> {
-    Ok(ApiJson::typed(naming_config_resource(&current(&state).await?)))
+    Ok(ApiJson::typed(naming_config_resource(
+        &current(&state).await?,
+    )))
 }
 
 /// The controller's `SharedValidator` rules.
@@ -175,7 +195,11 @@ async fn update(
     let svc = NamingConfigService::new(state.core()?);
     svc.save(&model).await.map_err(service_error)?;
     let saved = svc.get().await.map_err(service_error)?;
-    Ok(accepted("config/naming", r.id, naming_config_resource(&saved)))
+    Ok(accepted(
+        "config/naming",
+        r.id,
+        naming_config_resource(&saved),
+    ))
 }
 
 /// Binds `NamingConfigResource` from the query string (`[FromQuery]`).

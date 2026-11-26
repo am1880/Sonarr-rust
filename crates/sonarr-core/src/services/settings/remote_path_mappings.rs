@@ -85,7 +85,12 @@ impl RemotePathMappingService {
         let mut row = to_row(&mapping);
         row.id = 0;
         let saved = to_model(self.repo.insert(row).await?);
-        publish(&self.ctx, "remotepathmapping", ResourceAction::Created, None);
+        publish(
+            &self.ctx,
+            "remotepathmapping",
+            ResourceAction::Created,
+            None,
+        );
         Ok(saved)
     }
 
@@ -99,14 +104,24 @@ impl RemotePathMappingService {
             .collect();
         self.validate(&others, mapping).await?;
         self.repo.update(&to_row(mapping)).await?;
-        publish(&self.ctx, "remotepathmapping", ResourceAction::Updated, None);
+        publish(
+            &self.ctx,
+            "remotepathmapping",
+            ResourceAction::Updated,
+            None,
+        );
         Ok(mapping.clone())
     }
 
     /// Upstream `Remove`.
     pub async fn remove(&self, id: RemotePathMappingId) -> SettingsResult<()> {
         self.repo.delete(id.get()).await?;
-        publish(&self.ctx, "remotepathmapping", ResourceAction::Deleted, None);
+        publish(
+            &self.ctx,
+            "remotepathmapping",
+            ResourceAction::Deleted,
+            None,
+        );
         Ok(())
     }
 }

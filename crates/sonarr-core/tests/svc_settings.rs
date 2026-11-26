@@ -44,7 +44,14 @@ async fn startup_seeds_upstream_defaults() {
     let names: Vec<&str> = profiles.iter().map(|p| p.name.as_str()).collect();
     assert_eq!(
         names,
-        ["Any", "SD", "HD-720p", "HD-1080p", "Ultra-HD", "HD - 720p/1080p"]
+        [
+            "Any",
+            "SD",
+            "HD-720p",
+            "HD-1080p",
+            "Ultra-HD",
+            "HD - 720p/1080p"
+        ]
     );
     // Every default definition grouped by weight: 18 items, groups from 1000.
     let hd = &profiles[3];
@@ -74,8 +81,18 @@ async fn startup_seeds_upstream_defaults() {
 
     // Idempotent.
     on_startup(&ctx).await.unwrap();
-    assert_eq!(QualityProfileService::new(&ctx).all().await.unwrap().len(), 6);
-    assert_eq!(QualityDefinitionService::new(&ctx).all().await.unwrap().len(), 22);
+    assert_eq!(
+        QualityProfileService::new(&ctx).all().await.unwrap().len(),
+        6
+    );
+    assert_eq!(
+        QualityDefinitionService::new(&ctx)
+            .all()
+            .await
+            .unwrap()
+            .len(),
+        22
+    );
 }
 
 #[tokio::test]
@@ -115,16 +132,28 @@ async fn config_defaults_and_encoding() {
     assert!(svc.save(&c).await.unwrap());
     let repo = sonarr_db::repositories::profiles::ConfigRepository::new(ctx.main_db().pool());
     assert_eq!(
-        repo.get_value("downloadpropersandrepacks").await.unwrap().as_deref(),
+        repo.get_value("downloadpropersandrepacks")
+            .await
+            .unwrap()
+            .as_deref(),
         Some("donotprefer")
     );
-    assert_eq!(repo.get_value("retention").await.unwrap().as_deref(), Some("30"));
+    assert_eq!(
+        repo.get_value("retention").await.unwrap().as_deref(),
+        Some("30")
+    );
     // Unchanged settings are not written.
     assert_eq!(repo.get_value("rsssyncinterval").await.unwrap(), None);
 
     let decision = svc.decision_config().await.unwrap();
-    assert_eq!(decision.download_propers_and_repacks, ProperDownloadTypes::DoNotPrefer);
-    assert_eq!(decision.season_pack_upgrade, SeasonPackUpgradeType::Threshold);
+    assert_eq!(
+        decision.download_propers_and_repacks,
+        ProperDownloadTypes::DoNotPrefer
+    );
+    assert_eq!(
+        decision.season_pack_upgrade,
+        SeasonPackUpgradeType::Threshold
+    );
     assert_eq!(decision.retention, 30);
 
     // Upstream reads enum names case-insensitively, or numbers; blanks are defaults.
@@ -313,10 +342,19 @@ async fn tags_lower_case_dedupe_and_in_use() {
     assert_eq!(hd.label, "hd");
     assert_eq!(svc.add("hd").await.unwrap().id, hd.id);
     let other = svc.add("anime").await.unwrap();
-    let labels: Vec<String> = svc.all().await.unwrap().into_iter().map(|t| t.label).collect();
+    let labels: Vec<String> = svc
+        .all()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|t| t.label)
+        .collect();
     assert_eq!(labels, ["anime", "hd"]);
 
-    DelayProfileService::new(&ctx).add(&tagged(hd.id.get())).await.unwrap();
+    DelayProfileService::new(&ctx)
+        .add(&tagged(hd.id.get()))
+        .await
+        .unwrap();
     let details = svc.details(hd.id).await.unwrap();
     assert_eq!(details.usage.delay_profile_ids, [2]);
     let err = svc.delete(hd.id).await.unwrap_err();
@@ -363,11 +401,17 @@ async fn import_list_exclusions_page_and_sort() {
         .await
         .unwrap();
     }
-    let (rows, total) = svc.paged(ExclusionSortKey::Title, true, 1, 2).await.unwrap();
+    let (rows, total) = svc
+        .paged(ExclusionSortKey::Title, true, 1, 2)
+        .await
+        .unwrap();
     assert_eq!(total, 3);
     let titles: Vec<&str> = rows.iter().map(|r| r.title.as_str()).collect();
     assert_eq!(titles, ["a", "b"]);
-    let (rows, _) = svc.paged(ExclusionSortKey::TvdbId, false, 2, 2).await.unwrap();
+    let (rows, _) = svc
+        .paged(ExclusionSortKey::TvdbId, false, 2, 2)
+        .await
+        .unwrap();
     assert_eq!(rows[0].tvdb_id, 1);
     assert!(svc.find_by_tvdb_id(2).await.unwrap().is_some());
     let ids: Vec<_> = svc.all().await.unwrap().iter().map(|e| e.id).collect();

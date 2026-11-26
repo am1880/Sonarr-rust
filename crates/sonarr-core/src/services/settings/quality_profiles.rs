@@ -100,7 +100,11 @@ pub fn compute_ranks(profile: &QualityProfile) -> Vec<QualityProfileQualityRankR
     let denominator = count.saturating_sub(1).max(1) as f64;
     let mut ranks = Vec::new();
     for (i, item) in profile.items.iter().enumerate() {
-        let score = if count == 1 { 1.0 } else { i as f64 / denominator };
+        let score = if count == 1 {
+            1.0
+        } else {
+            i as f64 / denominator
+        };
         let qualities: Vec<Quality> = match item.quality {
             Some(q) => vec![q],
             None => item.items.iter().filter_map(|m| m.quality).collect(),
@@ -388,7 +392,9 @@ impl QualityProfileService {
         if !any_missing {
             return Ok(());
         }
-        let definitions = super::QualityDefinitionService::new(&self.ctx).all().await?;
+        let definitions = super::QualityDefinitionService::new(&self.ctx)
+            .all()
+            .await?;
         let fill = |i: &mut QualityProfileQualityItem| {
             if !missing(i) {
                 return;

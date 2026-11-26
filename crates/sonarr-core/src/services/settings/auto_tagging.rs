@@ -18,15 +18,32 @@ use crate::ids::{AutoTaggingId, TagId};
 /// The specification implementations and their settings.
 #[derive(Debug, Clone, PartialEq)]
 pub enum AutoTaggingSpecificationKind {
-    Genre { value: Vec<String> },
+    Genre {
+        value: Vec<String>,
+    },
     Monitored,
-    OriginalLanguage { value: i32 },
-    QualityProfile { value: i32 },
-    RootFolder { value: String },
-    SeriesType { value: i32 },
-    Status { status: i32 },
-    Tag { value: i32 },
-    Year { min: i32, max: i32 },
+    OriginalLanguage {
+        value: i32,
+    },
+    QualityProfile {
+        value: i32,
+    },
+    RootFolder {
+        value: String,
+    },
+    SeriesType {
+        value: i32,
+    },
+    Status {
+        status: i32,
+    },
+    Tag {
+        value: i32,
+    },
+    Year {
+        min: i32,
+        max: i32,
+    },
     /// A type this build does not know; its body is kept as stored.
     Unknown {
         type_name: String,
@@ -277,7 +294,13 @@ impl AutoTagSpecification {
             options
         };
         match &self.kind {
-            K::Genre { value } => vec![field(1, "value", "Genre(s)", "tag", Value::from(value.clone()))],
+            K::Genre { value } => vec![field(
+                1,
+                "value",
+                "Genre(s)",
+                "tag",
+                Value::from(value.clone()),
+            )],
             K::Monitored | K::Unknown { .. } => Vec::new(),
             K::OriginalLanguage { value } => {
                 let mut languages: Vec<&Language> =
@@ -313,11 +336,8 @@ impl AutoTagSpecification {
             )],
             K::SeriesType { value } => {
                 let mut f = field(1, "value", "Series Type", "select", Value::from(*value));
-                f.select_options = Some(enum_options(&[
-                    ("Standard", 0),
-                    ("Daily", 1),
-                    ("Anime", 2),
-                ]));
+                f.select_options =
+                    Some(enum_options(&[("Standard", 0), ("Daily", 1), ("Anime", 2)]));
                 vec![f]
             }
             K::Status { status } => {
@@ -491,7 +511,13 @@ impl AutoTaggingService {
     }
 
     pub async fn all(&self) -> SettingsResult<Vec<AutoTag>> {
-        Ok(self.repo.all().await?.into_iter().map(row_to_model).collect())
+        Ok(self
+            .repo
+            .all()
+            .await?
+            .into_iter()
+            .map(row_to_model)
+            .collect())
     }
 
     pub async fn get(&self, id: AutoTaggingId) -> SettingsResult<AutoTag> {

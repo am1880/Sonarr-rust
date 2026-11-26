@@ -87,7 +87,9 @@ async fn list(State(state): State<AppState>) -> ApiResult<ApiJson<Vec<DelayProfi
         .all()
         .await
         .map_err(service_error)?;
-    Ok(ApiJson::ok(all.iter().map(delay_profile_resource).collect()))
+    Ok(ApiJson::ok(
+        all.iter().map(delay_profile_resource).collect(),
+    ))
 }
 
 async fn get_by_id(
@@ -126,7 +128,11 @@ async fn update(
         .update(&delay_profile_from_resource(&r))
         .await
         .map_err(service_error)?;
-    Ok(accepted("delayprofile", r.id, resource_for(&state, r.id).await?))
+    Ok(accepted(
+        "delayprofile",
+        r.id,
+        resource_for(&state, r.id).await?,
+    ))
 }
 
 async fn delete(State(state): State<AppState>, IdPath(id): IdPath) -> ApiResult<Response> {
@@ -155,5 +161,7 @@ async fn reorder(
         .reorder(DelayProfileId::new(id), after.map(DelayProfileId::new))
         .await
         .map_err(service_error)?;
-    Ok(ApiJson::ok(all.iter().map(delay_profile_resource).collect()))
+    Ok(ApiJson::ok(
+        all.iter().map(delay_profile_resource).collect(),
+    ))
 }

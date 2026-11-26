@@ -78,7 +78,9 @@ impl TagService {
             .find_by_label(tag)
             .await?
             .map(to_model)
-            .ok_or_else(|| SettingsError::InvalidOperation(format!("Didn't find tag with label {tag}")))
+            .ok_or_else(|| {
+                SettingsError::InvalidOperation(format!("Didn't find tag with label {tag}"))
+            })
     }
 
     /// Upstream `Add`: an existing tag with the same label is returned

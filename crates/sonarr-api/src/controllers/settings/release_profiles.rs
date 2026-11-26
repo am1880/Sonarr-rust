@@ -32,7 +32,11 @@ pub fn routes() -> Router<AppState> {
         )
 }
 
-async fn validate(state: &AppState, r: &ReleaseProfileResource, v: &mut Validation) -> ApiResult<()> {
+async fn validate(
+    state: &AppState,
+    r: &ReleaseProfileResource,
+    v: &mut Validation,
+) -> ApiResult<()> {
     let required = parse_term_list(r.required.as_ref(), "required")?;
     let ignored = parse_term_list(r.ignored.as_ref(), "ignored")?;
     let raw = |value: &Option<serde_json::Value>| -> Vec<String> {
@@ -129,7 +133,9 @@ async fn list(State(state): State<AppState>) -> ApiResult<ApiJson<Vec<ReleasePro
         .all()
         .await
         .map_err(service_error)?;
-    Ok(ApiJson::ok(all.iter().map(release_profile_resource).collect()))
+    Ok(ApiJson::ok(
+        all.iter().map(release_profile_resource).collect(),
+    ))
 }
 
 async fn get_by_id(
@@ -151,7 +157,11 @@ async fn create(
         .await
         .map_err(service_error)?;
     let id = saved.id.get();
-    Ok(created("releaseprofile", id, resource_for(&state, id).await?))
+    Ok(created(
+        "releaseprofile",
+        id,
+        resource_for(&state, id).await?,
+    ))
 }
 
 async fn update(
@@ -168,7 +178,11 @@ async fn update(
         .update(&release_profile_from_resource(&r)?)
         .await
         .map_err(service_error)?;
-    Ok(accepted("releaseprofile", r.id, resource_for(&state, r.id).await?))
+    Ok(accepted(
+        "releaseprofile",
+        r.id,
+        resource_for(&state, r.id).await?,
+    ))
 }
 
 async fn delete(State(state): State<AppState>, IdPath(id): IdPath) -> ApiResult<Response> {

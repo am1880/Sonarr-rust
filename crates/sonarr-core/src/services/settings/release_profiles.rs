@@ -68,7 +68,13 @@ impl ReleaseProfileService {
     }
 
     pub async fn all(&self) -> SettingsResult<Vec<ReleaseProfile>> {
-        Ok(self.repo.all().await?.into_iter().map(row_to_model).collect())
+        Ok(self
+            .repo
+            .all()
+            .await?
+            .into_iter()
+            .map(row_to_model)
+            .collect())
     }
 
     pub async fn get(&self, id: ReleaseProfileId) -> SettingsResult<ReleaseProfile> {

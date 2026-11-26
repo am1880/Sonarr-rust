@@ -1,0 +1,197 @@
+[
+ {
+  "title": "30 Rock",
+  "originalTitle": "30 Rock",
+  "tvdbId": 79488,
+  "tmdbId": 4608,
+  "tvRageId": 11215,
+  "tvMazeId": 537,
+  "imdbId": "tt0496424",
+  "overview": "Liz Lemon, the head writer of a live variety program's life is turned upside down when brash new net",
+  "slug": "30-rock",
+  "formats": [
+   "scripted"
+  ],
+  "originalCountry": "usa",
+  "originalLanguage": "eng",
+  "language": "eng",
+  "firstAired": "2006-10-11",
+  "lastAired": "2013-01-31",
+  "malIds": [],
+  "anidbIds": [],
+  "aniListIds": [],
+  "lastUpdated": "2026-11-05T18:22:59Z",
+  "status": "Ended",
+  "runtime": 22,
+  "timeOfDay": {
+   "hours": 20,
+   "minutes": 0
+  },
+  "originalNetwork": "NBC",
+  "network": "NBC",
+  "genres": [
+   "Comedy"
+  ],
+  "contentRating": "TV-14",
+  "rating": {
+   "count": 141002,
+   "value": "8.3"
+  },
+  "translations": [
+   {
+    "language": "ces",
+    "title": "Studio 30 Rock",
+    "overview": "Liz Lemon, ktorú hrá Tina Fey zo Saturday Night Live, je hlavná scénaristka fiktívnej TV shor The Girlie Show. Keď jej starý šéf umrie a nový prichádza, Liz skúsi spustiť úspešnú TV show."
+   },
+   {
+    "language": "deu",
+    "title": "30 Rock",
+    "overview": "Exzentrische Schauspieler, ein selbstverliebter Show-Star und ein neuer Produzent, der überall mitmischt: Das ist der ganz normale Alltagswahnsinn von Drehbuchautorin Liz Lemon. Die Mittdreißigerin leitet die NBC Comedy-Sendung \"The Girlie Show\", die im Gebäude 30 Rockefeller Plaza produziert wird. Als Lemons neuer Vorgesetzter Jack Donaghy auf der Bildfläche erscheint, ist das Chaos vorprogrammiert. Donaghy, dessen ganzer Stolz die Erfindung einer neuartigen Mikrowelle ist, kommt aus der Elektroniksparte von GE und hat keine Ahnung vom Fernsehbusiness. Nicht zu stoppen in seinem Tatendrang, krempelt er kurzerhand die Comedy-Sendung um und macht zum Entsetzen von Autorin Lemon und ihrer Darstellerriege den durchgeknallten Filmschauspieler Tracy Jordan zum neuen Star der Late-Night-Show."
+   }
+  ],
+  "seasonTypes": [
+   {
+    "name": "Aired Order",
+    "type": "official",
+    "seasonNumbers": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "episodeCount": 138
+   },
+   {
+    "name": "DVD Order",
+    "type": "dvd",
+    "seasonNumbers": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "episodeCount": 135
+   }
+  ],
+  "actors": [
+   {
+    "name": "Tina Fey",
+    "character": "Liz Lemon",
+    "image": "https://artworks.thetvdb.com/banners/v4/actor/310596/photo/64de714c89901.jpg"
+   }
+  ],
+  "images": [
+   {
+    "coverType": "Banner",
+    "url": "https://artworks.thetvdb.com/banners/graphical/79488-g10.jpg"
+   },
+   {
+    "coverType": "Poster",
+    "url": "https://artworks.thetvdb.com/banners/posters/79488-6.jpg"
+   },
+   {
+    "coverType": "Fanart",
+    "url": "https://artworks.thetvdb.com/banners/fanart/original/79488-11.jpg"
+   },
+   {
+    "coverType": "Clearlogo",
+    "url": "https://artworks.thetvdb.com/banners/v4/series/79488/clearlogo/611b55d8893f9.png"
+   }
+  ],
+  "seasons": [
+   {
+    "seasonNumber": 0,
+    "year": 2005,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/seasons/79488-0-3.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 1,
+    "year": 2006,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/seasons/79488-1-2.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 2,
+    "year": 2007,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/seasons/79488-2-5.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 3,
+    "year": 2008,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/v4/season/36544/posters/6534afbe18edf.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 4,
+    "year": 2009,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/seasons/79488-4-3.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 5,
+    "year": 2010,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/seasons/79488-5-5.jpg"
+     },
+     {
+      "coverType": "Banner",
+      "url": "https://artworks.thetvdb.com/banners/seasonswide/79488-5.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 6,
+    "year": 2012,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/seasons/79488-6-5.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 7,
+    "year": 2012,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/v4/season/494399/posters/6534b067d5f0a.jpg"
+     }
+    ]
+   }
+  ],
+  "metadataSource": "tvdb"
+ }
+]

@@ -1,26 +1,40 @@
-//! Series metadata source: SkyHook (Sonarr's TVDB proxy at
-//! `skyhook.sonarr.tv`), ported from upstream `NzbDrone.Core/MetadataSource`.
+//! Series metadata source and Sonarr cloud-service clients.
 //!
-//! Owner: the metadata module (this whole crate). This crate is a leaf: it
-//! defines its own resource types and `sonarr-core` maps them to domain
-//! types.
+//! * [`SkyHookProxy`]: SkyHook (Sonarr's TVDB proxy at `skyhook.sonarr.tv`),
+//!   ported from upstream `NzbDrone.Core/MetadataSource/SkyHook`. Implements
+//!   [`SeriesMetadataSource`] so core can mock it.
+//! * [`SceneMappingProxy`]: scene mappings from `services.sonarr.tv`
+//!   (`DataAugmentation/Scene/SceneMappingProxy`).
+//! * [`DailySeriesDataProxy`]: the daily-series list from
+//!   `services.sonarr.tv` (`DataAugmentation/DailySeries`).
+//! * [`XemProxy`]: TheXEM scene numbering and names
+//!   (`DataAugmentation/Xem/XemProxy`).
+//! * [`CloudUrls`]: the service base URLs
+//!   (`NzbDrone.Common/Cloud/SonarrCloudRequestBuilder`), injectable for
+//!   tests.
+//!
+//! This crate is a leaf: it defines its own result types ([`model`]) and
+//! `sonarr-core` maps them to domain types.
 
-/// Errors returned by the metadata source.
-#[derive(Debug, thiserror::Error)]
-pub enum MetadataError {
-    /// Transport or HTTP status error.
-    #[error("http error: {0}")]
-    Http(#[from] reqwest::Error),
+pub mod cloud;
+pub mod daily;
+pub mod error;
+pub mod http;
+pub mod model;
+pub mod scene;
+pub mod skyhook;
+pub mod xem;
 
-    /// The requested series does not exist on the metadata source.
-    #[error("series {tvdb_id} not found")]
-    SeriesNotFound { tvdb_id: i32 },
-
-    /// The response could not be parsed.
-    #[error("failed to parse metadata response: {0}")]
-    Parse(String),
-
-    /// The metadata source is unavailable or returned a server error.
-    #[error("metadata source unavailable: {0}")]
-    Unavailable(String),
-}
+pub use cloud::CloudUrls;
+pub use daily::{DailySeriesDataProxy, DailySeriesSource};
+pub use error::{MetadataError, Result};
+pub use model::{
+    Actor, MediaCover, MediaCoverType, Ratings, RemoteEpisode, RemoteSeason, RemoteSeries,
+    SeasonType, SeriesInfo, SeriesStatus, SeriesTranslation, SeriesType, SEASON_TYPE_OFFICIAL,
+};
+pub use scene::{SceneMapping, SceneMappingProxy, SceneMappingSource, SearchMode};
+pub use skyhook::{
+    normalize_imdb_id, parse_search_term, DailySeriesLookup, SearchTerm, SeriesMetadataSource,
+    SkyHookProxy, DEFAULT_LANGUAGE,
+};
+pub use xem::{XemProxy, XemSceneTvdbMapping, XemSource, XemValues};

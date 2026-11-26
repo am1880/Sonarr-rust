@@ -1,0 +1,830 @@
+[
+ {
+  "title": "The Simpsons",
+  "originalTitle": "The Simpsons",
+  "tvdbId": 71663,
+  "tmdbId": 456,
+  "tvRageId": 6190,
+  "tvMazeId": 83,
+  "imdbId": "tt0096697",
+  "overview": "Set in Springfield, the average American town, the show focuses on the antics and everyday adventure",
+  "slug": "the-simpsons",
+  "formats": [
+   "scripted"
+  ],
+  "originalCountry": "usa",
+  "originalLanguage": "eng",
+  "language": "eng",
+  "firstAired": "1989-12-17",
+  "lastAired": "2026-12-20",
+  "malIds": [],
+  "anidbIds": [],
+  "aniListIds": [],
+  "lastUpdated": "2026-11-24T10:28:41Z",
+  "status": "Continuing",
+  "runtime": 24,
+  "timeOfDay": {
+   "hours": 20,
+   "minutes": 0
+  },
+  "originalNetwork": "FOX",
+  "network": "FOX",
+  "genres": [
+   "Animation",
+   "Comedy"
+  ],
+  "contentRating": "TV-PG",
+  "rating": {
+   "count": 475620,
+   "value": "8.6"
+  },
+  "translations": [
+   {
+    "language": "eng",
+    "title": "The Simpsons",
+    "overview": "Set in Springfield, the average American town, the show focuses on the antics and everyday adventures of the Simpson family; Homer, Marge, Bart, Lisa and Maggie, as well as a virtual cast of thousands. Since the beginning, the series has been a pop culture icon, attracting hundreds of celebrities to guest star. The show has also made name for itself in its fearless satirical take on politics, media and American life in general."
+   },
+   {
+    "language": "ces",
+    "title": "Simpsonovi",
+    "overview": "Kdo by je neznal. Homer je hrdý na svoji práci v jaderné elektrárně a je hrdý na to, co všechno dokázal. Jenomže vždy se vyskytnou nějaké problémy, které nutí Homera přemýšlet a to je činnost, kterou do morku kosti nesnáší. Mnohem raději si dá pořádný steak, nejlépe na večeři, spláchne jej balíkem plechovek piv... a tak všední starosti nechává na své ženě Marge. Její účes je skvěle viditelný snad z každého místa Springfiledu... Jejich tři děti: Bart, Lisa a Maggie jsou roztomilé ratolesti, které mnohdy svými \"hrami\" šokují své okolí. Především Bart ve ztřeštěných nápadech vyniká. Lisa je velmi hodné děvče, ale velmi zvědavé a tak se mnohdy s Bartem pouštějí do nepopsatelných šíleností. Maggie je zatím na velkou neplechu ještě příliš malá... A aby katastrofy, které děti načnou dopadli co nejlépe, pustí se do jejich řešení samotný Homer. Simpsonovi jsou taková normální kreslená rodinka."
+   }
+  ],
+  "seasonTypes": [
+   {
+    "name": "Aired Order",
+    "type": "official",
+    "seasonNumbers": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23,
+     24,
+     25,
+     26,
+     27,
+     28,
+     29,
+     30,
+     31,
+     32,
+     33,
+     34,
+     35,
+     36,
+     37,
+     38
+    ],
+    "episodeCount": 816
+   },
+   {
+    "name": "DVD Order",
+    "type": "dvd",
+    "seasonNumbers": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23,
+     24,
+     25,
+     26,
+     27,
+     28,
+     29,
+     30,
+     31,
+     32
+    ],
+    "episodeCount": 706
+   }
+  ],
+  "actors": [
+   {
+    "name": "Dan Castellaneta",
+    "character": "Homer J. Simpson",
+    "image": "https://artworks.thetvdb.com/banners/v4/actor/296524/photo/651815008a44a.jpg"
+   }
+  ],
+  "images": [
+   {
+    "coverType": "Banner",
+    "url": "https://artworks.thetvdb.com/banners/graphical/71663-g13.jpg"
+   },
+   {
+    "coverType": "Poster",
+    "url": "https://artworks.thetvdb.com/banners/posters/71663-15.jpg"
+   },
+   {
+    "coverType": "Fanart",
+    "url": "https://artworks.thetvdb.com/banners/fanart/original/71663-10.jpg"
+   },
+   {
+    "coverType": "Clearlogo",
+    "url": "https://artworks.thetvdb.com/banners/v4/series/71663/clearlogo/611b473e14b3f.png"
+   }
+  ],
+  "seasons": [
+   {
+    "seasonNumber": 0,
+    "year": 1987,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/seasons/71663-0-5.jpg"
+     },
+     {
+      "coverType": "Banner",
+      "url": "https://artworks.thetvdb.com/banners/seasonswide/71663-0.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 1,
+    "year": 1989,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/seasons/71663-1-22.jpg"
+     },
+     {
+      "coverType": "Banner",
+      "url": "https://artworks.thetvdb.com/banners/seasonswide/71663-1.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 2,
+    "year": 1990,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/seasons/71663-2-19.jpg"
+     },
+     {
+      "coverType": "Banner",
+      "url": "https://artworks.thetvdb.com/banners/seasonswide/71663-2.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 3,
+    "year": 1991,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/seasons/71663-3-20.jpg"
+     },
+     {
+      "coverType": "Banner",
+      "url": "https://artworks.thetvdb.com/banners/seasonswide/71663-3.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 4,
+    "year": 1992,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/seasons/71663-4-19.jpg"
+     },
+     {
+      "coverType": "Banner",
+      "url": "https://artworks.thetvdb.com/banners/seasonswide/71663-4.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 5,
+    "year": 1993,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/seasons/71663-5-20.jpg"
+     },
+     {
+      "coverType": "Banner",
+      "url": "https://artworks.thetvdb.com/banners/seasonswide/71663-5.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 6,
+    "year": 1994,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/seasons/71663-6-20.jpg"
+     },
+     {
+      "coverType": "Banner",
+      "url": "https://artworks.thetvdb.com/banners/seasonswide/71663-6.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 7,
+    "year": 1995,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/seasons/71663-7-19.jpg"
+     },
+     {
+      "coverType": "Banner",
+      "url": "https://artworks.thetvdb.com/banners/seasonswide/71663-7.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 8,
+    "year": 1996,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/seasons/71663-8-17.jpg"
+     },
+     {
+      "coverType": "Banner",
+      "url": "https://artworks.thetvdb.com/banners/seasonswide/71663-8.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 9,
+    "year": 1997,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/seasons/71663-9-18.jpg"
+     },
+     {
+      "coverType": "Banner",
+      "url": "https://artworks.thetvdb.com/banners/seasonswide/71663-9.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 10,
+    "year": 1998,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/seasons/71663-10-18.jpg"
+     },
+     {
+      "coverType": "Banner",
+      "url": "https://artworks.thetvdb.com/banners/seasonswide/71663-10.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 11,
+    "year": 1999,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/v4/season/2729/posters/674239346fca0.jpg"
+     },
+     {
+      "coverType": "Banner",
+      "url": "https://artworks.thetvdb.com/banners/seasonswide/71663-11.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 12,
+    "year": 2000,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/v4/season/2730/posters/6742394c2c389.jpg"
+     },
+     {
+      "coverType": "Banner",
+      "url": "https://artworks.thetvdb.com/banners/seasonswide/71663-12.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 13,
+    "year": 2001,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/seasons/71663-13-18.jpg"
+     },
+     {
+      "coverType": "Banner",
+      "url": "https://artworks.thetvdb.com/banners/seasonswide/71663-13.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 14,
+    "year": 2002,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/seasons/71663-14-17.jpg"
+     },
+     {
+      "coverType": "Banner",
+      "url": "https://artworks.thetvdb.com/banners/seasonswide/71663-14.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 15,
+    "year": 2003,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/seasons/71663-15-16.jpg"
+     },
+     {
+      "coverType": "Banner",
+      "url": "https://artworks.thetvdb.com/banners/seasonswide/71663-15.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 16,
+    "year": 2004,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/seasons/71663-16-14.jpg"
+     },
+     {
+      "coverType": "Banner",
+      "url": "https://artworks.thetvdb.com/banners/seasonswide/71663-16.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 17,
+    "year": 2005,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/seasons/71663-17-15.jpg"
+     },
+     {
+      "coverType": "Banner",
+      "url": "https://artworks.thetvdb.com/banners/seasonswide/71663-17.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 18,
+    "year": 2006,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/seasons/71663-18-15.jpg"
+     },
+     {
+      "coverType": "Banner",
+      "url": "https://artworks.thetvdb.com/banners/seasonswide/71663-18.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 19,
+    "year": 2007,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/seasons/71663-19-13.jpg"
+     },
+     {
+      "coverType": "Banner",
+      "url": "https://artworks.thetvdb.com/banners/seasonswide/71663-19.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 20,
+    "year": 2008,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/v4/season/35484/posters/67423a2421ea6.jpg"
+     },
+     {
+      "coverType": "Banner",
+      "url": "https://artworks.thetvdb.com/banners/seasonswide/71663-20.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 21,
+    "year": 2009,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/v4/season/38840/posters/67423a3b05037.jpg"
+     },
+     {
+      "coverType": "Banner",
+      "url": "https://artworks.thetvdb.com/banners/seasonswide/71663-21.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 22,
+    "year": 2010,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/v4/season/249251/posters/67423a5ec69c2.jpg"
+     },
+     {
+      "coverType": "Banner",
+      "url": "https://artworks.thetvdb.com/banners/seasonswide/71663-22.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 23,
+    "year": 2011,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/seasons/71663-23-15.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 24,
+    "year": 2012,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/seasons/71663-24-11.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 25,
+    "year": 2013,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/seasons/71663-25-9.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 26,
+    "year": 2014,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/seasons/71663-26-9.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 27,
+    "year": 2015,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/seasons/71663-27-9.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 28,
+    "year": 2016,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/v4/season/669032/posters/67423af9afb51.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 29,
+    "year": 2017,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/seasons/71663-29-8.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 30,
+    "year": 2018,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/seasons/5bde89df40db2.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 31,
+    "year": 2019,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/series/71663/seasons/816026/posters/62045937.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 32,
+    "year": 2020,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/series/71663/seasons/1853611/posters/5f7bc038c90b7.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 33,
+    "year": 2021,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/v4/season/1944960/posters/67423b92d8d84.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 34,
+    "year": 2022,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/v4/season/2004132/posters/6421984a65957.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 35,
+    "year": 2023,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/v4/season/2072852/posters/6521aa68c0ef0.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 36,
+    "year": 2024,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/v4/season/2128674/posters/6716599bbd29a.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 37,
+    "year": 2025,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/v4/season/2198380/posters/68debcd6985e6.jpg"
+     }
+    ]
+   },
+   {
+    "seasonNumber": 38,
+    "year": 2026,
+    "images": [
+     {
+      "coverType": "Poster",
+      "url": "https://artworks.thetvdb.com/banners/v4/season/2263964/posters/6af38b13ab055.jpg"
+     }
+    ]
+   }
+  ],
+  "metadataSource": "tvdb"
+ },
+ {
+  "title": "Fortnite x The Simpsons",
+  "originalTitle": "Fortnite x The Simpsons",
+  "tvdbId": 470310,
+  "tmdbId": 304530,
+  "tvMazeId": 87996,
+  "imdbId": "tt38821667",
+  "overview": "Springfield and Fortnite universes converge. Chaos ensues as Homer sets out to transform the world, ",
+  "slug": "fortnite-x-the-simpsons",
+  "formats": [
+   "unknown"
+  ],
+  "originalCountry": "usa",
+  "originalLanguage": "eng",
+  "language": "eng",
+  "firstAired": "2025-11-01",
+  "lastAired": "2025-11-24",
+  "malIds": [],
+  "anidbIds": [],
+  "aniListIds": [],
+  "lastUpdated": "2026-11-17T19:57:49Z",
+  "status": "Ended",
+  "runtime": 5,
+  "timeOfDay": {
+   "hours": 9,
+   "minutes": 0
+  },
+  "originalNetwork": "Disney+",
+  "network": "Disney+",
+  "genres": [
+   "Animation"
+  ],
+  "contentRating": "12",
+  "rating": {
+   "count": 405,
+   "value": "5.8"
+  },
+  "alternativeTitles": [
+   {
+    "title": "Fortnite x The Simpsons Apocalypse DOh"
+   }
+  ],
+  "translations": [
+   {
+    "language": "eng",
+    "title": "Fortnite x The Simpsons",
+    "overview": "Springfield and Fortnite universes converge. Chaos ensues as Homer sets out to transform the world, wielding a powerful alien energy."
+   },
+   {
+    "language": "spa",
+    "title": "Fortnite x Los Simpson",
+    "overview": "Los universos de Springfield y Fortnite convergen. Homer, usando una potente energía alienígena, tiene la intención de transformar el mundo, provocando el caos."
+   }
+  ],
+  "seasonTypes": [
+   {
+    "name": "Aired Order",
+    "type": "official",
+    "seasonNumbers": [
+     0,
+     1
+    ],
+    "episodeCount": 4
+   }
+  ],
+  "images": [
+   {
+    "coverType": "Banner",
+    "url": "https://artworks.thetvdb.com/banners/v4/series/470310/banners/6914ba0cef9e9.jpg"
+   },
+   {
+    "coverType": "Poster",
+    "url": "https://artworks.thetvdb.com/banners/v4/series/470310/posters/691449df3f2b5.jpg"
+   },
+   {
+    "coverType": "Fanart",
+    "url": "https://artworks.thetvdb.com/banners/v4/series/470310/backgrounds/69144a8bc45ef.jpg"
+   }
+  ],
+  "seasons": [
+   {
+    "seasonNumber": 0
+   },
+   {
+    "seasonNumber": 1,
+    "year": 2025
+   }
+  ],
+  "metadataSource": "tvdb",
+  "actors": []
+ },
+ {
+  "title": "The Ashlee Simpson Show",
+  "originalTitle": "The Ashlee Simpson Show",
+  "tvdbId": 74101,
+  "tmdbId": 261,
+  "tvRageId": 5586,
+  "tvMazeId": 35131,
+  "overview": "In season one Ashlee records her CD and writes her songs for the CD. It also deals with Ashlee's bre",
+  "slug": "the-ashlee-simpson-show",
+  "formats": [
+   "unknown"
+  ],
+  "originalCountry": "usa",
+  "originalLanguage": "eng",
+  "language": "eng",
+  "firstAired": "2004-06-16",
+  "lastAired": "2005-03-30",
+  "malIds": [],
+  "anidbIds": [],
+  "aniListIds": [],
+  "lastUpdated": "2024-08-16T17:56:39Z",
+  "status": "Ended",
+  "runtime": 25,
+  "timeOfDay": {
+   "hours": 22,
+   "minutes": 30
+  },
+  "originalNetwork": "MTV",
+  "network": "MTV",
+  "genres": [
+   "Reality"
+  ],
+  "translations": [
+   {
+    "language": "eng",
+    "title": "The Ashlee Simpson Show",
+    "overview": "In season one Ashlee records her CD and writes her songs for the CD. It also deals with Ashlee's breakup with her boyfriend and when Ashlee's CD goes platinum. In season two, we watched Ashlee Simpson rise from being Jessica's cool younger sister to a multi-platinum selling artist and this new season will capture the journey and everything that comes with mega-stardom. MTV captures it all, from her infamous SNL appearance to product endorsement and movie deals, to preparing for her biggest musical challenge--her first nationwide tour. Throughout it all, Ashlee is challenged with reproving herself as a serious artist, while keeping her integrity and identity in tact. This season gives an intimate look into the crazy new world that only success can bring and culminates with Ashlee's first ever tour."
+   }
+  ],
+  "seasonTypes": [
+   {
+    "name": "Aired Order",
+    "type": "official",
+    "seasonNumbers": [
+     0,
+     1,
+     2
+    ],
+    "episodeCount": 18
+   }
+  ],
+  "actors": [
+   {
+    "name": "Ashlee Simpson",
+    "character": "herself",
+    "image": "https://artworks.thetvdb.com/banners/v4/actor/359503/photo/606827d19f274.jpg"
+   }
+  ],
+  "images": [
+   {
+    "coverType": "Banner",
+    "url": "https://artworks.thetvdb.com/banners/graphical/74101-g.jpg"
+   },
+   {
+    "coverType": "Poster",
+    "url": "https://artworks.thetvdb.com/banners/posters/74101-2.jpg"
+   },
+   {
+    "coverType": "Fanart",
+    "url": "https://artworks.thetvdb.com/banners/fanart/original/74101-2.jpg"
+   }
+  ],
+  "seasons": [
+   {
+    "seasonNumber": 0
+   },
+   {
+    "seasonNumber": 1,
+    "year": 2004
+   },
+   {
+    "seasonNumber": 2,
+    "year": 2005
+   }
+  ],
+  "metadataSource": "tvdb"
+ }
+]

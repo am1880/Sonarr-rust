@@ -1,0 +1,289 @@
+{
+ "title": "Family Guy",
+ "originalTitle": "Family Guy",
+ "tvdbId": 75978,
+ "tmdbId": 1434,
+ "tvRageId": 3506,
+ "tvMazeId": 84,
+ "imdbId": "tt0182576",
+ "overview": "A sick, twisted, and politically incorrect animated series following the adventures of the dysfunctional Griffin family living in Quahog. Drunk goof Peter and long-suffering Lois are parents to three kids: sadistic Stewie, unpopular Meg, and not-so bright Chris, as well as talking dog Brian - who is much more than a pet. The Griffins navigate life's oddities and their selfish desires alongside the townspeople of Quahog.",
+ "slug": "family-guy",
+ "formats": [
+  "scripted"
+ ],
+ "originalCountry": "usa",
+ "originalLanguage": "eng",
+ "language": "eng",
+ "firstAired": "1999-01-31",
+ "lastAired": "2026-05-17",
+ "malIds": [],
+ "anidbIds": [],
+ "aniListIds": [],
+ "lastUpdated": "2026-11-22T13:28:41Z",
+ "status": "Continuing",
+ "runtime": 22,
+ "timeOfDay": {
+  "hours": 20,
+  "minutes": 0
+ },
+ "originalNetwork": "FOX",
+ "network": "FOX",
+ "genres": [
+  "Animation",
+  "Comedy"
+ ],
+ "contentRating": "TV-MA",
+ "rating": {
+  "count": 394107,
+  "value": "8.1"
+ },
+ "translations": [
+  {
+   "language": "ces",
+   "title": "Griffinovi",
+   "overview": "Seriál Griffinovi popisuje různé události v jedné nepříliš standartní rodince, k"
+  },
+  {
+   "language": "eng",
+   "title": "Family Guy",
+   "overview": "A sick, twisted, and politically incorrect animated series following the adventu"
+  },
+  {
+   "language": "pt",
+   "title": "Uma Família da Pesada",
+   "overview": "Criada e produzida por Seth MacFarlane, a série mostra a irreverente vida de Pet"
+  },
+  {
+   "language": "zhtw",
+   "title": "蓋酷家庭",
+   "overview": "生活在新英格蘭一個古怪家庭的冒險。"
+  }
+ ],
+ "seasonTypes": [
+  {
+   "name": "Aired Order",
+   "type": "official",
+   "seasonNumbers": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25
+   ],
+   "episodeCount": 457
+  },
+  {
+   "name": "Disney+ Order",
+   "type": "dvd",
+   "seasonNumbers": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24
+   ],
+   "episodeCount": 465
+  }
+ ],
+ "actors": [
+  {
+   "name": "Seth MacFarlane",
+   "character": "Peter Griffin",
+   "image": "https://artworks.thetvdb.com/banners/person/255117/primary.jpg"
+  },
+  {
+   "name": "Alex Borstein",
+   "character": "Lois Griffin / Tricia Takanawa / Barbara Pewterschmidt",
+   "image": "https://artworks.thetvdb.com/banners/v4/actor/322047/photo/676e166e9fdeb.jpg"
+  },
+  {
+   "name": "Mila Kunis",
+   "character": "Meg Griffin",
+   "image": "https://artworks.thetvdb.com/banners/person/279693/primary.jpg"
+  },
+  {
+   "name": "Uncredited Person",
+   "character": "Extra"
+  }
+ ],
+ "images": [
+  {
+   "coverType": "Banner",
+   "url": "https://artworks.thetvdb.com/banners/graphical/75978-g.jpg"
+  },
+  {
+   "coverType": "Poster",
+   "url": "https://artworks.thetvdb.com/banners/posters/75978-13.jpg"
+  },
+  {
+   "coverType": "Fanart",
+   "url": "https://artworks.thetvdb.com/banners/fanart/original/75978-5.jpg"
+  },
+  {
+   "coverType": "Clearlogo",
+   "url": "https://artworks.thetvdb.com/banners/v4/series/75978/clearlogo/611b50c631dc2.png"
+  }
+ ],
+ "seasons": [
+  {
+   "seasonNumber": 0,
+   "year": 1995,
+   "images": [
+    {
+     "coverType": "Poster",
+     "url": "https://artworks.thetvdb.com/banners/seasons/75978-0-3.jpg"
+    },
+    {
+     "coverType": "Banner",
+     "url": "https://artworks.thetvdb.com/banners/seasonswide/75978-0.jpg"
+    }
+   ]
+  },
+  {
+   "seasonNumber": 1,
+   "year": 1999,
+   "images": [
+    {
+     "coverType": "Poster",
+     "url": "https://artworks.thetvdb.com/banners/seasons/75978-1-5.jpg"
+    },
+    {
+     "coverType": "Banner",
+     "url": "https://artworks.thetvdb.com/banners/seasonswide/75978-1.jpg"
+    }
+   ]
+  },
+  {
+   "seasonNumber": 2,
+   "year": 1999,
+   "images": [
+    {
+     "coverType": "Poster",
+     "url": "https://artworks.thetvdb.com/banners/seasons/75978-2-3.jpg"
+    },
+    {
+     "coverType": "Banner",
+     "url": "https://artworks.thetvdb.com/banners/seasonswide/75978-2.jpg"
+    }
+   ]
+  },
+  {
+   "seasonNumber": 2,
+   "images": []
+  }
+ ],
+ "episodes": [
+  {
+   "tvdbShowId": 75978,
+   "tvdbId": 181165,
+   "seasonNumber": 0,
+   "episodeNumber": 1,
+   "airedBeforeSeasonNumber": 4,
+   "airedBeforeEpisodeNumber": 28,
+   "title": "Stewie Griffin: The Untold Story",
+   "airDate": "2006-05-21",
+   "airDateUtc": "2006-05-22T00:00:00Z",
+   "runtime": 90,
+   "overview": "When Stewie sees a man who looks just like him on TV, he's convinced that he must be his real father. Stewie sets off on",
+   "image": "https://artworks.thetvdb.com/banners/episodes/75978/181165.jpg"
+  },
+  {
+   "tvdbShowId": 75978,
+   "tvdbId": 8737102,
+   "seasonNumber": 0,
+   "episodeNumber": 49,
+   "airedAfterSeasonNumber": 17,
+   "title": "New Phone, Who Dis?",
+   "airDate": "2019-12-10",
+   "airDateUtc": "2019-12-11T01:00:00Z",
+   "runtime": 21,
+   "finaleType": "season",
+   "overview": "Lois gets cold feet when the newly released Crabapple Phone causes her family to lose touch with the world around them. ",
+   "image": "https://artworks.thetvdb.com/banners/v4/episode/8737102/screencap/61528554698be.jpg"
+  },
+  {
+   "tvdbShowId": 75978,
+   "tvdbId": 181115,
+   "seasonNumber": 1,
+   "episodeNumber": 1,
+   "absoluteEpisodeNumber": 1,
+   "title": "Death Has a Shadow",
+   "airDate": "1999-01-31",
+   "airDateUtc": "1999-02-01T01:00:00Z",
+   "runtime": 23,
+   "overview": "After drinking too much at a stag party and falling asleep at work, Peter loses his job, signs up for welfare, and gets ",
+   "image": "https://artworks.thetvdb.com/banners/episodes/75978/181115.jpg"
+  },
+  {
+   "tvdbShowId": 75978,
+   "tvdbId": 181116,
+   "seasonNumber": 1,
+   "episodeNumber": 2,
+   "absoluteEpisodeNumber": 2,
+   "title": "I Never Met the Dead Man",
+   "airDate": "1999-04-11",
+   "airDateUtc": "1999-04-12T00:00:00Z",
+   "runtime": 22,
+   "overview": "Peter goes into shock after he disables the entire Quahog cable system while giving Meg driving lessons. Stewie plots to",
+   "image": "https://artworks.thetvdb.com/banners/episodes/75978/181116.jpg"
+  },
+  {
+   "tvdbShowId": 75978,
+   "tvdbId": 181117,
+   "seasonNumber": 1,
+   "episodeNumber": 3,
+   "absoluteEpisodeNumber": 3,
+   "title": "Chitty Chitty Death Bang",
+   "airDate": "1999-04-18",
+   "airDateUtc": "1999-04-19T00:00:00Z",
+   "runtime": 23,
+   "overview": "Peter tries to make the best of a bad situation after he ruins Lois's plans for Stewie's birthday party. Meg's new frien",
+   "rating": {
+    "count": 1234,
+    "value": "7.6"
+   }
+  }
+ ],
+ "metadataSource": "tvdb"
+}

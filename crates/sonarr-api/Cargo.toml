@@ -19,6 +19,11 @@ thiserror.workspace = true
 chrono.workspace = true
 async-trait.workspace = true
 url.workspace = true
+sha2.workspace = true
+sonarr-db.workspace = true
+sonarr-metadata.workspace = true
+sqlx.workspace = true
+reqwest.workspace = true
 
 [dev-dependencies]
 tokio.workspace = true

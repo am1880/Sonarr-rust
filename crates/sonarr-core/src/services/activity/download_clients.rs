@@ -11,7 +11,14 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use sonarr_db::repositories::providers::{DownloadClientRepository, DownloadClientRow};
-use sonarr_download::{ClientPorts, DownloadClient, DownloadClientDefinition};
+use sonarr_download::ClientPorts;
+/// Download client types callers (and tests) need to supply or inspect
+/// clients without depending on `sonarr-download` directly.
+pub use sonarr_download::{
+    DownloadClient, DownloadClientDefinition, DownloadClientError, DownloadClientInfo,
+    DownloadClientItem, DownloadClientItemClientInfo, DownloadItemStatus,
+    DownloadProtocol as ClientProtocol, RemoteRelease, ValidationFailure,
+};
 
 use super::blocklist::BlocklistService;
 use super::error::ActivityResult;

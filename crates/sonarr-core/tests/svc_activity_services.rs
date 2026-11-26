@@ -13,15 +13,16 @@ use sonarr_core::decision::ports::{
 };
 use sonarr_core::ids::{EpisodeId, SeriesId};
 use sonarr_core::models::{
-    DownloadProtocol, Episode, Language, Quality, QualityModel, ReleaseInfo, RemoteEpisode,
-    Series,
+    DownloadProtocol, Episode, Language, Quality, QualityModel, ReleaseInfo, RemoteEpisode, Series,
 };
 use sonarr_core::services::activity::blocklist::{BlocklistItem, BlocklistService};
 use sonarr_core::services::activity::download_clients::pin_client;
 use sonarr_core::services::activity::failed::mark_as_failed_history;
 use sonarr_core::services::activity::hash::hash_int31;
 use sonarr_core::services::activity::history::{EpisodeGrabbed, HistoryService};
-use sonarr_core::services::activity::queue::{pending_queue_id, QueueService, QueueStatus, RemoveOptions};
+use sonarr_core::services::activity::queue::{
+    pending_queue_id, QueueService, QueueStatus, RemoveOptions,
+};
 use sonarr_core::services::activity::tracked::{self, refresh_tracked_downloads};
 use sonarr_db::repositories::media::{
     EpisodeRepository, EpisodeRow, PendingReleaseRepository, PendingReleaseRow, SeriesRepository,
@@ -153,7 +154,10 @@ async fn records_grabbed_history_per_episode_with_upstream_keys() {
         assert!(first.data.contains_key(key), "missing data key {key}");
     }
     assert_eq!(first.data_value("Indexer"), Some("MyIndexer"));
-    assert_eq!(first.data_value("publishedDate"), Some("2024-01-02T03:04:05Z"));
+    assert_eq!(
+        first.data_value("publishedDate"),
+        Some("2024-01-02T03:04:05Z")
+    );
     assert_eq!(first.data_value("protocol"), Some("1"));
 
     // HistoryLookup port.
@@ -162,7 +166,10 @@ async fn records_grabbed_history_per_episode_with_upstream_keys() {
         .unwrap()
         .unwrap();
     assert_eq!(recent.episode_id, episodes[1].id);
-    assert_eq!(recent.data.get("indexer").map(String::as_str), Some("MyIndexer"));
+    assert_eq!(
+        recent.data.get("indexer").map(String::as_str),
+        Some("MyIndexer")
+    );
 
     // Joined series query.
     let by_series = history.get_by_series(series.id, None).await.unwrap();
@@ -200,17 +207,29 @@ async fn blocklist_matching_rules() {
     let mut by_hash = torrent.release.clone();
     by_hash.info_hash = Some("abcdef".into());
     assert!(svc.blocklisted(series.id, &by_hash).await.unwrap());
-    assert!(svc.blocklisted_torrent_hash(series.id, "ABCDEF").await.unwrap());
+    assert!(svc
+        .blocklisted_torrent_hash(series.id, "ABCDEF")
+        .await
+        .unwrap());
     // Without hash: title + same indexer.
     let mut no_hash = torrent_entry.release.clone();
     no_hash.info_hash = None;
-    assert!(BlocklistLookup::is_blocklisted(&svc, series.id, &no_hash).await.unwrap());
+    assert!(BlocklistLookup::is_blocklisted(&svc, series.id, &no_hash)
+        .await
+        .unwrap());
     no_hash.indexer = "Other".into();
     assert!(!svc.blocklisted(series.id, &no_hash).await.unwrap());
     // Other series.
     assert!(!svc.blocklisted(SeriesId::new(999), &by_hash).await.unwrap());
     // Torrent download-client port.
-    assert!(sonarr_download::TorrentBlocklist::is_blocklisted_torrent_hash(&svc, series.id.get(), "ABCDEF").await);
+    assert!(
+        sonarr_download::TorrentBlocklist::is_blocklisted_torrent_hash(
+            &svc,
+            series.id.get(),
+            "ABCDEF"
+        )
+        .await
+    );
 
     // Entry without indexer matches any indexer.
     svc.insert(&BlocklistItem {
@@ -254,7 +273,10 @@ async fn mark_as_failed_records_history_and_blocklist() {
         .await
         .unwrap();
     assert_eq!(failed.len(), 2);
-    assert_eq!(failed[0].data_value("message"), Some("Manually marked as failed"));
+    assert_eq!(
+        failed[0].data_value("message"),
+        Some("Manually marked as failed")
+    );
     assert_eq!(failed[0].data_value("indexer"), Some("MyIndexer"));
 
     let blocklist = BlocklistService::new(&ctx);
@@ -294,7 +316,11 @@ impl DownloadClient for FakeClient {
     async fn get_items(&self) -> Result<Vec<DownloadClientItem>, DownloadClientError> {
         Ok(self.items.lock().unwrap().clone())
     }
-    async fn remove_item(&self, item: &DownloadClientItem, _: bool) -> Result<(), DownloadClientError> {
+    async fn remove_item(
+        &self,
+        item: &DownloadClientItem,
+        _: bool,
+    ) -> Result<(), DownloadClientError> {
         self.removed.lock().unwrap().push(item.download_id.clone());
         Ok(())
     }
@@ -389,20 +415,32 @@ async fn tracks_downloads_and_builds_the_queue() {
     assert_eq!(known.episode.as_ref().map(|e| e.id), Some(episodes[0].id));
     assert_eq!(
         known.id,
-        hash_int31(&format!("trackedDownload-{client_id}-SAB_A-ep{}", episodes[0].id))
+        hash_int31(&format!(
+            "trackedDownload-{client_id}-SAB_A-ep{}",
+            episodes[0].id
+        ))
     );
     assert_eq!(known.status, QueueStatus::Downloading);
-    assert_eq!(known.tracked_download_state, Some(TrackedDownloadState::Downloading));
+    assert_eq!(
+        known.tracked_download_state,
+        Some(TrackedDownloadState::Downloading)
+    );
     assert_eq!(known.title, "Series.Title.S01E01.720p.HDTV-GRP");
     assert_eq!(known.download_client.as_deref(), Some("Fake SAB"));
     assert_eq!(known.size_left, 400.0);
     assert!(known.estimated_completion_time.is_some());
     let unknown = &entries[0];
     assert!(unknown.series.is_none());
-    assert_eq!(unknown.id, hash_int31(&format!("trackedDownload-{client_id}-SAB_B-ep0")));
+    assert_eq!(
+        unknown.id,
+        hash_int31(&format!("trackedDownload-{client_id}-SAB_B-ep0"))
+    );
 
     let status = queue.status().await.unwrap();
-    assert_eq!((status.total_count, status.count, status.unknown_count), (2, 1, 1));
+    assert_eq!(
+        (status.total_count, status.count, status.unknown_count),
+        (2, 1, 1)
+    );
 
     // QueueLookup port.
     let items = QueueLookup::queue(&queue).await.unwrap();
@@ -436,8 +474,14 @@ async fn tracks_downloads_and_builds_the_queue() {
     assert_eq!(queue.tracked_queue().len(), 1);
 
     // Removing from the client calls the client.
-    queue.remove(unknown.id, RemoveOptions::default()).await.unwrap();
-    assert_eq!(client.removed.lock().unwrap().as_slice(), ["SAB_B".to_string()]);
+    queue
+        .remove(unknown.id, RemoveOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        client.removed.lock().unwrap().as_slice(),
+        ["SAB_B".to_string()]
+    );
     assert!(queue.tracked_queue().is_empty());
 
     // The ignored download stays out of the queue on the next refresh.
@@ -481,7 +525,12 @@ async fn matches_downloads_through_grab_history_first() {
 async fn failed_items_become_failed_pending() {
     let (ctx, _dir) = context().await;
     let (series, episodes) = seed_series(&ctx).await;
-    grab(&ctx, &remote(&series, &episodes[..1], DownloadProtocol::Usenet), "SAB_F").await;
+    grab(
+        &ctx,
+        &remote(&series, &episodes[..1], DownloadProtocol::Usenet),
+        "SAB_F",
+    )
+    .await;
     let mut failed = item(0, "SAB_F", "Series.Title.S01E01.720p.HDTV-GRP", 0);
     failed.status = DownloadItemStatus::Failed;
     let mut foreign = item(0, "SAB_X", "Series.Title.S01E02.720p.HDTV-GRP", 0);
@@ -490,16 +539,25 @@ async fn failed_items_become_failed_pending() {
 
     refresh_tracked_downloads(&ctx).await.unwrap();
     let store = tracked::store(&ctx);
-    assert_eq!(store.find("SAB_F").unwrap().state, TrackedDownloadState::FailedPending);
+    assert_eq!(
+        store.find("SAB_F").unwrap().state,
+        TrackedDownloadState::FailedPending
+    );
     // Not grabbed by Sonarr: only a warning.
     let x = store.find("SAB_X").unwrap();
     assert_eq!(x.state, TrackedDownloadState::Downloading);
     assert_eq!(x.status_messages.len(), 1);
 
     tracked::process_monitored_downloads(&ctx).await.unwrap();
-    assert_eq!(store.find("SAB_F").unwrap().state, TrackedDownloadState::Failed);
+    assert_eq!(
+        store.find("SAB_F").unwrap().state,
+        TrackedDownloadState::Failed
+    );
     assert_eq!(BlocklistService::new(&ctx).all().await.unwrap().len(), 1);
-    assert_eq!(client.removed.lock().unwrap().as_slice(), ["SAB_F".to_string()]);
+    assert_eq!(
+        client.removed.lock().unwrap().as_slice(),
+        ["SAB_F".to_string()]
+    );
 }
 
 #[tokio::test]

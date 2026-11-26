@@ -75,6 +75,7 @@ mod backup;
 mod database;
 pub mod encoding;
 mod error;
+pub mod repositories;
 mod schema;
 
 pub use backup::backup_once;

@@ -2264,6 +2264,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "sonarr-metadata",
  "sonarr-parser",
  "tempfile",
  "thiserror",

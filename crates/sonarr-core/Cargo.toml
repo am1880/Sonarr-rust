@@ -19,6 +19,9 @@ regex.workspace = true
 fancy-regex.workspace = true
 unicode-normalization.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
+
 [dev-dependencies]
 tokio.workspace = true
 wiremock.workspace = true

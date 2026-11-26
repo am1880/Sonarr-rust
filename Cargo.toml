@@ -63,6 +63,7 @@ hmac = "0.12"
 sha2 = "0.10"
 flate2 = "1"
 getrandom = "0.2"
+rustix = { version = "1", features = ["fs", "process"] }
 
 # Dev / test
 wiremock = "0.6"

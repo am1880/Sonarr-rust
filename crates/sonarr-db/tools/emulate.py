@@ -7,17 +7,39 @@ generator plus Sonarr's NzbDroneSQLiteProcessor (table rebuild on
 alter/delete/rename column, which drops DEFAULTs because the schema dumper
 does not parse them).
 
-Usage: emulate.py <migration_dir> <main|log> <out.db> [--sql out.sql]
+Usage: emulate.py <migration_dir> <main|log> <out.db>
+                  [--sql out.sql] [--max-version N] [--start <stable_migration_dir>]
+
+  --max-version N   stop after migration N: the schema of a database that
+                    upstream left at version N.
+  --start DIR       first replay every migration in DIR (e.g. the stable v4
+                    branch's Migration directory), then the migrations of
+                    <migration_dir> that DIR lacks, in version order. This is
+                    what upstream's FluentMigrator runner does when a build of
+                    <migration_dir> opens a database created by DIR's build: it
+                    applies every migration missing from VersionInfo, including
+                    numbers below the database's current maximum.
 """
+import argparse
 import os
 import re
 import sqlite3
-import sys
 
-MIGDIR = sys.argv[1]
-KIND = sys.argv[2]
-OUT = sys.argv[3]
-SQL_OUT = sys.argv[5] if len(sys.argv) > 5 and sys.argv[4] == "--sql" else None
+_ap = argparse.ArgumentParser()
+_ap.add_argument("migdir")
+_ap.add_argument("kind", choices=["main", "log"])
+_ap.add_argument("out")
+_ap.add_argument("--sql")
+_ap.add_argument("--max-version", type=int)
+_ap.add_argument("--start")
+_args = _ap.parse_args()
+
+MIGDIR = _args.migdir
+KIND = _args.kind
+OUT = _args.out
+SQL_OUT = _args.sql
+MAX_VERSION = _args.max_version
+START_DIR = _args.start
 
 REVIEW = []  # things needing manual review
 EMITTED = []  # sql statements emitted (for the baseline file)
@@ -672,18 +694,29 @@ def run_post(db, ctx):
 
 
 # ---------------------------------------------------------------- driver
-def main():
+def load_migrations(migdir):
     files = []
-    for f in os.listdir(MIGDIR):
+    for f in os.listdir(migdir):
         if not f.endswith(".cs"):
             continue
-        src = open(os.path.join(MIGDIR, f), encoding="utf-8-sig").read()
+        src = open(os.path.join(migdir, f), encoding="utf-8-sig").read()
         m = re.search(r"\[Migration\((\d+)\)\]", src)
         if not m:
             continue
         cls = re.search(r"public class (\w+)", src).group(1)
         files.append((int(m.group(1)), cls, f, src))
     files.sort()
+    return files
+
+
+def main():
+    files = load_migrations(MIGDIR)
+    if START_DIR:
+        base = load_migrations(START_DIR)
+        have = {v for v, *_ in base}
+        files = base + [m for m in files if m[0] not in have]
+    if MAX_VERSION is not None:
+        files = [m for m in files if m[0] <= MAX_VERSION]
     db = DB(OUT)
     # FluentMigrator VersionInfo table
     db.exec('CREATE TABLE "VersionInfo" ("Version" INTEGER NOT NULL, "AppliedOn" DATETIME, "Description" TEXT)', record=False)

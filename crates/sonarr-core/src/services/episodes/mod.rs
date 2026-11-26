@@ -22,3 +22,6 @@ pub use sonarr_db::repositories::media::{
     MonitoredFilter, Page, PagingSpec, QualitiesBelowCutoff, SortDirection,
 };
 pub use crate::tv::episode_service::DeleteMediaFileReason;
+/// Upstream `SceneChecker.IsSceneTitle` (the API applies scene names only
+/// when they look like scene releases).
+pub use sonarr_parser::title::is_scene_title;

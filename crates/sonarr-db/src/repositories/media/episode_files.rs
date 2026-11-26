@@ -44,7 +44,10 @@ impl EpisodeFileRepository {
     }
 
     /// `GetFilesBySeriesIds`.
-    pub async fn get_files_by_series_ids(&self, series_ids: &[i32]) -> DbResult<Vec<EpisodeFileRow>> {
+    pub async fn get_files_by_series_ids(
+        &self,
+        series_ids: &[i32],
+    ) -> DbResult<Vec<EpisodeFileRow>> {
         if series_ids.is_empty() {
             return Ok(Vec::new());
         }

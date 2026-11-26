@@ -79,7 +79,11 @@ macro_rules! extra_file_methods {
             }
 
             /// `DeleteForSeason`.
-            pub async fn delete_for_season(&self, series_id: i32, season_number: i32) -> DbResult<()> {
+            pub async fn delete_for_season(
+                &self,
+                series_id: i32,
+                season_number: i32,
+            ) -> DbResult<()> {
                 self.delete_where("\"SeriesId\" = ? AND \"SeasonNumber\" = ?", |q| {
                     q.bind(series_id).bind(season_number)
                 })
@@ -110,7 +114,10 @@ macro_rules! extra_file_methods {
             ) -> DbResult<Vec<$row>> {
                 self.query_where(
                     concat!(
-                        "\"", $table, "\".\"SeriesId\" = ? AND \"", $table,
+                        "\"",
+                        $table,
+                        "\".\"SeriesId\" = ? AND \"",
+                        $table,
                         "\".\"SeasonNumber\" = ?"
                     ),
                     |q| q.bind(series_id).bind(season_number),
@@ -119,7 +126,10 @@ macro_rules! extra_file_methods {
             }
 
             /// `GetFilesByEpisodeFile`.
-            pub async fn get_files_by_episode_file(&self, episode_file_id: i32) -> DbResult<Vec<$row>> {
+            pub async fn get_files_by_episode_file(
+                &self,
+                episode_file_id: i32,
+            ) -> DbResult<Vec<$row>> {
                 self.query_where(concat!("\"", $table, "\".\"EpisodeFileId\" = ?"), |q| {
                     q.bind(episode_file_id)
                 })
@@ -128,12 +138,19 @@ macro_rules! extra_file_methods {
 
             /// `FindByPath`: the series' file with this relative path; an
             /// error if several match.
-            pub async fn find_by_path(&self, series_id: i32, relative_path: &str) -> DbResult<Option<$row>> {
+            pub async fn find_by_path(
+                &self,
+                series_id: i32,
+                relative_path: &str,
+            ) -> DbResult<Option<$row>> {
                 let path = relative_path.to_owned();
                 let mut rows = self
                     .query_where(
                         concat!(
-                            "\"", $table, "\".\"SeriesId\" = ? AND \"", $table,
+                            "\"",
+                            $table,
+                            "\".\"SeriesId\" = ? AND \"",
+                            $table,
                             "\".\"RelativePath\" = ?"
                         ),
                         |q| q.bind(series_id).bind(path),

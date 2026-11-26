@@ -526,10 +526,7 @@ impl<T: MediaRow> Repository<T> {
             .collect::<Vec<_>>()
             .join(", ");
         let params = vec!["?"; T::COLUMNS.len()].join(", ");
-        format!(
-            "INSERT INTO \"{}\" ({columns}) VALUES ({params})",
-            T::TABLE
-        )
+        format!("INSERT INTO \"{}\" ({columns}) VALUES ({params})", T::TABLE)
     }
 
     fn update_sql(columns: &[&str]) -> String {
@@ -693,7 +690,11 @@ impl<T: MediaRow> Repository<T> {
     pub async fn get_paged(&self, spec: &PagingSpec) -> DbResult<Page<T>> {
         let tables = [SortTable::of::<T>()];
         let order = resolve_sort(spec, T::TABLE, &tables)?;
-        let sql = Self::select_sql(&format!("ORDER BY {} {}", order.clause, spec.limit_offset()));
+        let sql = Self::select_sql(&format!(
+            "ORDER BY {} {}",
+            order.clause,
+            spec.limit_offset()
+        ));
         let records = self.fetch(sqlx::query(&sql)).await?;
         let total_records = self.count().await?;
         Ok(spec.page_of(order.key, records, total_records))

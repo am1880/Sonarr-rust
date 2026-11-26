@@ -59,7 +59,10 @@ const REASON_FALLBACK: i32 = 2;
 
 impl DownloadHistoryRepository {
     /// `FindByDownloadId`, newest first.
-    pub async fn find_by_download_id(&self, download_id: &str) -> DbResult<Vec<DownloadHistoryRow>> {
+    pub async fn find_by_download_id(
+        &self,
+        download_id: &str,
+    ) -> DbResult<Vec<DownloadHistoryRow>> {
         let id = download_id.to_owned();
         let mut rows = self
             .query_where("\"DownloadHistory\".\"DownloadId\" = ?", |q| q.bind(id))
@@ -84,8 +87,10 @@ impl PendingReleaseRepository {
 
     /// `AllBySeriesId`.
     pub async fn all_by_series_id(&self, series_id: i32) -> DbResult<Vec<PendingReleaseRow>> {
-        self.query_where("\"PendingReleases\".\"SeriesId\" = ?", |q| q.bind(series_id))
-            .await
+        self.query_where("\"PendingReleases\".\"SeriesId\" = ?", |q| {
+            q.bind(series_id)
+        })
+        .await
     }
 
     /// `WithoutFallback`: pending releases of existing series whose reason

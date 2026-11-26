@@ -88,7 +88,10 @@ async fn should_delete_history_items_by_series_id() {
 async fn history_lookups_most_recent_and_since() {
     let db = db().await;
     let pool = db.pool();
-    let series_id = SeriesRepository::new(pool).insert(&series(1, "S")).await.unwrap();
+    let series_id = SeriesRepository::new(pool)
+        .insert(&series(1, "S"))
+        .await
+        .unwrap();
     let episodes = EpisodeRepository::new(pool);
     let e1 = episodes.insert(&episode(series_id, 1, 1)).await.unwrap();
     let e2 = episodes.insert(&episode(series_id, 2, 1)).await.unwrap();
@@ -131,20 +134,34 @@ async fn history_lookups_most_recent_and_since() {
     let by_series = repo.get_by_series(series_id, None).await.unwrap();
     assert_eq!(by_series.len(), 4, "orphan history excluded by the joins");
     assert_eq!(by_series[0].history.episode_id, e2);
-    assert_eq!(repo.get_by_series(series_id, Some(1)).await.unwrap().len(), 2);
+    assert_eq!(
+        repo.get_by_series(series_id, Some(1)).await.unwrap().len(),
+        2
+    );
 
     let season = repo.get_by_season(series_id, 1, None).await.unwrap();
     assert_eq!(season.len(), 3);
     assert!(season.iter().all(|h| h.episode.season_number == 1));
-    assert_eq!(repo.get_by_season(series_id, 1, Some(4)).await.unwrap().len(), 1);
+    assert_eq!(
+        repo.get_by_season(series_id, 1, Some(4))
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
     assert_eq!(repo.get_by_episode(e2, None).await.unwrap().len(), 1);
 
     let since = repo.since(utc(2024, 1, 3, 0, 0, 0), None).await.unwrap();
     assert_eq!(since.len(), 3);
-    assert!(since.windows(2).all(|w| w[0].history.date <= w[1].history.date));
+    assert!(since
+        .windows(2)
+        .all(|w| w[0].history.date <= w[1].history.date));
     assert_eq!(since[0].series.id, series_id);
     assert_eq!(
-        repo.since(utc(2024, 1, 3, 0, 0, 0), Some(1)).await.unwrap().len(),
+        repo.since(utc(2024, 1, 3, 0, 0, 0), Some(1))
+            .await
+            .unwrap()
+            .len(),
         1
     );
 }
@@ -153,8 +170,14 @@ async fn history_lookups_most_recent_and_since() {
 async fn history_paging_with_filters() {
     let db = db().await;
     let pool = db.pool();
-    let s1 = SeriesRepository::new(pool).insert(&series(1, "A")).await.unwrap();
-    let s2 = SeriesRepository::new(pool).insert(&series(2, "B")).await.unwrap();
+    let s1 = SeriesRepository::new(pool)
+        .insert(&series(1, "A"))
+        .await
+        .unwrap();
+    let s2 = SeriesRepository::new(pool)
+        .insert(&series(2, "B"))
+        .await
+        .unwrap();
     let episodes = EpisodeRepository::new(pool);
     let e1 = episodes.insert(&episode(s1, 1, 1)).await.unwrap();
     let e2 = episodes.insert(&episode(s2, 1, 1)).await.unwrap();
@@ -162,7 +185,12 @@ async fn history_paging_with_filters() {
     let mut rows = Vec::new();
     for i in 0..6 {
         let (s, e) = if i < 4 { (s1, e1) } else { (s2, e2) };
-        let mut h = history(s, e, if i % 2 == 0 { 1 } else { 3 }, if i < 3 { DVD } else { BLURAY720P });
+        let mut h = history(
+            s,
+            e,
+            if i % 2 == 0 { 1 } else { 3 },
+            if i < 3 { DVD } else { BLURAY720P },
+        );
         h.date = utc(2024, 1, 1, 0, 0, 0) + Duration::hours(i64::from(i));
         h.download_id = Some(format!("dl{}", i / 2));
         h.languages = Json(match i {
@@ -176,7 +204,10 @@ async fn history_paging_with_filters() {
     repo.insert_many(&rows).await.unwrap();
 
     let spec = PagingSpec::new(1, 4, "date", SortDirection::Descending);
-    let page = repo.get_paged_filtered(&spec, &HistoryFilter::default()).await.unwrap();
+    let page = repo
+        .get_paged_filtered(&spec, &HistoryFilter::default())
+        .await
+        .unwrap();
     assert_eq!(page.total_records, 6);
     assert_eq!(page.records.len(), 4);
     assert_eq!(page.sort_key, "History.Date");
@@ -187,19 +218,70 @@ async fn history_paging_with_filters() {
     let count = |f: HistoryFilter| {
         let repo = repo.clone();
         let spec = spec.clone();
-        async move { repo.get_paged_filtered(&spec, &f).await.unwrap().total_records }
+        async move {
+            repo.get_paged_filtered(&spec, &f)
+                .await
+                .unwrap()
+                .total_records
+        }
     };
-    assert_eq!(count(HistoryFilter { event_types: vec![3], ..Default::default() }).await, 3);
-    assert_eq!(count(HistoryFilter { episode_id: Some(e2), ..Default::default() }).await, 2);
     assert_eq!(
-        count(HistoryFilter { download_id: Some("dl1".into()), ..Default::default() }).await,
+        count(HistoryFilter {
+            event_types: vec![3],
+            ..Default::default()
+        })
+        .await,
+        3
+    );
+    assert_eq!(
+        count(HistoryFilter {
+            episode_id: Some(e2),
+            ..Default::default()
+        })
+        .await,
         2
     );
-    assert_eq!(count(HistoryFilter { series_ids: vec![s1], ..Default::default() }).await, 4);
-    assert_eq!(count(HistoryFilter { qualities: vec![DVD], ..Default::default() }).await, 3);
+    assert_eq!(
+        count(HistoryFilter {
+            download_id: Some("dl1".into()),
+            ..Default::default()
+        })
+        .await,
+        2
+    );
+    assert_eq!(
+        count(HistoryFilter {
+            series_ids: vec![s1],
+            ..Default::default()
+        })
+        .await,
+        4
+    );
+    assert_eq!(
+        count(HistoryFilter {
+            qualities: vec![DVD],
+            ..Default::default()
+        })
+        .await,
+        3
+    );
     // language 2 occurs alone, first of two and last of two
-    assert_eq!(count(HistoryFilter { languages: vec![2], ..Default::default() }).await, 3);
-    assert_eq!(count(HistoryFilter { languages: vec![1], ..Default::default() }).await, 5);
+    assert_eq!(
+        count(HistoryFilter {
+            languages: vec![2],
+            ..Default::default()
+        })
+        .await,
+        3
+    );
+    assert_eq!(
+        count(HistoryFilter {
+            languages: vec![1],
+            ..Default::default()
+        })
+        .await,
+        5
+    );
     assert_eq!(
         count(HistoryFilter {
             event_types: vec![1],
@@ -212,11 +294,17 @@ async fn history_paging_with_filters() {
     );
 
     let spec = PagingSpec::new(1, 10, "series.title", SortDirection::Descending);
-    let page = repo.get_paged_filtered(&spec, &HistoryFilter::default()).await.unwrap();
+    let page = repo
+        .get_paged_filtered(&spec, &HistoryFilter::default())
+        .await
+        .unwrap();
     assert_eq!(page.records[0].series.title, "B");
 
     let spec = PagingSpec::new(1, 10, "quality", SortDirection::Ascending);
-    let page = repo.get_paged_filtered(&spec, &HistoryFilter::default()).await.unwrap();
+    let page = repo
+        .get_paged_filtered(&spec, &HistoryFilter::default())
+        .await
+        .unwrap();
     assert_eq!(page.total_records, 6);
 }
 
@@ -269,8 +357,18 @@ async fn should_check_for_blocklisted_title_case_insensitive() {
             .len(),
         1
     );
-    assert_eq!(repo.blocklisted_by_title(12345, "title").await.unwrap().len(), 1);
-    assert!(repo.blocklisted_by_title(1, "title").await.unwrap().is_empty());
+    assert_eq!(
+        repo.blocklisted_by_title(12345, "title")
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    assert!(repo
+        .blocklisted_by_title(1, "title")
+        .await
+        .unwrap()
+        .is_empty());
     assert_eq!(
         repo.blocklisted_by_torrent_info_hash(12345, "ABCDEF")
             .await
@@ -285,7 +383,9 @@ async fn should_check_for_blocklisted_title_case_insensitive() {
 async fn should_delete_blocklists_by_series_id() {
     let db = db().await;
     let repo = BlocklistRepository::new(db.pool());
-    let items: Vec<_> = (0..5).map(|i| blocklist(if i == 0 { 8 } else { 7 })).collect();
+    let items: Vec<_> = (0..5)
+        .map(|i| blocklist(if i == 0 { 8 } else { 7 }))
+        .collect();
     repo.insert_many(&items).await.unwrap();
     repo.delete_for_series(&[7]).await.unwrap();
     let rest = repo.all().await.unwrap();
@@ -297,8 +397,14 @@ async fn should_delete_blocklists_by_series_id() {
 async fn blocklist_paging() {
     let db = db().await;
     let pool = db.pool();
-    let s1 = SeriesRepository::new(pool).insert(&series(1, "A")).await.unwrap();
-    let s2 = SeriesRepository::new(pool).insert(&series(2, "B")).await.unwrap();
+    let s1 = SeriesRepository::new(pool)
+        .insert(&series(1, "A"))
+        .await
+        .unwrap();
+    let s2 = SeriesRepository::new(pool)
+        .insert(&series(2, "B"))
+        .await
+        .unwrap();
     let repo = BlocklistRepository::new(pool);
     let mut rows = vec![blocklist(s1), blocklist(s1), blocklist(s2), blocklist(999)];
     rows[0].protocol = 1;
@@ -307,7 +413,10 @@ async fn blocklist_paging() {
     repo.insert_many(&rows).await.unwrap();
 
     let spec = PagingSpec::new(1, 10, "date", SortDirection::Descending);
-    let page = repo.get_paged_filtered(&spec, &BlocklistFilter::default()).await.unwrap();
+    let page = repo
+        .get_paged_filtered(&spec, &BlocklistFilter::default())
+        .await
+        .unwrap();
     assert_eq!(page.total_records, 3, "orphans excluded by the series join");
     let page = repo
         .get_paged_filtered(
@@ -373,7 +482,10 @@ async fn download_history() {
 async fn pending_releases() {
     let db = db().await;
     let pool = db.pool();
-    let s = SeriesRepository::new(pool).insert(&series(1, "S")).await.unwrap();
+    let s = SeriesRepository::new(pool)
+        .insert(&series(1, "S"))
+        .await
+        .unwrap();
     let repo = PendingReleaseRepository::new(pool);
     let mk = |series_id, reason| PendingReleaseRow {
         series_id,
@@ -422,7 +534,11 @@ async fn scene_mappings() {
         ..SceneMappingRow::default()
     };
     let ids = repo
-        .insert_many(&[mk(1, "ServicesProvider"), mk(1, "XemService"), mk(2, "XemService")])
+        .insert_many(&[
+            mk(1, "ServicesProvider"),
+            mk(1, "XemService"),
+            mk(2, "XemService"),
+        ])
         .await
         .unwrap();
     let mut expected = mk(1, "ServicesProvider");
@@ -467,7 +583,12 @@ async fn extra_subtitle_and_metadata_files() {
     assert_eq!(extras.get_files_by_season(1, 1).await.unwrap().len(), 2);
     assert_eq!(extras.get_files_by_episode_file(12).await.unwrap().len(), 1);
     assert_eq!(
-        extras.find_by_path(1, "S02/c.nfo").await.unwrap().unwrap().id,
+        extras
+            .find_by_path(1, "S02/c.nfo")
+            .await
+            .unwrap()
+            .unwrap()
+            .id,
         ids[2]
     );
     assert!(extras.find_by_path(2, "S02/c.nfo").await.unwrap().is_none());

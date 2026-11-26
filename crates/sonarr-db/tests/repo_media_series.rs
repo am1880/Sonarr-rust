@@ -84,7 +84,9 @@ async fn update_upsert_and_set_fields() {
 async fn update_many_and_set_fields_many() {
     let db = db().await;
     let repo = SeriesRepository::new(db.pool());
-    repo.insert_many(&[series(1, "A"), series(2, "B")]).await.unwrap();
+    repo.insert_many(&[series(1, "A"), series(2, "B")])
+        .await
+        .unwrap();
     let mut all = repo.all().await.unwrap();
     for s in &mut all {
         s.monitored = false;
@@ -107,7 +109,12 @@ async fn delete_and_delete_many_and_purge() {
     let db = db().await;
     let repo = SeriesRepository::new(db.pool());
     let ids = repo
-        .insert_many(&[series(1, "A"), series(2, "B"), series(3, "C"), series(4, "D")])
+        .insert_many(&[
+            series(1, "A"),
+            series(2, "B"),
+            series(3, "C"),
+            series(4, "D"),
+        ])
         .await
         .unwrap();
     repo.delete(ids[0]).await.unwrap();
@@ -129,7 +136,10 @@ async fn get_and_get_many_errors() {
         Err(DbError::NotFound { id: 12, .. })
     ));
     assert!(repo.get_many(&[]).await.unwrap().is_empty());
-    let ids = repo.insert_many(&[series(1, "A"), series(2, "B")]).await.unwrap();
+    let ids = repo
+        .insert_many(&[series(1, "A"), series(2, "B")])
+        .await
+        .unwrap();
     assert_eq!(repo.get_many(&ids).await.unwrap().len(), 2);
     assert!(repo.get_many(&[ids[0], 999]).await.is_err());
     assert_eq!(repo.find_many(&[ids[0], 999]).await.unwrap().len(), 1);
@@ -212,7 +222,10 @@ async fn should_find_no_inexact_matches() {
     let repo = SeriesRepository::new(db.pool());
     given_crown_series(&repo).await;
     for t in ["crow", "rownc"] {
-        assert!(repo.find_by_title_inexact(t).await.unwrap().is_empty(), "{t}");
+        assert!(
+            repo.find_by_title_inexact(t).await.unwrap().is_empty(),
+            "{t}"
+        );
     }
 }
 
@@ -260,8 +273,14 @@ async fn should_find_all_series_with_an_ambiguous_title() {
     a.year = 2008;
     b.year = 2008;
     repo.insert_many(&[a, b]).await.unwrap();
-    assert_eq!(repo.find_all_by_title("breakingbad").await.unwrap().len(), 2);
-    assert_eq!(repo.find_all_by_title("BreakingBad").await.unwrap().len(), 2);
+    assert_eq!(
+        repo.find_all_by_title("breakingbad").await.unwrap().len(),
+        2
+    );
+    assert_eq!(
+        repo.find_all_by_title("BreakingBad").await.unwrap().len(),
+        2
+    );
     assert_eq!(
         repo.find_all_by_title_and_year("breakingbad", 2008)
             .await
@@ -311,12 +330,20 @@ async fn series_lookups() {
     assert_eq!(repo.find_by_tmdb_id(9).await.unwrap().len(), 1);
     assert_eq!(repo.find_by_imdb_id("tt001").await.unwrap().len(), 1);
     assert_eq!(
-        repo.find_by_title_slug("beta-show").await.unwrap().unwrap().id,
+        repo.find_by_title_slug("beta-show")
+            .await
+            .unwrap()
+            .unwrap()
+            .id,
         ids[1]
     );
     assert_eq!(repo.find_by_clean_title("betashow").await.unwrap().len(), 1);
     assert_eq!(
-        repo.find_by_path("/tv/Alpha Show").await.unwrap().unwrap().id,
+        repo.find_by_path("/tv/Alpha Show")
+            .await
+            .unwrap()
+            .unwrap()
+            .id,
         ids[0]
     );
     assert!(repo.series_path_exists("/tv/Beta Show").await.unwrap());
@@ -347,7 +374,10 @@ async fn series_translations() {
         language,
         ..Default::default()
     };
-    let ids = repo.insert_many(&[t(1, 4), t(1, 2), t(2, 4)]).await.unwrap();
+    let ids = repo
+        .insert_many(&[t(1, 4), t(1, 2), t(2, 4)])
+        .await
+        .unwrap();
     let mut got = repo.get(ids[0]).await.unwrap();
     assert_eq!(got.language, 4);
     got.overview = Some("Überblick".into());
@@ -355,7 +385,13 @@ async fn series_translations() {
     assert_eq!(repo.get(ids[0]).await.unwrap(), got);
 
     assert_eq!(repo.get_translations(1).await.unwrap().len(), 2);
-    assert_eq!(repo.get_translations_for_series(&[1, 2]).await.unwrap().len(), 3);
+    assert_eq!(
+        repo.get_translations_for_series(&[1, 2])
+            .await
+            .unwrap()
+            .len(),
+        3
+    );
     repo.delete_translations(&[1]).await.unwrap();
     assert_eq!(repo.count().await.unwrap(), 1);
 }
@@ -370,7 +406,11 @@ async fn delete_series_cascade_removes_children() {
 
     let episodes = EpisodeRepository::new(pool);
     episodes
-        .insert_many(&[episode(keep, 1, 1), episode(gone, 1, 1), episode(gone, 1, 2)])
+        .insert_many(&[
+            episode(keep, 1, 1),
+            episode(gone, 1, 1),
+            episode(gone, 1, 2),
+        ])
         .await
         .unwrap();
     let files = EpisodeFileRepository::new(pool);
@@ -402,7 +442,12 @@ async fn delete_series_cascade_removes_children() {
     delete_series_cascade(pool, &[]).await.unwrap();
 
     assert_eq!(series_repo.all().await.unwrap().len(), 1);
-    assert!(episodes.all().await.unwrap().iter().all(|e| e.series_id == keep));
+    assert!(episodes
+        .all()
+        .await
+        .unwrap()
+        .iter()
+        .all(|e| e.series_id == keep));
     assert_eq!(episodes.count().await.unwrap(), 1);
     assert_eq!(files.count().await.unwrap(), 1);
     assert_eq!(history.count().await.unwrap(), 0);

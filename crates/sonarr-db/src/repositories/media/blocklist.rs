@@ -142,7 +142,10 @@ impl BlocklistRepository {
                 spec.sort_key.clone().unwrap_or_default(),
             )
         } else {
-            let tables = [SortTable::of::<BlocklistRow>(), SortTable::of::<SeriesRow>()];
+            let tables = [
+                SortTable::of::<BlocklistRow>(),
+                SortTable::of::<SeriesRow>(),
+            ];
             let order = resolve_sort(spec, "Blocklist", &tables)?;
             (order.clause, order.key)
         };
@@ -175,7 +178,10 @@ impl BlocklistRepository {
             "SELECT COUNT(*) FROM (SELECT {} {from}) AS \"Inner\"",
             select_list::<BlocklistRow>(None)
         );
-        let total: i64 = bind(&count_sql, filter).fetch_one(&self.pool).await?.try_get(0)?;
+        let total: i64 = bind(&count_sql, filter)
+            .fetch_one(&self.pool)
+            .await?
+            .try_get(0)?;
         Ok(spec.page_of(sort_key, records, total))
     }
 }

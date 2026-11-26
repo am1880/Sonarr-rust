@@ -54,9 +54,8 @@ pub use downloads::{
 };
 pub use episode_files::{EpisodeFileRepository, EpisodeFileRow};
 pub use episodes::{
-    CutoffUnmetFilter, EpisodeRepository, EpisodeRow, EpisodeWithSeries,
-    EpisodeWithSeriesAndFile, MissingFilter, MonitorSelection, MonitoredFilter,
-    QualitiesBelowCutoff,
+    CutoffUnmetFilter, EpisodeRepository, EpisodeRow, EpisodeWithSeries, EpisodeWithSeriesAndFile,
+    MissingFilter, MonitorSelection, MonitoredFilter, QualitiesBelowCutoff,
 };
 pub use extra_files::{
     ExtraFileRepository, ExtraFileRow, MetadataFileRepository, MetadataFileRow,
@@ -66,9 +65,7 @@ pub use history::{
     HistoryFilter, HistoryRepository, HistoryRow, HistoryWithRelations, StringDictionary,
 };
 pub use scene_mappings::{SceneMappingRepository, SceneMappingRow};
-pub use series::{
-    SeriesRepository, SeriesRow, SeriesTranslationRepository, SeriesTranslationRow,
-};
+pub use series::{SeriesRepository, SeriesRow, SeriesTranslationRepository, SeriesTranslationRow};
 pub use statistics::{SeasonStatisticsRow, SeriesStatisticsRepository};
 
 use crate::error::DbResult;
@@ -102,7 +99,10 @@ pub async fn delete_series_cascade(pool: &SqlitePool, series_ids: &[i32]) -> DbR
         let sql = format!(
             "DELETE FROM \"{table}\" WHERE \"SeriesId\" IN (SELECT value FROM json_each(?))"
         );
-        sqlx::query(&sql).bind(ids.clone()).execute(&mut *tx).await?;
+        sqlx::query(&sql)
+            .bind(ids.clone())
+            .execute(&mut *tx)
+            .await?;
     }
     sqlx::query("DELETE FROM \"Series\" WHERE \"Id\" IN (SELECT value FROM json_each(?))")
         .bind(ids)

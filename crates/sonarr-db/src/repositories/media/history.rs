@@ -7,7 +7,8 @@ use sqlx::Row;
 
 use super::common::{
     id_array, int_list, media_row, quality_like, quality_rank_join, resolve_sort, select_list,
-    where_clause, MediaRow, Page, PagingSpec, QualityModel, Repository, SortDirection, SortTable, SqliteQuery,
+    where_clause, MediaRow, Page, PagingSpec, QualityModel, Repository, SortDirection, SortTable,
+    SqliteQuery,
 };
 use super::episodes::EpisodeRow;
 use super::series::SeriesRow;
@@ -114,7 +115,11 @@ impl HistoryRepository {
     /// `MostRecentForEpisode`.
     pub async fn most_recent_for_episode(&self, episode_id: i32) -> DbResult<Option<HistoryRow>> {
         let mut rows = self.find_by_episode_id(episode_id).await?;
-        Ok(if rows.is_empty() { None } else { Some(rows.remove(0)) })
+        Ok(if rows.is_empty() {
+            None
+        } else {
+            Some(rows.remove(0))
+        })
     }
 
     /// `FindByEpisodeId`, newest first.
@@ -133,7 +138,11 @@ impl HistoryRepository {
     ) -> DbResult<Option<HistoryRow>> {
         let mut rows = self.find_by_download_id(download_id).await?;
         sort_by_date_desc(&mut rows);
-        Ok(if rows.is_empty() { None } else { Some(rows.remove(0)) })
+        Ok(if rows.is_empty() {
+            None
+        } else {
+            Some(rows.remove(0))
+        })
     }
 
     /// `FindByDownloadId` (stored order).
@@ -208,8 +217,13 @@ impl HistoryRepository {
         episode_id: i32,
         event_type: Option<i32>,
     ) -> DbResult<Vec<HistoryWithRelations>> {
-        self.joined_query("\"History\".\"EpisodeId\" = ?", episode_id, None, event_type)
-            .await
+        self.joined_query(
+            "\"History\".\"EpisodeId\" = ?",
+            episode_id,
+            None,
+            event_type,
+        )
+        .await
     }
 
     /// `FindDownloadHistory`: grabbed, failed and download-folder-imported
@@ -372,7 +386,10 @@ impl HistoryRepository {
             "SELECT COUNT(*) FROM (SELECT {} {from}) AS \"Inner\"",
             select_list::<HistoryRow>(None)
         );
-        let total: i64 = bind(&count_sql, filter).fetch_one(&self.pool).await?.try_get(0)?;
+        let total: i64 = bind(&count_sql, filter)
+            .fetch_one(&self.pool)
+            .await?
+            .try_get(0)?;
         Ok(spec.page_of(sort_key, records, total))
     }
 }

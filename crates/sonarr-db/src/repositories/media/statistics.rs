@@ -136,7 +136,10 @@ impl SeriesStatisticsRepository {
     }
 
     /// `SeriesStatistics()` for every series, relative to `now`.
-    pub async fn series_statistics(&self, now: DateTime<Utc>) -> DbResult<Vec<SeasonStatisticsRow>> {
+    pub async fn series_statistics(
+        &self,
+        now: DateTime<Utc>,
+    ) -> DbResult<Vec<SeasonStatisticsRow>> {
         self.query(None, now).await
     }
 

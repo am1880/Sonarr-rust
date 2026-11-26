@@ -6,9 +6,7 @@ use std::collections::BTreeSet;
 use chrono::{DateTime, TimeZone, Utc};
 use serde_json::json;
 use sonarr_db::encoding::{Json, StringList};
-use sonarr_db::repositories::media::{
-    EpisodeFileRow, EpisodeRow, QualityModel, SeriesRow,
-};
+use sonarr_db::repositories::media::{EpisodeFileRow, EpisodeRow, QualityModel, SeriesRow};
 use sonarr_db::{Database, DbKind};
 use sqlx::SqlitePool;
 

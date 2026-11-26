@@ -160,8 +160,14 @@ async fn should_not_duplicate_size_for_multi_episode_files() {
 async fn aggregates_counts_release_groups_types_and_qualities_per_season() {
     let db = db().await;
     let pool = db.pool();
-    let s = SeriesRepository::new(pool).insert(&series(1, "S")).await.unwrap();
-    let other = SeriesRepository::new(pool).insert(&series(2, "T")).await.unwrap();
+    let s = SeriesRepository::new(pool)
+        .insert(&series(1, "S"))
+        .await
+        .unwrap();
+    let other = SeriesRepository::new(pool)
+        .insert(&series(2, "T"))
+        .await
+        .unwrap();
     let files = EpisodeFileRepository::new(pool);
     let mut f1 = episode_file(s, 1, 4, "a");
     f1.release_group = Some("GRP".into());

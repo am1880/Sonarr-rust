@@ -4,9 +4,9 @@ use chrono::{DateTime, Duration, Utc};
 use sqlx::Row;
 
 use super::common::{
-    id_array, int_list, media_row, optional_joined, quality_like, quality_rank_join,
-    resolve_sort, select_list, series_tags_clause, where_clause, MediaRow, Page, PagingSpec,
-    Repository, SortTable,
+    id_array, int_list, media_row, optional_joined, quality_like, quality_rank_join, resolve_sort,
+    select_list, series_tags_clause, where_clause, MediaRow, Page, PagingSpec, Repository,
+    SortTable,
 };
 use super::episode_files::EpisodeFileRow;
 use super::series::SeriesRow;
@@ -237,7 +237,11 @@ impl EpisodeRepository {
     }
 
     /// `Find(seriesId, date)`: episodes with this `AirDate` (`yyyy-MM-dd`).
-    pub async fn find_by_air_date(&self, series_id: i32, air_date: &str) -> DbResult<Vec<EpisodeRow>> {
+    pub async fn find_by_air_date(
+        &self,
+        series_id: i32,
+        air_date: &str,
+    ) -> DbResult<Vec<EpisodeRow>> {
         let date = air_date.to_owned();
         self.query_where(
             "\"Episodes\".\"SeriesId\" = ? AND \"Episodes\".\"AirDate\" = ?",
@@ -266,7 +270,10 @@ impl EpisodeRepository {
     }
 
     /// `GetEpisodesBySeriesIds`.
-    pub async fn get_episodes_by_series_ids(&self, series_ids: &[i32]) -> DbResult<Vec<EpisodeRow>> {
+    pub async fn get_episodes_by_series_ids(
+        &self,
+        series_ids: &[i32],
+    ) -> DbResult<Vec<EpisodeRow>> {
         if series_ids.is_empty() {
             return Ok(Vec::new());
         }
@@ -455,7 +462,9 @@ impl EpisodeRepository {
     ) -> DbResult<Page<EpisodeWithSeriesAndFile>> {
         let Some(cutoff) = cutoff_clause(qualities_below_cutoff) else {
             return Ok(spec.page_of(
-                spec.sort_key.clone().unwrap_or_else(|| "Episodes.Id".into()),
+                spec.sort_key
+                    .clone()
+                    .unwrap_or_else(|| "Episodes.Id".into()),
                 Vec::new(),
                 0,
             ));
@@ -533,9 +542,7 @@ impl EpisodeRepository {
             "SELECT COUNT(*) FROM (SELECT {} {from}) AS \"Inner\"",
             select_list::<EpisodeRow>(None)
         );
-        let total: i64 = sqlx::query_scalar(&count_sql)
-            .fetch_one(&self.pool)
-            .await?;
+        let total: i64 = sqlx::query_scalar(&count_sql).fetch_one(&self.pool).await?;
         Ok(spec.page_of(sort_key, records, total))
     }
 
@@ -630,7 +637,9 @@ impl EpisodeRepository {
                 "\"SeasonNumber\" > 0 AND (\"AirDateUtc\" IS NULL OR \"AirDateUtc\" >= ?)",
                 Arg::Date(now),
             ),
-            MonitorSelection::Missing => ("\"SeasonNumber\" > 0 AND \"EpisodeFileId\" = 0", Arg::None),
+            MonitorSelection::Missing => {
+                ("\"SeasonNumber\" > 0 AND \"EpisodeFileId\" = 0", Arg::None)
+            }
             MonitorSelection::Existing => {
                 ("\"SeasonNumber\" > 0 AND \"EpisodeFileId\" <> 0", Arg::None)
             }

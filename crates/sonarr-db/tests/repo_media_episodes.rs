@@ -29,7 +29,8 @@ async fn episode_crud_round_trip() {
     e.air_date = Some("2024-03-03".into());
     e.absolute_episode_number = Some(15);
     e.ratings = Some(serde_json::json!({"votes": 12, "value": 8.5}));
-    e.images = Some(serde_json::json!([{"coverType": "screenshot", "remoteUrl": "http://x/y.jpg"}]));
+    e.images =
+        Some(serde_json::json!([{"coverType": "screenshot", "remoteUrl": "http://x/y.jpg"}]));
     e.finale_type = Some("season".into());
     e.unverified_scene_numbering = true;
     e.tvdb_id = 99;
@@ -65,7 +66,10 @@ async fn should_find_episode_by_standard_numbering() {
     let db = db().await;
     let repo = EpisodeRepository::new(db.pool());
     let (e1, _) = given_find_fixture(&repo).await;
-    assert_eq!(repo.find_by_number(1, 1, 3).await.unwrap().unwrap().id, e1.id);
+    assert_eq!(
+        repo.find_by_number(1, 1, 3).await.unwrap().unwrap().id,
+        e1.id
+    );
 }
 
 #[tokio::test]
@@ -82,7 +86,11 @@ async fn should_find_episode_by_absolute_numbering() {
     let repo = EpisodeRepository::new(db.pool());
     let (e1, _) = given_find_fixture(&repo).await;
     assert_eq!(
-        repo.find_by_absolute_number(1, 3).await.unwrap().unwrap().id,
+        repo.find_by_absolute_number(1, 3)
+            .await
+            .unwrap()
+            .unwrap()
+            .id,
         e1.id
     );
 }
@@ -93,7 +101,10 @@ async fn should_return_multiple_episode_if_multiple_match_by_scene_numbering() {
     let repo = EpisodeRepository::new(db.pool());
     let (_, e2) = given_find_fixture(&repo).await;
     repo.insert(&e2).await.unwrap();
-    assert_eq!(repo.find_by_scene_numbering(1, 2, 4).await.unwrap().len(), 2);
+    assert_eq!(
+        repo.find_by_scene_numbering(1, 2, 4).await.unwrap().len(),
+        2
+    );
     // `Find(series, season, episode)` uses SingleOrDefault.
     let mut dup = episode(1, 1, 3);
     dup.title = Some("dup".into());
@@ -116,12 +127,38 @@ async fn simple_episode_queries() {
 
     assert_eq!(repo.get_episodes(1).await.unwrap().len(), 2);
     assert_eq!(repo.get_episodes_by_season(1, 2).await.unwrap().len(), 1);
-    assert_eq!(repo.get_episodes_by_series_ids(&[1, 2]).await.unwrap().len(), 3);
-    assert!(repo.get_episodes_by_series_ids(&[]).await.unwrap().is_empty());
-    assert_eq!(repo.get_episodes_by_scene_season(1, 5).await.unwrap().len(), 1);
-    assert_eq!(repo.find_by_scene_absolute_number(1, 77).await.unwrap().len(), 1);
-    assert_eq!(repo.find_by_air_date(1, "2020-01-01").await.unwrap().len(), 1);
-    assert!(repo.find_by_air_date(2, "2020-01-01").await.unwrap().is_empty());
+    assert_eq!(
+        repo.get_episodes_by_series_ids(&[1, 2])
+            .await
+            .unwrap()
+            .len(),
+        3
+    );
+    assert!(repo
+        .get_episodes_by_series_ids(&[])
+        .await
+        .unwrap()
+        .is_empty());
+    assert_eq!(
+        repo.get_episodes_by_scene_season(1, 5).await.unwrap().len(),
+        1
+    );
+    assert_eq!(
+        repo.find_by_scene_absolute_number(1, 77)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        repo.find_by_air_date(1, "2020-01-01").await.unwrap().len(),
+        1
+    );
+    assert!(repo
+        .find_by_air_date(2, "2020-01-01")
+        .await
+        .unwrap()
+        .is_empty());
     // EpisodesRepositoryReadFixture.should_get_episodes_by_file
     assert_eq!(repo.get_episodes_by_file_id(10).await.unwrap().len(), 1);
 }
@@ -134,14 +171,22 @@ async fn episodes_with_files() {
     let pool = db.pool();
     let repo = EpisodeRepository::new(pool);
     let files = EpisodeFileRepository::new(pool);
-    let f1 = files.insert(&episode_file(1, 1, HDTV720P, "a.mkv")).await.unwrap();
-    let f2 = files.insert(&episode_file(2, 1, HDTV720P, "b.mkv")).await.unwrap();
+    let f1 = files
+        .insert(&episode_file(1, 1, HDTV720P, "a.mkv"))
+        .await
+        .unwrap();
+    let f2 = files
+        .insert(&episode_file(2, 1, HDTV720P, "b.mkv"))
+        .await
+        .unwrap();
     let mut with_file = episode(1, 1, 1);
     with_file.episode_file_id = f1;
     let without = episode(1, 1, 2);
     let mut other_series = episode(2, 1, 1);
     other_series.episode_file_id = f2;
-    repo.insert_many(&[with_file, without, other_series]).await.unwrap();
+    repo.insert_many(&[with_file, without, other_series])
+        .await
+        .unwrap();
 
     let found = repo.episodes_with_files(1).await.unwrap();
     assert_eq!(found.len(), 1);
@@ -182,11 +227,20 @@ async fn episodes_between_dates() {
     let start = utc(2024, 6, 14, 0, 0, 0);
     let end = utc(2024, 6, 20, 0, 0, 0);
 
-    let strict = repo.episodes_between_dates(start, end, false, false).await.unwrap();
+    let strict = repo
+        .episodes_between_dates(start, end, false, false)
+        .await
+        .unwrap();
     assert_eq!(strict.len(), 1);
-    let all = repo.episodes_between_dates(start, end, true, true).await.unwrap();
+    let all = repo
+        .episodes_between_dates(start, end, true, true)
+        .await
+        .unwrap();
     assert_eq!(all.len(), 4);
-    let with_specials = repo.episodes_between_dates(start, end, false, true).await.unwrap();
+    let with_specials = repo
+        .episodes_between_dates(start, end, false, true)
+        .await
+        .unwrap();
     assert_eq!(with_specials.len(), 2);
 }
 
@@ -259,7 +313,10 @@ async fn missing_should_get_monitored_episodes() {
         .await
         .unwrap();
     assert_eq!(page.records.len(), 1);
-    assert!(page.records.iter().all(|r| r.episode.monitored && r.series.monitored));
+    assert!(page
+        .records
+        .iter()
+        .all(|r| r.episode.monitored && r.series.monitored));
     assert!(page
         .records
         .iter()
@@ -535,7 +592,11 @@ async fn cutoff_should_ignore_empty_filter_arrays_and_handle_no_cutoffs() {
         .unwrap();
     let unfiltered = f
         .repo
-        .episodes_where_cutoff_unmet(&air_date_spec(), &below_cutoff(), &CutoffUnmetFilter::default())
+        .episodes_where_cutoff_unmet(
+            &air_date_spec(),
+            &below_cutoff(),
+            &CutoffUnmetFilter::default(),
+        )
         .await
         .unwrap();
     assert_eq!(with_empty.total_records, 1);
@@ -622,7 +683,14 @@ impl MonitorFixture {
         }
     }
 
-    async fn given(&self, season: i32, n: i32, has_file: bool, days: Option<i64>, mon: bool) -> i32 {
+    async fn given(
+        &self,
+        season: i32,
+        n: i32,
+        has_file: bool,
+        days: Option<i64>,
+        mon: bool,
+    ) -> i32 {
         let mut e = episode(self.series_id, season, n);
         e.episode_file_id = i32::from(has_file);
         e.air_date_utc = days.map(|d| Utc::now() + Duration::days(d));
@@ -800,7 +868,10 @@ async fn episode_file_queries() {
     assert_eq!(repo.get(ids[0]).await.unwrap(), a_stored);
 
     assert_eq!(repo.get_files_by_series(12).await.unwrap().len(), 2);
-    assert_eq!(repo.get_files_by_series_ids(&[12, 13]).await.unwrap().len(), 3);
+    assert_eq!(
+        repo.get_files_by_series_ids(&[12, 13]).await.unwrap().len(),
+        3
+    );
     assert_eq!(repo.get_files_by_season(12, 2).await.unwrap().len(), 1);
     assert_eq!(repo.get_files_without_media_info().await.unwrap().len(), 2);
     assert_eq!(

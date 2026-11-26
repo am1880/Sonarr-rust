@@ -248,9 +248,21 @@ pub async fn prepare(loaded: &LoadedConfig, start_time: DateTime<Utc>) -> anyhow
         }
     };
 
+    let http = reqwest::Client::builder()
+        .user_agent(format!("Sonarr/{}", build.version))
+        .build()
+        .map_err(|e| anyhow::anyhow!("failed to build the HTTP client: {e}"))?;
+    let core = sonarr_core::app::AppContext::new(
+        databases.main.clone(),
+        databases.log.clone(),
+        loaded.folders.app_data(),
+        http,
+    );
+
     let state = AppState::new(api_config(config, &build))
         .with_system(Arc::new(system))
-        .with_health(health);
+        .with_health(health)
+        .with_core(core);
     Ok(Prepared { state, databases })
 }
 

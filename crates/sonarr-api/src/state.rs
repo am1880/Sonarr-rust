@@ -25,6 +25,9 @@ pub struct AppState {
     pub localization: Arc<dyn LocalizationProvider>,
     /// Forms-auth UI sessions.
     pub ui_sessions: Arc<dyn UiSessionValidator>,
+    /// Databases, event bus and data folder; absent in tests that only
+    /// exercise the HTTP foundation.
+    core: Option<sonarr_core::app::AppContext>,
 }
 
 impl AppState {
@@ -37,6 +40,7 @@ impl AppState {
             health: Arc::new(InMemoryHealth::default()),
             localization: Arc::new(EnglishLocalization::new()),
             ui_sessions: Arc::new(NoUiSessions),
+            core: None,
         }
     }
 
@@ -68,6 +72,20 @@ impl AppState {
     /// See [`AppState::set_starting`].
     pub fn is_starting(&self) -> bool {
         self.starting.load(Ordering::SeqCst)
+    }
+
+    /// Attaches the application context controllers build services from.
+    pub fn with_core(mut self, core: sonarr_core::app::AppContext) -> Self {
+        self.core = Some(core);
+        self
+    }
+
+    /// The application context, or a 500 when the state was built without
+    /// one.
+    pub fn core(&self) -> Result<&sonarr_core::app::AppContext, crate::error::ApiError> {
+        self.core.as_ref().ok_or_else(|| {
+            crate::error::ApiError::Internal("application context is not available".into())
+        })
     }
 
     pub fn with_system(mut self, system: Arc<dyn SystemInfoProvider>) -> Self {

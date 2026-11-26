@@ -9,6 +9,7 @@
 #[macro_use]
 mod macros;
 
+pub mod app;
 pub mod ids;
 pub mod models;
 pub mod serde_helpers;
@@ -19,6 +20,7 @@ pub mod disk;
 pub mod media_files;
 pub mod naming;
 pub mod parsing;
+pub mod services;
 pub mod tv;
 
 pub use sonarr_parser::{Language, Quality, QualityModel, QualitySource, Revision};

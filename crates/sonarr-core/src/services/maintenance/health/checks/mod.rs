@@ -23,7 +23,7 @@ pub use download_clients::{
 };
 pub use host::{
     AllowedHostsCheck, ApiKeyValidationCheck, AppDataLocationCheck, OidcConfigurationCheck,
-    PackageGlobalMessageCheck, PasswordResetTokenCheck, UpdateCheck,
+    PackageGlobalMessageCheck, PasswordResetTokenCheck, UpdateCheck, parse_allowed_hosts,
 };
 pub use indexers::{
     IndexerDownloadClientCheck, IndexerJackettAllCheck, IndexerLongTermStatusCheck,

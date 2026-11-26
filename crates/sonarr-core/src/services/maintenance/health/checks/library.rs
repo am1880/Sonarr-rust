@@ -329,13 +329,16 @@ impl HealthCheckProvider for ImportListRootFolderCheck {
             _ => failed(
                 self.source(),
                 HealthCheckResult::Error,
-                localized(
-                    "ImportListRootFolderMultipleMissingRootsHealthCheckMessage",
-                    &[(
-                        "rootFoldersInfo",
-                        missing.iter().map(format).collect::<Vec<_>>().join(" | "),
-                    )],
-                ),
+                {
+                    let info = missing.iter().map(format).collect::<Vec<_>>().join(" | ");
+                    // Upstream passes `rootFoldersInfo` while en.json names
+                    // the token `rootFolderInfo` (so upstream shows the bare
+                    // placeholder); both are given here.
+                    localized(
+                        "ImportListRootFolderMultipleMissingRootsHealthCheckMessage",
+                        &[("rootFoldersInfo", info.clone()), ("rootFolderInfo", info)],
+                    )
+                },
                 Some("#import-list-missing-root-folder"),
             ),
         }

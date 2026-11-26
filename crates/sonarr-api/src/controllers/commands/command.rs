@@ -58,10 +58,7 @@ async fn resource_by_id(state: &AppState, id: i32) -> ApiResult<Value> {
     }
 }
 
-async fn get_by_id(
-    State(state): State<AppState>,
-    IdPath(id): IdPath,
-) -> ApiResult<ApiJson<Value>> {
+async fn get_by_id(State(state): State<AppState>, IdPath(id): IdPath) -> ApiResult<ApiJson<Value>> {
     Ok(ApiJson::ok(resource_by_id(&state, id).await?))
 }
 

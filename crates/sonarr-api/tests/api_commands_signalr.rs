@@ -80,7 +80,10 @@ async fn negotiate_requires_the_access_token() {
     let body: Value = res.json().await.unwrap();
     assert_eq!(body["negotiateVersion"], json!(1));
     assert!(body["connectionToken"].is_string());
-    assert_eq!(body["availableTransports"][0]["transport"], json!("WebSockets"));
+    assert_eq!(
+        body["availableTransports"][0]["transport"],
+        json!("WebSockets")
+    );
     assert_eq!(
         body["availableTransports"][0]["transferFormats"],
         json!(["Text", "Binary"])
@@ -127,9 +130,11 @@ async fn websocket_handshake_version_and_forwarded_events() {
         .insert("Accept-Encoding", "gzip, deflate, br".parse().unwrap());
     let (mut ws, _) = tokio_tungstenite::connect_async(request).await.unwrap();
 
-    ws.send(Message::Text("{\"protocol\":\"json\",\"version\":1}\u{1e}".into()))
-        .await
-        .unwrap();
+    ws.send(Message::Text(
+        "{\"protocol\":\"json\",\"version\":1}\u{1e}".into(),
+    ))
+    .await
+    .unwrap();
 
     let mut received = next_records(&mut ws).await;
     assert_eq!(received.remove(0), json!({}), "handshake response");
@@ -193,7 +198,10 @@ async fn websocket_handshake_version_and_forwarded_events() {
         }
     })
     .await;
-    assert!(closed.is_ok(), "server closes after the client's close message");
+    assert!(
+        closed.is_ok(),
+        "server closes after the client's close message"
+    );
 }
 
 #[tokio::test]
@@ -210,5 +218,8 @@ async fn unsupported_protocol_gets_an_error() {
     .await
     .unwrap();
     let records = next_records(&mut ws).await;
-    assert!(records[0]["error"].as_str().unwrap().contains("messagepack"));
+    assert!(records[0]["error"]
+        .as_str()
+        .unwrap()
+        .contains("messagepack"));
 }

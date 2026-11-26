@@ -216,11 +216,7 @@ impl TaskManager {
     /// matching task, then broadcasts a `system/task` sync.
     pub async fn on_command_executed(&self, command: &CommandModel) -> Result<(), CommandError> {
         if command.body.update_scheduled_task() {
-            if let Some(task) = self
-                .repo
-                .find_definition(&command.body.type_name())
-                .await?
-            {
+            if let Some(task) = self.repo.find_definition(&command.body.type_name()).await? {
                 tracing::trace!("Updating last run time for: {}", task.type_name);
                 let start = command.started_at.unwrap_or_else(|| self.clock.now());
                 self.repo

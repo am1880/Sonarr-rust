@@ -8,9 +8,9 @@ use chrono::{TimeDelta, TimeZone, Utc};
 use serde_json::json;
 use sonarr_core::app::{AppContext, ResourceAction};
 use sonarr_core::services::commands::{
-    catalog, command_resource_json, commands_equal, types, CommandBody, CommandError,
+    catalog, command_resource_json, commands_equal, types, Clock, CommandBody, CommandError,
     CommandModel, CommandPriority, CommandQueueManager, CommandResult, CommandRuntime,
-    Clock, CommandStatus, CommandTrigger, HandlerRegistry, ManualClock, TaskManager,
+    CommandStatus, CommandTrigger, HandlerRegistry, ManualClock, TaskManager,
 };
 use sonarr_db::repositories::providers::{CommandRepository, ScheduledTaskRepository};
 use sonarr_db::{Database, DbKind};
@@ -51,7 +51,10 @@ fn catalog_has_every_v4_command_with_upstream_type_names() {
 
 #[test]
 fn body_serialises_like_upstream() {
-    let b = body("RefreshSeries", json!({"name": "refreshSeries", "seriesId": 7}));
+    let b = body(
+        "RefreshSeries",
+        json!({"name": "refreshSeries", "seriesId": 7}),
+    );
     assert_eq!(
         b.to_json(),
         json!({
@@ -105,8 +108,14 @@ fn equality_follows_command_equality_comparer() {
     assert!(!commands_equal(&s1, &s2));
 
     // Bulk moves compare items by series id only.
-    let m1 = body("BulkMoveSeries", json!({"series": [{"seriesId": 1, "sourcePath": "/a"}], "destinationRootFolder": "/tv"}));
-    let m2 = body("BulkMoveSeries", json!({"series": [{"seriesId": 1, "sourcePath": "/b"}], "destinationRootFolder": "/tv"}));
+    let m1 = body(
+        "BulkMoveSeries",
+        json!({"series": [{"seriesId": 1, "sourcePath": "/a"}], "destinationRootFolder": "/tv"}),
+    );
+    let m2 = body(
+        "BulkMoveSeries",
+        json!({"series": [{"seriesId": 1, "sourcePath": "/b"}], "destinationRootFolder": "/tv"}),
+    );
     assert!(commands_equal(&m1, &m2));
 
     // Upstream quirk: the first property null on both sides ends as equal.
@@ -115,7 +124,10 @@ fn equality_follows_command_equality_comparer() {
     assert!(commands_equal(&r1, &r2));
     let d1 = body("DownloadedEpisodesScan", json!({"importMode": "move"}));
     let d2 = body("DownloadedEpisodesScan", json!({"importMode": "copy"}));
-    assert!(commands_equal(&d1, &d2), "null path == null path ends the comparison");
+    assert!(
+        commands_equal(&d1, &d2),
+        "null path == null path ends the comparison"
+    );
 }
 
 #[tokio::test]
@@ -125,11 +137,19 @@ async fn push_deduplicates_queued_commands_and_persists() {
     let mut events = ctx.events().subscribe();
 
     let first = queue
-        .push(body("RssSync", json!({})), CommandPriority::Normal, CommandTrigger::Manual)
+        .push(
+            body("RssSync", json!({})),
+            CommandPriority::Normal,
+            CommandTrigger::Manual,
+        )
         .await
         .unwrap();
     let second = queue
-        .push(body("RssSync", json!({})), CommandPriority::High, CommandTrigger::Scheduled)
+        .push(
+            body("RssSync", json!({})),
+            CommandPriority::High,
+            CommandTrigger::Scheduled,
+        )
         .await
         .unwrap();
     assert_eq!(first.id, second.id);
@@ -140,7 +160,10 @@ async fn push_deduplicates_queued_commands_and_persists() {
     assert_eq!(event.action, ResourceAction::Updated);
     assert_eq!(event.resource.unwrap()["status"], json!("queued"));
 
-    let rows = CommandRepository::new(ctx.main_db().pool()).all().await.unwrap();
+    let rows = CommandRepository::new(ctx.main_db().pool())
+        .all()
+        .await
+        .unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].name, "RssSync");
     assert_eq!(rows[0].trigger, 1);
@@ -180,7 +203,12 @@ async fn take_next_orders_by_priority_and_honours_exclusivity() {
     clock.advance(TimeDelta::seconds(1));
     let normal = push("ClearLog", json!({}), CommandPriority::Normal).await;
     clock.advance(TimeDelta::seconds(1));
-    let high = push("RefreshMonitoredDownloads", json!({}), CommandPriority::High).await;
+    let high = push(
+        "RefreshMonitoredDownloads",
+        json!({}),
+        CommandPriority::High,
+    )
+    .await;
 
     assert_eq!(queue.try_take_next().unwrap().id, high.id);
     assert_eq!(queue.try_take_next().unwrap().id, normal.id);
@@ -191,36 +219,66 @@ async fn take_next_orders_by_priority_and_honours_exclusivity() {
     let (ctx, _clock) = context().await;
     let queue = CommandQueueManager::for_context(&ctx);
     let running = queue
-        .push(body("ClearLog", json!({})), CommandPriority::Normal, CommandTrigger::Manual)
+        .push(
+            body("ClearLog", json!({})),
+            CommandPriority::Normal,
+            CommandTrigger::Manual,
+        )
         .await
         .unwrap();
     assert_eq!(queue.try_take_next().unwrap().id, running.id);
     let update = queue
-        .push(body("ApplicationUpdate", json!({})), CommandPriority::Normal, CommandTrigger::Manual)
+        .push(
+            body("ApplicationUpdate", json!({})),
+            CommandPriority::Normal,
+            CommandTrigger::Manual,
+        )
         .await
         .unwrap();
-    assert!(queue.try_take_next().is_none(), "exclusive waits for running commands");
+    assert!(
+        queue.try_take_next().is_none(),
+        "exclusive waits for running commands"
+    );
     queue.complete(running.id, None).await.unwrap();
     assert_eq!(queue.try_take_next().unwrap().id, update.id);
     queue
-        .push(body("CheckHealth", json!({})), CommandPriority::Normal, CommandTrigger::Manual)
+        .push(
+            body("CheckHealth", json!({})),
+            CommandPriority::Normal,
+            CommandTrigger::Manual,
+        )
         .await
         .unwrap();
-    assert!(queue.try_take_next().is_none(), "nothing runs beside an exclusive command");
+    assert!(
+        queue.try_take_next().is_none(),
+        "nothing runs beside an exclusive command"
+    );
 
     // A disk command running holds back other disk commands only.
     let (ctx, _clock) = context().await;
     let queue = CommandQueueManager::for_context(&ctx);
     queue
-        .push(body("RenameSeries", json!({"seriesIds": [1]})), CommandPriority::Normal, CommandTrigger::Manual)
+        .push(
+            body("RenameSeries", json!({"seriesIds": [1]})),
+            CommandPriority::Normal,
+            CommandTrigger::Manual,
+        )
         .await
         .unwrap();
     queue
-        .push(body("RenameSeries", json!({"seriesIds": [2]})), CommandPriority::Normal, CommandTrigger::Manual)
+        .push(
+            body("RenameSeries", json!({"seriesIds": [2]})),
+            CommandPriority::Normal,
+            CommandTrigger::Manual,
+        )
         .await
         .unwrap();
     let health = queue
-        .push(body("CheckHealth", json!({})), CommandPriority::Low, CommandTrigger::Manual)
+        .push(
+            body("CheckHealth", json!({})),
+            CommandPriority::Low,
+            CommandTrigger::Manual,
+        )
         .await
         .unwrap();
     assert_eq!(queue.try_take_next().unwrap().name, "RenameSeries");
@@ -233,24 +291,42 @@ async fn complete_fail_cancel_and_clean() {
     let (ctx, clock) = context().await;
     let queue = CommandQueueManager::for_context(&ctx);
     let a = queue
-        .push(body("ClearLog", json!({})), CommandPriority::Normal, CommandTrigger::Manual)
+        .push(
+            body("ClearLog", json!({})),
+            CommandPriority::Normal,
+            CommandTrigger::Manual,
+        )
         .await
         .unwrap();
     let b = queue
-        .push(body("ClearBlocklist", json!({})), CommandPriority::Normal, CommandTrigger::Manual)
+        .push(
+            body("ClearBlocklist", json!({})),
+            CommandPriority::Normal,
+            CommandTrigger::Manual,
+        )
         .await
         .unwrap();
     let c = queue
-        .push(body("ResetApiKey", json!({})), CommandPriority::Low, CommandTrigger::Manual)
+        .push(
+            body("ResetApiKey", json!({})),
+            CommandPriority::Low,
+            CommandTrigger::Manual,
+        )
         .await
         .unwrap();
 
     assert!(queue.cancel(c.id).is_ok());
-    assert!(matches!(queue.cancel(c.id), Err(CommandError::CannotCancel)));
+    assert!(matches!(
+        queue.cancel(c.id),
+        Err(CommandError::CannotCancel)
+    ));
 
     queue.try_take_next().unwrap();
     queue.start(a.id).await.unwrap();
-    assert!(matches!(queue.cancel(a.id), Err(CommandError::CannotCancel)));
+    assert!(matches!(
+        queue.cancel(a.id),
+        Err(CommandError::CannotCancel)
+    ));
     clock.advance(TimeDelta::seconds(3));
     let done = queue.complete(a.id, None).await.unwrap().unwrap();
     assert_eq!(done.status, CommandStatus::Completed);
@@ -262,7 +338,11 @@ async fn complete_fail_cancel_and_clean() {
     assert_eq!(json["stateChangeTime"], json["started"]);
 
     queue.try_take_next().unwrap();
-    let failed = queue.fail(b.id, "Boom", "boom details").await.unwrap().unwrap();
+    let failed = queue
+        .fail(b.id, "Boom", "boom details")
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(failed.status, CommandStatus::Failed);
     assert_eq!(failed.message.as_deref(), Some("Boom"));
 
@@ -289,11 +369,19 @@ async fn startup_orphans_started_and_requeues_queued() {
     let (ctx, _clock) = context().await;
     let queue = CommandQueueManager::for_context(&ctx);
     let a = queue
-        .push(body("ClearLog", json!({})), CommandPriority::Normal, CommandTrigger::Manual)
+        .push(
+            body("ClearLog", json!({})),
+            CommandPriority::Normal,
+            CommandTrigger::Manual,
+        )
         .await
         .unwrap();
     let b = queue
-        .push(body("RssSync", json!({})), CommandPriority::Normal, CommandTrigger::Manual)
+        .push(
+            body("RssSync", json!({})),
+            CommandPriority::Normal,
+            CommandTrigger::Manual,
+        )
         .await
         .unwrap();
     queue.try_take_next().unwrap();
@@ -377,7 +465,10 @@ async fn tasks_are_seeded_and_ticked_with_upstream_names() {
     // Seeding again keeps last execution times.
     clock.advance(TimeDelta::minutes(1));
     tasks.seed().await.unwrap();
-    assert_eq!(tasks.all().await.unwrap()[0].last_execution, all[0].last_execution);
+    assert_eq!(
+        tasks.all().await.unwrap()[0].last_execution,
+        all[0].last_execution
+    );
 }
 
 #[tokio::test]
@@ -413,28 +504,46 @@ async fn runtime_executes_commands_and_updates_tasks() {
     let queue = CommandQueueManager::for_context(&ctx);
     clock.advance(TimeDelta::minutes(20));
     let rss = queue
-        .push_named("RssSync", None, None, CommandPriority::Low, CommandTrigger::Scheduled)
+        .push_named(
+            "RssSync",
+            None,
+            None,
+            CommandPriority::Low,
+            CommandTrigger::Scheduled,
+        )
         .await
         .unwrap();
     let clear = queue
-        .push(body("ClearLog", json!({})), CommandPriority::Normal, CommandTrigger::Manual)
+        .push(
+            body("ClearLog", json!({})),
+            CommandPriority::Normal,
+            CommandTrigger::Manual,
+        )
         .await
         .unwrap();
     let missing = queue
-        .push(body("SeriesSearch", json!({"seriesId": 4})), CommandPriority::Normal, CommandTrigger::Manual)
+        .push(
+            body("SeriesSearch", json!({"seriesId": 4})),
+            CommandPriority::Normal,
+            CommandTrigger::Manual,
+        )
         .await
         .unwrap();
     let health = queue
-        .push(body("CheckHealth", json!({})), CommandPriority::Normal, CommandTrigger::Manual)
+        .push(
+            body("CheckHealth", json!({})),
+            CommandPriority::Normal,
+            CommandTrigger::Manual,
+        )
         .await
         .unwrap();
 
     let wait = async {
         loop {
             let done = [rss.id, clear.id, missing.id, health.id].iter().all(|id| {
-                queue
-                    .find(*id)
-                    .is_some_and(|c| matches!(c.status, CommandStatus::Completed | CommandStatus::Failed))
+                queue.find(*id).is_some_and(|c| {
+                    matches!(c.status, CommandStatus::Completed | CommandStatus::Failed)
+                })
             });
             if done {
                 break;
@@ -442,7 +551,9 @@ async fn runtime_executes_commands_and_updates_tasks() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     };
-    tokio::time::timeout(Duration::from_secs(5), wait).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(5), wait)
+        .await
+        .unwrap();
 
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     assert_eq!(queue.find(rss.id).unwrap().status, CommandStatus::Completed);
@@ -455,7 +566,10 @@ async fn runtime_executes_commands_and_updates_tasks() {
         missing.message.as_deref(),
         Some("SeriesSearch is not implemented yet")
     );
-    assert_eq!(queue.find(health.id).unwrap().status, CommandStatus::Completed);
+    assert_eq!(
+        queue.find(health.id).unwrap().status,
+        CommandStatus::Completed
+    );
 
     // The scheduled RSS run updated its task.
     let task = TaskManager::new(&ctx)

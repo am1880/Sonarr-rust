@@ -29,8 +29,11 @@ pub fn commands_equal(x: &CommandBody, y: &CommandBody) -> bool {
         }
         let equal = match (&xv, &yv) {
             (Value::Array(xs), Value::Array(ys)) => {
-                xs.iter().all(|a| ys.iter().any(|b| items_equal(property, a, b)))
-                    && ys.iter().all(|b| xs.iter().any(|a| items_equal(property, a, b)))
+                xs.iter()
+                    .all(|a| ys.iter().any(|b| items_equal(property, a, b)))
+                    && ys
+                        .iter()
+                        .all(|b| xs.iter().any(|a| items_equal(property, a, b)))
             }
             _ => xv == yv,
         };

@@ -16,7 +16,9 @@ use crate::app::{AppContext, ResourceAction, ResourceEvent};
 
 pub(crate) fn register(registry: &mut HandlerRegistry) {
     registry.register_fn("MessagingCleanup", |ctx, _command| async move {
-        CommandQueueManager::for_context(&ctx).clean_commands().await?;
+        CommandQueueManager::for_context(&ctx)
+            .clean_commands()
+            .await?;
         Ok(())
     });
     registry.register_fn("CheckHealth", |ctx, _command| async move {
@@ -26,7 +28,10 @@ pub(crate) fn register(registry: &mut HandlerRegistry) {
     registry.register_fn("Housekeeping", |ctx, _command| async move {
         housekeeping(&ctx).await
     });
-    registry.register_fn("Test", |ctx, command| async move { test(&ctx, &command).await });
+    registry.register_fn(
+        "Test",
+        |ctx, command| async move { test(&ctx, &command).await },
+    );
 }
 
 /// Without health checks ported, `CheckHealth` only tells clients to reload
@@ -257,8 +262,14 @@ pub async fn housekeeping(ctx: &AppContext) -> Result<(), CommandError> {
             cleanup_unavailable_pending_releases(ctx).await,
         ),
         ("CleanupUnusedTags", cleanup_unused_tags(ctx).await),
-        ("FixFutureProviderStatusTimes", fix_future_status_times(ctx).await),
-        ("FixFutureRunScheduledTasks", fix_future_run_scheduled_tasks(ctx).await),
+        (
+            "FixFutureProviderStatusTimes",
+            fix_future_status_times(ctx).await,
+        ),
+        (
+            "FixFutureRunScheduledTasks",
+            fix_future_run_scheduled_tasks(ctx).await,
+        ),
         ("TrimLogDatabase", trim_log_database(ctx).await),
     ];
     for (name, result) in steps {
@@ -281,7 +292,9 @@ fn now(ctx: &AppContext) -> chrono::DateTime<chrono::Utc> {
 /// `Fallback` (2).
 async fn cleanup_unavailable_pending_releases(ctx: &AppContext) -> Result<(), CommandError> {
     sqlx::query(r#"DELETE FROM "PendingReleases" WHERE "Added" < ? AND "Reason" IN (1, 2)"#)
-        .bind(sonarr_db::encoding::DbDateTime(now(ctx) - TimeDelta::days(14)))
+        .bind(sonarr_db::encoding::DbDateTime(
+            now(ctx) - TimeDelta::days(14),
+        ))
         .execute(ctx.main_db().pool())
         .await?;
     Ok(())
@@ -402,13 +415,11 @@ async fn fix_future_run_scheduled_tasks(ctx: &AppContext) -> Result<(), CommandE
         return Ok(());
     }
     let now = sonarr_db::encoding::DbDateTime(now(ctx));
-    sqlx::query(
-        r#"UPDATE "ScheduledTasks" SET "LastExecution" = ? WHERE "LastExecution" > ?"#,
-    )
-    .bind(now.clone())
-    .bind(now)
-    .execute(ctx.main_db().pool())
-    .await?;
+    sqlx::query(r#"UPDATE "ScheduledTasks" SET "LastExecution" = ? WHERE "LastExecution" > ?"#)
+        .bind(now)
+        .bind(now)
+        .execute(ctx.main_db().pool())
+        .await?;
     Ok(())
 }
 

@@ -216,7 +216,12 @@ impl CommandQueueManager {
         if let Some(found) = self.find(id) {
             return Ok(Some(found));
         }
-        Ok(self.repo.find(id.get()).await?.as_ref().map(CommandModel::from_row))
+        Ok(self
+            .repo
+            .find(id.get())
+            .await?
+            .as_ref()
+            .map(CommandModel::from_row))
     }
 
     /// A command from memory.
@@ -456,7 +461,12 @@ fn status_order(status: CommandStatus) -> (u8, i32) {
     }
 }
 
-fn finish(c: &mut CommandModel, status: CommandStatus, message: Option<String>, now: DateTime<Utc>) {
+fn finish(
+    c: &mut CommandModel,
+    status: CommandStatus,
+    message: Option<String>,
+    now: DateTime<Utc>,
+) {
     c.message = message;
     c.ended_at = Some(now);
     c.duration = Some(now - c.started_at.unwrap_or(now));

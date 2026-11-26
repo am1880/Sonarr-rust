@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use sonarr_api::resources::{CommandResource, TaskResource};
 use sonarr_api::{ApiConfig, AppState};
 use sonarr_core::app::AppContext;
-use sonarr_core::services::commands::{CommandRuntime, CommandStatus, CommandQueueManager};
+use sonarr_core::services::commands::{CommandQueueManager, CommandRuntime, CommandStatus};
 use sonarr_db::{Database, DbKind};
 use tower::ServiceExt;
 
@@ -25,7 +25,12 @@ async fn setup() -> (Router, AppContext) {
     (app, ctx)
 }
 
-async fn call(app: &Router, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Option<String>, Value) {
+async fn call(
+    app: &Router,
+    method: &str,
+    uri: &str,
+    body: Option<Value>,
+) -> (StatusCode, Option<String>, Value) {
     let mut req = Request::builder()
         .method(method)
         .uri(uri)
@@ -44,7 +49,9 @@ async fn call(app: &Router, method: &str, uri: &str, body: Option<Value>) -> (St
         .get("location")
         .and_then(|v| v.to_str().ok())
         .map(str::to_string);
-    let bytes = axum::body::to_bytes(res.into_body(), usize::MAX).await.unwrap();
+    let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json = if bytes.is_empty() {
         Value::Null
     } else {
@@ -66,7 +73,10 @@ async fn post_list_get_and_cancel_commands() {
     .await;
     assert_eq!(status, StatusCode::CREATED);
     let id = created["id"].as_i64().unwrap();
-    assert_eq!(location.as_deref(), Some(format!("/api/v3/command/{id}").as_str()));
+    assert_eq!(
+        location.as_deref(),
+        Some(format!("/api/v3/command/{id}").as_str())
+    );
     assert_eq!(created["name"], json!("RefreshSeries"));
     assert_eq!(created["commandName"], json!("Refresh Series"));
     assert_eq!(created["status"], json!("queued"));
@@ -106,7 +116,11 @@ async fn post_list_get_and_cancel_commands() {
     assert_eq!(status, StatusCode::OK);
     let list = list.as_array().unwrap();
     assert_eq!(list.len(), 2);
-    assert_eq!(list[0]["name"], json!("ManualImport"), "higher priority first");
+    assert_eq!(
+        list[0]["name"],
+        json!("ManualImport"),
+        "higher priority first"
+    );
 
     let (status, _, one) = call(&app, "GET", &format!("/api/v3/command/{id}"), None).await;
     assert_eq!(status, StatusCode::OK);
@@ -114,7 +128,10 @@ async fn post_list_get_and_cancel_commands() {
 
     let (status, _, missing) = call(&app, "GET", "/api/v3/command/999", None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!(missing["message"], json!("CommandModel with ID 999 does not exist"));
+    assert_eq!(
+        missing["message"],
+        json!("CommandModel with ID 999 does not exist")
+    );
 
     let (status, _, _) = call(&app, "DELETE", &format!("/api/v3/command/{id}"), None).await;
     assert_eq!(status, StatusCode::OK);
@@ -123,18 +140,36 @@ async fn post_list_get_and_cancel_commands() {
     assert_eq!(conflict["message"], json!("Unable to cancel task"));
 
     let queue = CommandQueueManager::for_context(&ctx);
-    assert!(queue.all().iter().all(|c| c.status == CommandStatus::Queued));
+    assert!(queue
+        .all()
+        .iter()
+        .all(|c| c.status == CommandStatus::Queued));
     assert_eq!(queue.all().len(), 1);
 }
 
 #[tokio::test]
 async fn invalid_commands_are_rejected() {
     let (app, _ctx) = setup().await;
-    let (status, _, body) = call(&app, "POST", "/api/v3/command", Some(json!({"name": "NoSuchThing"}))).await;
+    let (status, _, body) = call(
+        &app,
+        "POST",
+        "/api/v3/command",
+        Some(json!({"name": "NoSuchThing"})),
+    )
+    .await;
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
-    assert_eq!(body["message"], json!("Sequence contains no matching element"));
+    assert_eq!(
+        body["message"],
+        json!("Sequence contains no matching element")
+    );
 
-    let (status, _, body) = call(&app, "POST", "/api/v3/command", Some(json!({"seriesId": 1}))).await;
+    let (status, _, body) = call(
+        &app,
+        "POST",
+        "/api/v3/command",
+        Some(json!({"seriesId": 1})),
+    )
+    .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(body[0]["propertyName"], json!("Name"));
 
@@ -172,7 +207,13 @@ async fn task_list_matches_upstream() {
     );
     assert_eq!(rss.last_start_time.format("%Y").to_string(), "0001");
 
-    let (status, _, one) = call(&app, "GET", &format!("/api/v3/system/task/{}", rss.id), None).await;
+    let (status, _, one) = call(
+        &app,
+        "GET",
+        &format!("/api/v3/system/task/{}", rss.id),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(one["taskName"], json!("RssSync"));
     assert_eq!(one["lastStartTime"], json!("0001-01-01T00:00:00Z"));

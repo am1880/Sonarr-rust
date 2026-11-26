@@ -40,7 +40,9 @@ impl CommandSpec {
 
     /// Whether `property` (camelCase) is one of the class's own properties.
     pub fn has_field(&self, property: &str) -> bool {
-        self.declared.iter().any(|d| d.eq_ignore_ascii_case(property))
+        self.declared
+            .iter()
+            .any(|d| d.eq_ignore_ascii_case(property))
     }
 
     /// Own property names (without overridden base properties).
@@ -105,9 +107,7 @@ fn refresh_series_updates_task(body: &CommandBody) -> bool {
 }
 
 fn import_list_sync_updates_task(body: &CommandBody) -> bool {
-    body.fields
-        .get("definitionId")
-        .is_none_or(Value::is_null)
+    body.fields.get("definitionId").is_none_or(Value::is_null)
 }
 
 /// `BackupCommand.Type`: `scheduled` when the trigger is scheduled, else

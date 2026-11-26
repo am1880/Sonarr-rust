@@ -204,9 +204,12 @@ async fn serve_connection(
         return Ok(());
     };
     let first = handshake.split(RECORD_SEPARATOR).next().unwrap_or("");
-    let request: Value = serde_json::from_str(first)
-        .map_err(|e| ConnectionError::Handshake(e.to_string()))?;
-    let protocol = request.get("protocol").and_then(Value::as_str).unwrap_or("");
+    let request: Value =
+        serde_json::from_str(first).map_err(|e| ConnectionError::Handshake(e.to_string()))?;
+    let protocol = request
+        .get("protocol")
+        .and_then(Value::as_str)
+        .unwrap_or("");
     if protocol != "json" {
         let error = json!({ "error": format!("The protocol '{protocol}' is not supported.") });
         sink.send(Message::Text(record(&error).into())).await?;

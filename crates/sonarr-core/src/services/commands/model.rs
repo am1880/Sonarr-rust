@@ -185,7 +185,8 @@ impl CommandBody {
                 .unwrap_or_default()
                 .to_string(),
         };
-        let spec = catalog::find(&name).ok_or_else(|| CommandError::UnknownCommand(name.clone()))?;
+        let spec =
+            catalog::find(&name).ok_or_else(|| CommandError::UnknownCommand(name.clone()))?;
         Self::with_spec(spec, object)
     }
 
@@ -209,7 +210,10 @@ impl CommandBody {
         }
     }
 
-    fn with_spec(spec: &'static CommandSpec, object: &Map<String, Value>) -> Result<Self, CommandError> {
+    fn with_spec(
+        spec: &'static CommandSpec,
+        object: &Map<String, Value>,
+    ) -> Result<Self, CommandError> {
         let mut own = Map::new();
         for (key, value) in object {
             if is_base_property(key) {

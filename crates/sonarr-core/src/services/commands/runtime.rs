@@ -69,7 +69,11 @@ impl CommandRuntime {
             )));
         }
         if let Some(interval) = scheduler_interval {
-            tasks.push(tokio::spawn(scheduler(ctx.clone(), interval, stop.subscribe())));
+            tasks.push(tokio::spawn(scheduler(
+                ctx.clone(),
+                interval,
+                stop.subscribe(),
+            )));
         }
 
         let signal = stop.clone();

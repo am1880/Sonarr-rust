@@ -1,0 +1,49 @@
+---
+source: crates/sonarr-notify/tests/webhook_payloads.rs
+expression: "json(&builder().series_delete(&fixtures::series_delete()))"
+---
+{
+  "series": {
+    "id": 12,
+    "title": "The Office (US)",
+    "titleSlug": "the-office-us",
+    "path": "/tv/The Office (US)",
+    "tvdbId": 73244,
+    "tvMazeId": 526,
+    "tmdbId": 2316,
+    "imdbId": "tt0386676",
+    "malIds": [],
+    "aniListIds": [],
+    "type": "standard",
+    "year": 2005,
+    "genres": [
+      "Comedy",
+      "Sitcom"
+    ],
+    "images": [
+      {
+        "coverType": "poster",
+        "url": "/MediaCover/12/poster.jpg",
+        "remoteUrl": "https://artworks.thetvdb.com/poster.jpg"
+      },
+      {
+        "coverType": "fanart",
+        "url": "/MediaCover/12/fanart.jpg",
+        "remoteUrl": "https://artworks.thetvdb.com/fanart.jpg"
+      }
+    ],
+    "tags": [
+      "alpha",
+      "zeta"
+    ],
+    "originalLanguage": {
+      "id": 1,
+      "name": "English"
+    },
+    "originalCountry": "us"
+  },
+  "deletedFiles": true,
+  "eventType": "SeriesDelete",
+  "instanceName": "Sonarr",
+  "applicationUrl": "https://sonarr.example.com"
+}

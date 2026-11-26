@@ -1,0 +1,97 @@
+---
+source: crates/sonarr-notify/tests/webhook_payloads.rs
+expression: "json(&builder().manual_interaction_required(&fixtures::manual_interaction()))"
+---
+{
+  "series": {
+    "id": 12,
+    "title": "The Office (US)",
+    "titleSlug": "the-office-us",
+    "path": "/tv/The Office (US)",
+    "tvdbId": 73244,
+    "tvMazeId": 526,
+    "tmdbId": 2316,
+    "imdbId": "tt0386676",
+    "malIds": [],
+    "aniListIds": [],
+    "type": "standard",
+    "year": 2005,
+    "genres": [
+      "Comedy",
+      "Sitcom"
+    ],
+    "images": [
+      {
+        "coverType": "poster",
+        "url": "/MediaCover/12/poster.jpg",
+        "remoteUrl": "https://artworks.thetvdb.com/poster.jpg"
+      },
+      {
+        "coverType": "fanart",
+        "url": "/MediaCover/12/fanart.jpg",
+        "remoteUrl": "https://artworks.thetvdb.com/fanart.jpg"
+      }
+    ],
+    "tags": [
+      "alpha",
+      "zeta"
+    ],
+    "originalLanguage": {
+      "id": 1,
+      "name": "English"
+    },
+    "originalCountry": "us"
+  },
+  "episodes": [
+    {
+      "id": 101,
+      "episodeNumber": 1,
+      "seasonNumber": 2,
+      "title": "Episode 1",
+      "overview": "Overview 1",
+      "airDate": "2005-09-20",
+      "airDateUtc": "2005-09-21T01:00:00Z",
+      "seriesId": 12,
+      "tvdbId": 300001
+    }
+  ],
+  "downloadInfo": {
+    "quality": "WEBDL-1080p",
+    "qualityVersion": 2,
+    "title": "The.Office.US.S02E01.1080p.WEB-DL.PROPER-GRP",
+    "size": 1610612736
+  },
+  "downloadClient": "My SAB",
+  "downloadClientType": "SABnzbd",
+  "downloadId": "SABnzbd_nzo_abc",
+  "downloadStatus": "Warning",
+  "downloadStatusMessages": [
+    {
+      "title": "file.mkv",
+      "messages": [
+        "Unable to determine if file is a sample"
+      ]
+    }
+  ],
+  "customFormatInfo": {
+    "customFormats": [
+      {
+        "id": 3,
+        "name": "Proper"
+      }
+    ],
+    "customFormatScore": 10
+  },
+  "release": {
+    "releaseTitle": "The.Office.US.S02E01.1080p.WEB-DL.PROPER-GRP",
+    "indexer": "NZBgeek",
+    "size": 1610612736,
+    "indexerFlags": [
+      "Freeleech"
+    ],
+    "releaseType": "singleEpisode"
+  },
+  "eventType": "ManualInteractionRequired",
+  "instanceName": "Sonarr",
+  "applicationUrl": "https://sonarr.example.com"
+}

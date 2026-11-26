@@ -1,0 +1,12 @@
+---
+source: crates/sonarr-notify/tests/webhook_payloads.rs
+expression: "json(&builder().health(&fixtures::health()))"
+---
+{
+  "level": "warning",
+  "message": "Indexers unavailable due to failures: NZBgeek",
+  "type": "IndexerStatusCheck",
+  "wikiUrl": "https://wiki.servarr.com/sonarr/system#indexers-are-unavailable-due-to-failures",
+  "eventType": "Health",
+  "instanceName": "Sonarr"
+}

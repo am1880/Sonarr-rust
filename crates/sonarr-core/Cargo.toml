@@ -16,7 +16,7 @@ tracing.workspace = true
 tokio.workspace = true
 async-trait.workspace = true
 regex.workspace = true
-fancy-regex = "0.20.2"
+fancy-regex.workspace = true
 
 [dev-dependencies]
 tokio.workspace = true

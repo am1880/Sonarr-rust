@@ -1,18 +1,11 @@
 import React from 'react';
-import { useLanguages } from 'Language/useLanguages';
-import FilterBuilderRowValue, {
-  FilterBuilderRowValueProps,
-} from './FilterBuilderRowValue';
+import { useSelector } from 'react-redux';
+import createLanguagesSelector from 'Store/Selectors/createLanguagesSelector';
+import FilterBuilderRowValue from './FilterBuilderRowValue';
+import FilterBuilderRowValueProps from './FilterBuilderRowValueProps';
 
-type LanguageFilterBuilderRowValueProps<T> = Omit<
-  FilterBuilderRowValueProps<T, number, string>,
-  'tagList'
->;
-
-function LanguageFilterBuilderRowValue<T>(
-  props: LanguageFilterBuilderRowValueProps<T>
-) {
-  const { data: items = [] } = useLanguages();
+function LanguageFilterBuilderRowValue(props: FilterBuilderRowValueProps) {
+  const { items } = useSelector(createLanguagesSelector());
 
   return <FilterBuilderRowValue {...props} tagList={items} />;
 }

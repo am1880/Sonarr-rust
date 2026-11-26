@@ -1,5 +1,7 @@
-import React, { useCallback, useMemo, useState } from 'react';
-import { SelectProvider, useSelect } from 'App/Select/SelectContext';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { createSelector } from 'reselect';
+import EpisodesAppState from 'App/State/EpisodesAppState';
 import TextInput from 'Components/Form/TextInput';
 import Button from 'Components/Link/Button';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
@@ -11,19 +13,22 @@ import Scroller from 'Components/Scroller/Scroller';
 import Table from 'Components/Table/Table';
 import TableBody from 'Components/Table/TableBody';
 import Episode from 'Episode/Episode';
-import {
-  setEpisodeSelectionSort,
-  useEpisodeSelectionOptions,
-} from 'Episode/episodeSelectionOptionsStore';
-import useEpisodes from 'Episode/useEpisodes';
+import useSelectState from 'Helpers/Hooks/useSelectState';
 import { kinds, scrollDirections } from 'Helpers/Props';
 import { SortDirection } from 'Helpers/Props/sortDirections';
+import {
+  clearEpisodes,
+  fetchEpisodes,
+  setEpisodesSort,
+} from 'Store/Actions/episodeSelectionActions';
+import createClientSideCollectionSelector from 'Store/Selectors/createClientSideCollectionSelector';
 import { CheckInputChanged, InputChanged } from 'typings/inputs';
-import clientSideFilterAndSort from 'Utilities/Filter/clientSideFilterAndSort';
+import { SelectStateInputProps } from 'typings/props';
 import getErrorMessage from 'Utilities/Object/getErrorMessage';
 import translate from 'Utilities/String/translate';
+import getSelectedIds from 'Utilities/Table/getSelectedIds';
 import SelectEpisodeRow from './SelectEpisodeRow';
-import styles from './SelectEpisodeModalContent.module.css';
+import styles from './SelectEpisodeModalContent.css';
 
 const columns = [
   {
@@ -44,6 +49,15 @@ const columns = [
   },
 ];
 
+function episodesSelector() {
+  return createSelector(
+    createClientSideCollectionSelector('episodeSelection'),
+    (episodes: EpisodesAppState) => {
+      return episodes;
+    }
+  );
+}
+
 export interface SelectedEpisode {
   id: number;
   episodes: Episode[];
@@ -52,7 +66,7 @@ export interface SelectedEpisode {
 interface SelectEpisodeModalContentProps {
   selectedIds: number[] | string[];
   seriesId?: number;
-  seasonNumbers?: number[];
+  seasonNumber?: number;
   selectedDetails?: string;
   isAnime: boolean;
   modalTitle: string;
@@ -60,32 +74,11 @@ interface SelectEpisodeModalContentProps {
   onModalClose(): unknown;
 }
 
-function useSelectableEpisodes(
-  seriesId: number | undefined,
-  seasonNumbers: number[] = []
-) {
-  const isMultiSeason = seasonNumbers.length > 1;
-
-  const result = useEpisodes({
-    seriesId,
-    seasonNumber: isMultiSeason ? undefined : seasonNumbers[0],
-    isSelection: true,
-  });
-
-  const data = useMemo(() => {
-    return isMultiSeason
-      ? result.data.filter((e) => seasonNumbers.includes(e.seasonNumber))
-      : result.data;
-  }, [result.data, isMultiSeason, seasonNumbers]);
-
-  return { ...result, data };
-}
-
-function SelectEpisodeModalContentInner(props: SelectEpisodeModalContentProps) {
+function SelectEpisodeModalContent(props: SelectEpisodeModalContentProps) {
   const {
     selectedIds,
     seriesId,
-    seasonNumbers,
+    seasonNumber,
     selectedDetails,
     isAnime,
     modalTitle,
@@ -94,27 +87,17 @@ function SelectEpisodeModalContentInner(props: SelectEpisodeModalContentProps) {
   } = props;
 
   const [filter, setFilter] = useState('');
+  const [selectState, setSelectState] = useSelectState();
 
-  const { isFetching, isFetched, data, error } = useSelectableEpisodes(
-    seriesId,
-    seasonNumbers
-  );
-  const isMultiSeason = (seasonNumbers?.length ?? 0) > 1;
-
-  const { sortKey, sortDirection } = useEpisodeSelectionOptions();
-
-  const {
-    allSelected,
-    allUnselected,
-    selectedCount: selectedEpisodesCount,
-    getSelectedIds,
-    selectAll,
-    unselectAll,
-  } = useSelect<Episode>();
+  const { allSelected, allUnselected, selectedState } = selectState;
+  const { isFetching, isPopulated, items, error, sortKey, sortDirection } =
+    useSelector(episodesSelector());
+  const dispatch = useDispatch();
 
   const filterEpisodeNumber = parseInt(filter);
   const errorMessage = getErrorMessage(error, translate('EpisodesLoadError'));
   const selectedCount = selectedIds.length;
+  const selectedEpisodesCount = getSelectedIds(selectedState).length;
   const selectionIsValid =
     selectedEpisodesCount > 0 && selectedEpisodesCount % selectedCount === 0;
 
@@ -127,29 +110,40 @@ function SelectEpisodeModalContentInner(props: SelectEpisodeModalContentProps) {
 
   const onSelectAllChange = useCallback(
     ({ value }: CheckInputChanged) => {
-      if (value) {
-        selectAll();
-      } else {
-        unselectAll();
-      }
+      setSelectState({ type: value ? 'selectAll' : 'unselectAll', items });
     },
-    [selectAll, unselectAll]
+    [items, setSelectState]
+  );
+
+  const onSelectedChange = useCallback(
+    ({ id, value, shiftKey = false }: SelectStateInputProps) => {
+      setSelectState({
+        type: 'toggleSelected',
+        items,
+        id,
+        isSelected: value,
+        shiftKey,
+      });
+    },
+    [items, setSelectState]
   );
 
   const onSortPress = useCallback(
-    (newSortKey: string, newSortDirection?: SortDirection) => {
-      setEpisodeSelectionSort({
-        sortKey: newSortKey,
-        sortDirection: newSortDirection,
-      });
+    (newSortKey: string, newSortDirection: SortDirection) => {
+      dispatch(
+        setEpisodesSort({
+          sortKey: newSortKey,
+          sortDirection: newSortDirection,
+        })
+      );
     },
-    []
+    [dispatch]
   );
 
   const onEpisodesSelectWrapper = useCallback(() => {
-    const episodeIds: number[] = getSelectedIds();
+    const episodeIds: number[] = getSelectedIds(selectedState);
 
-    const selectedEpisodes = data.reduce((acc: Episode[], item) => {
+    const selectedEpisodes = items.reduce((acc: Episode[], item) => {
       if (episodeIds.indexOf(item.id) > -1) {
         acc.push(item);
       }
@@ -176,7 +170,19 @@ function SelectEpisodeModalContentInner(props: SelectEpisodeModalContentProps) {
     });
 
     onEpisodesSelect(mappedEpisodes);
-  }, [selectedIds, data, getSelectedIds, onEpisodesSelect]);
+  }, [selectedIds, items, selectedState, onEpisodesSelect]);
+
+  useEffect(
+    () => {
+      dispatch(fetchEpisodes({ seriesId, seasonNumber }));
+
+      return () => {
+        dispatch(clearEpisodes());
+      };
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
 
   let details = selectedDetails;
 
@@ -186,17 +192,6 @@ function SelectEpisodeModalContentInner(props: SelectEpisodeModalContentProps) {
         ? translate('CountSelectedFiles', { selectedCount })
         : translate('CountSelectedFile', { selectedCount });
   }
-
-  const items = useMemo(() => {
-    const { data: sorted } = clientSideFilterAndSort<Episode>(data, {
-      sortKey,
-      sortDirection,
-    });
-
-    return isMultiSeason
-      ? [...sorted].sort((a, b) => a.seasonNumber - b.seasonNumber)
-      : sorted;
-  }, [data, sortKey, sortDirection, isMultiSeason]);
 
   return (
     <ModalContent onModalClose={onModalClose}>
@@ -222,7 +217,7 @@ function SelectEpisodeModalContentInner(props: SelectEpisodeModalContentProps) {
 
           {error ? <div>{errorMessage}</div> : null}
 
-          {isFetched && !!items.length ? (
+          {isPopulated && !!items.length ? (
             <Table
               columns={columns}
               selectAll={true}
@@ -240,15 +235,13 @@ function SelectEpisodeModalContentInner(props: SelectEpisodeModalContentProps) {
                     <SelectEpisodeRow
                       key={item.id}
                       id={item.id}
-                      seasonNumber={
-                        isMultiSeason ? item.seasonNumber : undefined
-                      }
                       episodeNumber={item.episodeNumber}
                       absoluteEpisodeNumber={item.absoluteEpisodeNumber}
                       title={item.title}
                       airDate={item.airDate}
                       isAnime={isAnime}
-                      unverifiedSceneNumbering={item.unverifiedSceneNumbering}
+                      isSelected={selectedState[item.id]}
+                      onSelectedChange={onSelectedChange}
                     />
                   ) : null;
                 })}
@@ -256,7 +249,7 @@ function SelectEpisodeModalContentInner(props: SelectEpisodeModalContentProps) {
             </Table>
           ) : null}
 
-          {isFetched && !data.length
+          {isPopulated && !items.length
             ? translate('NoEpisodesFoundForSelectedSeason')
             : null}
         </Scroller>
@@ -278,16 +271,6 @@ function SelectEpisodeModalContentInner(props: SelectEpisodeModalContentProps) {
         </div>
       </ModalFooter>
     </ModalContent>
-  );
-}
-
-function SelectEpisodeModalContent(props: SelectEpisodeModalContentProps) {
-  const { data } = useSelectableEpisodes(props.seriesId, props.seasonNumbers);
-
-  return (
-    <SelectProvider items={data}>
-      <SelectEpisodeModalContentInner {...props} />
-    </SelectProvider>
   );
 }
 

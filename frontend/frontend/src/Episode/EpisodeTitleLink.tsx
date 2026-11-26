@@ -1,16 +1,17 @@
 import React, { useCallback, useState } from 'react';
 import Link from 'Components/Link/Link';
 import EpisodeDetailsModal from 'Episode/EpisodeDetailsModal';
-import { EpisodeEntity } from 'Episode/useEpisode';
+import { EpisodeEntities } from 'Episode/useEpisode';
 import FinaleType from './FinaleType';
-import styles from './EpisodeTitleLink.module.css';
+import styles from './EpisodeTitleLink.css';
 
 interface EpisodeTitleLinkProps {
   episodeId: number;
   seriesId: number;
-  episodeEntity: EpisodeEntity;
+  episodeEntity: EpisodeEntities;
   episodeTitle: string;
   finaleType?: string;
+  showOpenSeriesButton: boolean;
 }
 
 function EpisodeTitleLink(props: EpisodeTitleLinkProps) {

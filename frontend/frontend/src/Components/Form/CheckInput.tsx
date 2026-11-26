@@ -4,23 +4,20 @@ import Icon from 'Components/Icon';
 import { icons } from 'Helpers/Props';
 import { Kind } from 'Helpers/Props/kinds';
 import { CheckInputChanged } from 'typings/inputs';
-import { useFormInputGroup } from './FormInputGroupContext';
 import FormInputHelpText from './FormInputHelpText';
-import styles from './CheckInput.module.css';
+import styles from './CheckInput.css';
 
 interface ChangeEvent<T = Element> extends SyntheticEvent<T, MouseEvent> {
   target: EventTarget & T;
 }
 
-export interface CheckInputProps {
-  id?: string;
-  ariaLabel?: string;
+interface CheckInputProps {
   className?: string;
   containerClassName?: string;
   name: string;
   checkedValue?: boolean;
   uncheckedValue?: boolean;
-  value?: string | boolean | null;
+  value?: string | boolean;
   helpText?: string;
   helpTextWarning?: string;
   isDisabled?: boolean;
@@ -29,10 +26,7 @@ export interface CheckInputProps {
 }
 
 function CheckInput(props: CheckInputProps) {
-  const formInputGroup = useFormInputGroup();
   const {
-    id,
-    ariaLabel,
     className = styles.input,
     containerClassName = styles.container,
     name,
@@ -51,6 +45,7 @@ function CheckInput(props: CheckInputProps) {
   const isChecked = value === checkedValue;
   const isUnchecked = value === uncheckedValue;
   const isIndeterminate = !isChecked && !isUnchecked;
+  const isCheckClass: keyof typeof styles = `${kind}IsChecked`;
 
   const toggleChecked = useCallback(
     (checked: boolean, shiftKey: boolean) => {
@@ -70,10 +65,6 @@ function CheckInput(props: CheckInputProps) {
   const handleClick = useCallback(
     (event: SyntheticEvent<HTMLElement, MouseEvent>) => {
       if (isDisabled) {
-        return;
-      }
-
-      if (event.target === inputRef.current) {
         return;
       }
 
@@ -112,11 +103,7 @@ function CheckInput(props: CheckInputProps) {
           ref={inputRef}
           className={styles.checkbox}
           type="checkbox"
-          id={id}
           name={name}
-          aria-label={ariaLabel}
-          aria-describedby={formInputGroup?.describedBy}
-          aria-invalid={formInputGroup?.hasError || undefined}
           checked={isChecked}
           disabled={isDisabled}
           onChange={handleChange}
@@ -125,7 +112,7 @@ function CheckInput(props: CheckInputProps) {
         <div
           className={classNames(
             className,
-            isChecked ? styles[kind] : styles.isNotChecked,
+            isChecked ? styles[isCheckClass] : styles.isNotChecked,
             isIndeterminate && styles.isIndeterminate,
             isDisabled && styles.isDisabled
           )}

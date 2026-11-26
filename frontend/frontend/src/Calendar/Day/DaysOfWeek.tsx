@@ -1,17 +1,16 @@
-import moment from 'moment-timezone';
+import moment from 'moment';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useCalendarOption } from 'Calendar/calendarOptionsStore';
+import { useSelector } from 'react-redux';
+import AppState from 'App/State/AppState';
 import * as calendarViews from 'Calendar/calendarViews';
-import { useCalendarDates } from 'Calendar/useCalendar';
-import { useUiSettingsValues } from 'Settings/UI/useUiSettings';
+import createUISettingsSelector from 'Store/Selectors/createUISettingsSelector';
 import DayOfWeek from './DayOfWeek';
-import styles from './DaysOfWeek.module.css';
+import styles from './DaysOfWeek.css';
 
 function DaysOfWeek() {
-  const view = useCalendarOption('view');
-  const dates = useCalendarDates();
+  const { dates, view } = useSelector((state: AppState) => state.calendar);
   const { calendarWeekColumnHeader, shortDateFormat, showRelativeDates } =
-    useUiSettingsValues();
+    useSelector(createUISettingsSelector());
 
   const updateTimeout = useRef<ReturnType<typeof setTimeout>>();
   const [todaysDate, setTodaysDate] = useState(
@@ -39,11 +38,9 @@ function DaysOfWeek() {
     return null;
   }
 
-  const headerDates = view === calendarViews.MONTH ? dates.slice(0, 7) : dates;
-
   return (
-    <div className={styles.daysOfWeek} aria-hidden={true}>
-      {headerDates.map((date) => {
+    <div className={styles.daysOfWeek}>
+      {dates.map((date) => {
         return (
           <DayOfWeek
             key={date}

@@ -1,6 +1,8 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import CommandNames from 'Commands/CommandNames';
-import { useExecuteCommand } from 'Commands/useCommands';
+import { useDispatch, useSelector } from 'react-redux';
+import { createSelector } from 'reselect';
+import AppState from 'App/State/AppState';
+import * as commandNames from 'Commands/commandNames';
 import PathInput from 'Components/Form/PathInput';
 import Icon from 'Components/Icon';
 import Button from 'Components/Link/Button';
@@ -8,48 +10,39 @@ import ModalBody from 'Components/Modal/ModalBody';
 import ModalContent from 'Components/Modal/ModalContent';
 import ModalFooter from 'Components/Modal/ModalFooter';
 import ModalHeader from 'Components/Modal/ModalHeader';
-import Column from 'Components/Table/Column';
 import Table from 'Components/Table/Table';
 import TableBody from 'Components/Table/TableBody';
 import { icons, kinds, sizes } from 'Helpers/Props';
-import {
-  addRecentFolder,
-  useFavoriteFolders,
-  useRecentFolders,
-} from 'InteractiveImport/interactiveImportFoldersStore';
+import { executeCommand } from 'Store/Actions/commandActions';
+import { addRecentFolder } from 'Store/Actions/interactiveImportActions';
 import translate from 'Utilities/String/translate';
 import FavoriteFolderRow from './FavoriteFolderRow';
 import RecentFolderRow from './RecentFolderRow';
-import styles from './InteractiveImportSelectFolderModalContent.module.css';
+import styles from './InteractiveImportSelectFolderModalContent.css';
 
-const favoriteFoldersColumns: Column[] = [
+const favoriteFoldersColumns = [
   {
     name: 'folder',
     label: () => translate('Folder'),
-    isVisible: true,
   },
   {
     name: 'actions',
     label: '',
-    isVisible: true,
   },
 ];
 
-const recentFoldersColumns: Column[] = [
+const recentFoldersColumns = [
   {
     name: 'folder',
     label: () => translate('Folder'),
-    isVisible: true,
   },
   {
     name: 'lastUsed',
     label: () => translate('LastUsed'),
-    isVisible: true,
   },
   {
     name: 'actions',
     label: '',
-    isVisible: true,
   },
 ];
 
@@ -64,10 +57,18 @@ function InteractiveImportSelectFolderModalContent(
 ) {
   const { modalTitle, onFolderSelect, onModalClose } = props;
   const [folder, setFolder] = useState('');
-  const executeCommand = useExecuteCommand();
-
-  const favoriteFolders = useFavoriteFolders();
-  const recentFolders = useRecentFolders();
+  const dispatch = useDispatch();
+  const { favoriteFolders, recentFolders } = useSelector(
+    createSelector(
+      (state: AppState) => state.interactiveImport,
+      (interactiveImport) => {
+        return {
+          favoriteFolders: interactiveImport.favoriteFolders,
+          recentFolders: interactiveImport.recentFolders,
+        };
+      }
+    )
+  );
 
   const favoriteFolderMap = useMemo(() => {
     return new Map(favoriteFolders.map((f) => [f.folder, f]));
@@ -88,20 +89,22 @@ function InteractiveImportSelectFolderModalContent(
   );
 
   const onQuickImportPress = useCallback(() => {
-    addRecentFolder(folder);
+    dispatch(addRecentFolder({ folder }));
 
-    executeCommand({
-      name: CommandNames.DownloadedEpisodesScan,
-      path: folder,
-    });
+    dispatch(
+      executeCommand({
+        name: commandNames.DOWNLOADED_EPISODES_SCAN,
+        path: folder,
+      })
+    );
 
     onModalClose();
-  }, [folder, onModalClose, executeCommand]);
+  }, [folder, onModalClose, dispatch]);
 
   const onInteractiveImportPress = useCallback(() => {
-    addRecentFolder(folder);
+    dispatch(addRecentFolder({ folder }));
     onFolderSelect(folder);
-  }, [folder, onFolderSelect]);
+  }, [folder, onFolderSelect, dispatch]);
 
   return (
     <ModalContent onModalClose={onModalClose}>
@@ -170,7 +173,7 @@ function InteractiveImportSelectFolderModalContent(
           <div className={styles.buttonContainer}>
             <Button
               className={styles.button}
-              kind={kinds.WARNING}
+              kind={kinds.PRIMARY}
               size={sizes.LARGE}
               isDisabled={!folder}
               onPress={onQuickImportPress}

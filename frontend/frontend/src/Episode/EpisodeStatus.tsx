@@ -1,51 +1,47 @@
 import React from 'react';
-import { useQueueItemForEpisode } from 'Activity/Queue/Details/QueueDetailsProvider';
+import { useSelector } from 'react-redux';
 import QueueDetails from 'Activity/Queue/QueueDetails';
 import Icon from 'Components/Icon';
 import ProgressBar from 'Components/ProgressBar';
-import StatusIndicator from 'Components/StatusIndicator';
-import useEpisode, { EpisodeEntity } from 'Episode/useEpisode';
-import { useEpisodeFile } from 'EpisodeFile/EpisodeFileProvider';
+import Episode from 'Episode/Episode';
+import useEpisode, { EpisodeEntities } from 'Episode/useEpisode';
+import useEpisodeFile from 'EpisodeFile/useEpisodeFile';
 import { icons, kinds, sizes } from 'Helpers/Props';
+import { createQueueItemSelectorForHook } from 'Store/Selectors/createQueueItemSelector';
 import isBefore from 'Utilities/Date/isBefore';
 import translate from 'Utilities/String/translate';
 import EpisodeQuality from './EpisodeQuality';
-import styles from './EpisodeStatus.module.css';
+import styles from './EpisodeStatus.css';
 
 interface EpisodeStatusProps {
   episodeId: number;
-  episodeEntity?: EpisodeEntity;
-  episodeFileId: number | undefined;
+  episodeEntity?: EpisodeEntities;
+  episodeFileId: number;
 }
 
-function EpisodeStatus({
-  episodeId,
-  episodeEntity = 'episodes',
-  episodeFileId,
-}: EpisodeStatusProps) {
-  const episode = useEpisode(episodeId, episodeEntity);
-  const queueItem = useQueueItemForEpisode(episodeId);
+function EpisodeStatus(props: EpisodeStatusProps) {
+  const { episodeId, episodeEntity = 'episodes', episodeFileId } = props;
+
+  const {
+    airDateUtc,
+    monitored,
+    grabbed = false,
+  } = useEpisode(episodeId, episodeEntity) as Episode;
+
+  const queueItem = useSelector(createQueueItemSelectorForHook(episodeId));
   const episodeFile = useEpisodeFile(episodeFileId);
 
-  const { airDateUtc, grabbed, monitored } = episode || {};
   const hasEpisodeFile = !!episodeFile;
   const isQueued = !!queueItem;
   const hasAired = isBefore(airDateUtc);
 
-  if (!episode) {
-    return null;
-  }
-
   if (isQueued) {
-    const { sizeLeft, size } = queueItem;
+    const { sizeleft, size } = queueItem;
 
-    const progress = size ? 100 - (sizeLeft / size) * 100 : 0;
+    const progress = size ? 100 - (sizeleft / size) * 100 : 0;
 
     return (
-      <StatusIndicator
-        className={styles.center}
-        label={translate('EpisodeIsDownloading')}
-      >
+      <div className={styles.center}>
         <QueueDetails
           {...queueItem}
           progressBar={
@@ -56,73 +52,72 @@ function EpisodeStatus({
             />
           }
         />
-      </StatusIndicator>
+      </div>
     );
   }
 
   if (grabbed) {
-    const label = translate('EpisodeIsDownloading');
-
     return (
-      <StatusIndicator className={styles.center} label={label} title={label}>
-        <Icon name={icons.DOWNLOADING} />
-      </StatusIndicator>
+      <div className={styles.center}>
+        <Icon
+          name={icons.DOWNLOADING}
+          title={translate('EpisodeIsDownloading')}
+        />
+      </div>
     );
   }
 
   if (hasEpisodeFile) {
     const quality = episodeFile.quality;
     const isCutoffNotMet = episodeFile.qualityCutoffNotMet;
-    const label = translate('EpisodeDownloaded');
 
     return (
-      <StatusIndicator className={styles.center} label={label}>
+      <div className={styles.center}>
         <EpisodeQuality
           quality={quality}
           size={episodeFile.size}
           isCutoffNotMet={isCutoffNotMet}
-          title={label}
+          title={translate('EpisodeDownloaded')}
         />
-      </StatusIndicator>
+      </div>
     );
   }
 
   if (!airDateUtc) {
-    const label = translate('Tba');
-
     return (
-      <StatusIndicator className={styles.center} label={label} title={label}>
-        <Icon name={icons.TBA} />
-      </StatusIndicator>
+      <div className={styles.center}>
+        <Icon name={icons.TBA} title={translate('Tba')} />
+      </div>
     );
   }
 
   if (!monitored) {
-    const label = translate('EpisodeIsNotMonitored');
-
     return (
-      <StatusIndicator className={styles.center} label={label} title={label}>
-        <Icon name={icons.MONITORED} kind={kinds.DISABLED} />
-      </StatusIndicator>
+      <div className={styles.center}>
+        <Icon
+          name={icons.UNMONITORED}
+          kind={kinds.DISABLED}
+          title={translate('EpisodeIsNotMonitored')}
+        />
+      </div>
     );
   }
 
   if (hasAired) {
-    const label = translate('EpisodeMissingFromDisk');
-
     return (
-      <StatusIndicator className={styles.center} label={label} title={label}>
-        <Icon name={icons.MISSING} />
-      </StatusIndicator>
+      <div className={styles.center}>
+        <Icon
+          name={icons.MISSING}
+          title={translate('EpisodeMissingFromDisk')}
+        />
+      </div>
     );
   }
 
-  const label = translate('EpisodeHasNotAired');
-
   return (
-    <StatusIndicator className={styles.center} label={label} title={label}>
-      <Icon name={icons.NOT_AIRED} />
-    </StatusIndicator>
+    <div className={styles.center}>
+      <Icon name={icons.NOT_AIRED} title={translate('EpisodeHasNotAired')} />
+    </div>
   );
 }
 

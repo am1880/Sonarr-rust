@@ -1,13 +1,12 @@
 /* eslint-disable no-bitwise */
+import PropTypes from 'prop-types';
 import React, { SyntheticEvent } from 'react';
 import { InputChanged } from 'typings/inputs';
 import translate from 'Utilities/String/translate';
-import EnhancedSelectInput, {
-  EnhancedSelectInputValue,
-} from './EnhancedSelectInput';
-import styles from './UMaskInput.module.css';
+import EnhancedSelectInput from './EnhancedSelectInput';
+import styles from './UMaskInput.css';
 
-const umaskOptions: EnhancedSelectInputValue<string>[] = [
+const umaskOptions = [
   {
     key: '755',
     get value() {
@@ -55,7 +54,6 @@ function formatPermissions(permissions: number) {
   for (let i = 0; i < 9; i++) {
     const bit = (permissions & (1 << i)) !== 0;
     let digit = bit ? 'xwr'[i % 3] : '-';
-
     if (i === 6 && hasSetUID) {
       digit = bit ? 's' : 'S';
     } else if (i === 3 && hasSetGID) {
@@ -63,15 +61,13 @@ function formatPermissions(permissions: number) {
     } else if (i === 0 && hasSticky) {
       digit = bit ? 't' : 'T';
     }
-
     result = digit + result;
   }
 
   return result;
 }
 
-export interface UMaskInputProps {
-  id?: string;
+interface UMaskInputProps {
   name: string;
   value: string;
   hasError?: boolean;
@@ -81,7 +77,7 @@ export interface UMaskInputProps {
   onBlur?: (event: SyntheticEvent) => void;
 }
 
-function UMaskInput({ id, name, value, onChange }: UMaskInputProps) {
+function UMaskInput({ name, value, onChange }: UMaskInputProps) {
   const valueNum = parseInt(value, 8);
   const umaskNum = 0o777 & ~valueNum;
   const umask = umaskNum.toString(8).padStart(4, '0');
@@ -100,7 +96,6 @@ function UMaskInput({ id, name, value, onChange }: UMaskInputProps) {
       <div className={styles.inputWrapper}>
         <div className={styles.inputUnitWrapper}>
           <EnhancedSelectInput
-            id={id}
             name={name}
             value={value}
             values={values}
@@ -133,5 +128,15 @@ function UMaskInput({ id, name, value, onChange }: UMaskInputProps) {
     </div>
   );
 }
+
+UMaskInput.propTypes = {
+  name: PropTypes.string.isRequired,
+  value: PropTypes.string.isRequired,
+  hasError: PropTypes.bool,
+  hasWarning: PropTypes.bool,
+  onChange: PropTypes.func.isRequired,
+  onFocus: PropTypes.func,
+  onBlur: PropTypes.func,
+};
 
 export default UMaskInput;

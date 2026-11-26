@@ -5,7 +5,7 @@ import translate from 'Utilities/String/translate';
 import EnhancedSelectInputOption, {
   EnhancedSelectInputOptionProps,
 } from './EnhancedSelectInputOption';
-import styles from './RootFolderSelectInputOption.module.css';
+import styles from './RootFolderSelectInputOption.css';
 
 interface RootFolderSelectInputOptionProps
   extends EnhancedSelectInputOptionProps {
@@ -18,16 +18,18 @@ interface RootFolderSelectInputOptionProps
   isWindows?: boolean;
 }
 
-function RootFolderSelectInputOption({
-  id,
-  value,
-  freeSpace,
-  isMissing,
-  seriesFolder,
-  isMobile,
-  isWindows,
-  ...otherProps
-}: RootFolderSelectInputOptionProps) {
+function RootFolderSelectInputOption(props: RootFolderSelectInputOptionProps) {
+  const {
+    id,
+    value,
+    freeSpace,
+    isMissing,
+    seriesFolder,
+    isMobile,
+    isWindows,
+    ...otherProps
+  } = props;
+
   const slashCharacter = isWindows ? '\\' : '/';
 
   return (

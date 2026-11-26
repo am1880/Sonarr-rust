@@ -1,14 +1,15 @@
 import React from 'react';
+import { CustomFilter } from 'App/State/AppState';
 import FilterMenu from 'Components/Menu/FilterMenu';
-import { CustomFilter, Filter } from 'Filters/Filter';
+import { align } from 'Helpers/Props';
 import SeriesIndexFilterModal from 'Series/Index/SeriesIndexFilterModal';
 
 interface SeriesIndexFilterMenuProps {
   selectedFilterKey: string | number;
-  filters: Filter[];
+  filters: object[];
   customFilters: CustomFilter[];
   isDisabled: boolean;
-  onFilterSelect: (filter: number | string) => void;
+  onFilterSelect(filterName: string): unknown;
 }
 
 function SeriesIndexFilterMenu(props: SeriesIndexFilterMenuProps) {
@@ -22,7 +23,7 @@ function SeriesIndexFilterMenu(props: SeriesIndexFilterMenuProps) {
 
   return (
     <FilterMenu
-      alignMenu="right"
+      alignMenu={align.RIGHT}
       isDisabled={isDisabled}
       selectedFilterKey={selectedFilterKey}
       filters={filters}
@@ -32,5 +33,9 @@ function SeriesIndexFilterMenu(props: SeriesIndexFilterMenuProps) {
     />
   );
 }
+
+SeriesIndexFilterMenu.defaultProps = {
+  showCustomFilters: false,
+};
 
 export default SeriesIndexFilterMenu;

@@ -8,11 +8,7 @@ interface TextTag extends TagBase {
   name: string;
 }
 
-export interface TextTagInputProps
-  extends Omit<
-    TagInputProps<TextTag>,
-    'tags' | 'tagList' | 'onTagAdd' | 'onTagDelete'
-  > {
+interface TextTagInputProps extends TagInputProps<TextTag> {
   name: string;
   value: string | string[];
   onChange: (change: InputChanged<string[]>) => unknown;

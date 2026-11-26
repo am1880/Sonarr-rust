@@ -1,6 +1,6 @@
 import Language from 'Language/Language';
 import { QualityModel } from 'Quality/Quality';
-import { CustomFormat } from 'Settings/CustomFormats/CustomFormats/useCustomFormats';
+import CustomFormat from './CustomFormat';
 
 export type HistoryEventType =
   | 'grabbed'
@@ -36,8 +36,6 @@ export interface GrabbedHistoryData {
 
 export interface DownloadFailedHistory {
   message: string;
-  indexer?: string;
-  source?: string;
 }
 
 export interface DownloadFolderImportedHistory {
@@ -46,13 +44,11 @@ export interface DownloadFolderImportedHistory {
   downloadClientName: string;
   droppedPath: string;
   importedPath: string;
-  size: string;
 }
 
 export interface EpisodeFileDeletedHistory {
   customFormatScore?: string;
   reason: 'Manual' | 'MissingFromDisk' | 'Upgrade';
-  size: string;
 }
 
 export interface EpisodeFileRenamedHistory {

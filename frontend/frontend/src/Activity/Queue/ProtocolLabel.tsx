@@ -1,21 +1,16 @@
 import React from 'react';
-import Label, { LabelProps } from 'Components/Label';
+import Label from 'Components/Label';
 import DownloadProtocol from 'DownloadClient/DownloadProtocol';
-import styles from './ProtocolLabel.module.css';
+import styles from './ProtocolLabel.css';
 
-interface ProtocolLabelProps
-  extends Omit<LabelProps, 'children' | 'className'> {
+interface ProtocolLabelProps {
   protocol: DownloadProtocol;
 }
 
-function ProtocolLabel({ protocol, ...otherProps }: ProtocolLabelProps) {
+function ProtocolLabel({ protocol }: ProtocolLabelProps) {
   const protocolName = protocol === 'usenet' ? 'nzb' : protocol;
 
-  return (
-    <Label className={styles[protocol]} {...otherProps}>
-      <span className={styles.text}>{protocolName}</span>
-    </Label>
-  );
+  return <Label className={styles[protocol]}>{protocolName}</Label>;
 }
 
 export default ProtocolLabel;

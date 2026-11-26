@@ -1,24 +1,18 @@
 import React, { useCallback, useState } from 'react';
-import { useSelect } from 'App/Select/SelectContext';
-import FormInput from 'Components/Form/FormInput';
-import FormInputHelpText from 'Components/Form/FormInputHelpText';
+import FormGroup from 'Components/Form/FormGroup';
+import FormInputGroup from 'Components/Form/FormInputGroup';
 import FormLabel from 'Components/Form/FormLabel';
-import FormRow from 'Components/Form/FormRow';
-import { EnhancedSelectInputValue } from 'Components/Form/Select/EnhancedSelectInput';
 import Button from 'Components/Link/Button';
 import ModalBody from 'Components/Modal/ModalBody';
 import ModalContent from 'Components/Modal/ModalContent';
 import ModalFooter from 'Components/Modal/ModalFooter';
 import ModalHeader from 'Components/Modal/ModalHeader';
 import { inputTypes } from 'Helpers/Props';
-import Language from 'Language/Language';
 import MoveSeriesModal from 'Series/MoveSeries/MoveSeriesModal';
-import { InputChanged } from 'typings/inputs';
 import translate from 'Utilities/String/translate';
-import styles from './EditSeriesModalContent.module.css';
+import styles from './EditSeriesModalContent.css';
 
 interface SavePayload {
-  language?: Language;
   monitored?: boolean;
   monitorNewItems?: string;
   qualityProfileId?: number;
@@ -28,14 +22,15 @@ interface SavePayload {
   moveFiles?: boolean;
 }
 
-export interface EditSeriesModalContentProps {
+interface EditSeriesModalContentProps {
+  seriesIds: number[];
   onSavePress(payload: object): void;
   onModalClose(): void;
 }
 
 const NO_CHANGE = 'noChange';
 
-const monitoredOptions: EnhancedSelectInputValue<string>[] = [
+const monitoredOptions = [
   {
     key: NO_CHANGE,
     get value() {
@@ -57,7 +52,7 @@ const monitoredOptions: EnhancedSelectInputValue<string>[] = [
   },
 ];
 
-const seasonFolderOptions: EnhancedSelectInputValue<string>[] = [
+const seasonFolderOptions = [
   {
     key: NO_CHANGE,
     get value() {
@@ -80,9 +75,8 @@ const seasonFolderOptions: EnhancedSelectInputValue<string>[] = [
 ];
 
 function EditSeriesModalContent(props: EditSeriesModalContentProps) {
-  const { onSavePress, onModalClose } = props;
+  const { seriesIds, onSavePress, onModalClose } = props;
 
-  const [language, setLanguage] = useState<Language | string>(NO_CHANGE);
   const [monitored, setMonitored] = useState(NO_CHANGE);
   const [monitorNewItems, setMonitorNewItems] = useState(NO_CHANGE);
   const [qualityProfileId, setQualityProfileId] = useState<string | number>(
@@ -92,17 +86,11 @@ function EditSeriesModalContent(props: EditSeriesModalContentProps) {
   const [seasonFolder, setSeasonFolder] = useState(NO_CHANGE);
   const [rootFolderPath, setRootFolderPath] = useState(NO_CHANGE);
   const [isConfirmMoveModalOpen, setIsConfirmMoveModalOpen] = useState(false);
-  const { selectedCount } = useSelect();
 
   const save = useCallback(
     (moveFiles: boolean) => {
       let hasChanges = false;
       const payload: SavePayload = {};
-
-      if (language !== NO_CHANGE) {
-        hasChanges = true;
-        payload.language = language as Language;
-      }
 
       if (monitored !== NO_CHANGE) {
         hasChanges = true;
@@ -142,7 +130,6 @@ function EditSeriesModalContent(props: EditSeriesModalContentProps) {
       onModalClose();
     },
     [
-      language,
       monitored,
       monitorNewItems,
       qualityProfileId,
@@ -155,28 +142,25 @@ function EditSeriesModalContent(props: EditSeriesModalContentProps) {
   );
 
   const onInputChange = useCallback(
-    ({ name, value }: InputChanged) => {
+    ({ name, value }: { name: string; value: string }) => {
       switch (name) {
-        case 'language':
-          setLanguage(value as Language);
-          break;
         case 'monitored':
-          setMonitored(value as string);
+          setMonitored(value);
           break;
         case 'monitorNewItems':
-          setMonitorNewItems(value as string);
+          setMonitorNewItems(value);
           break;
         case 'qualityProfileId':
-          setQualityProfileId(value as string);
+          setQualityProfileId(value);
           break;
         case 'seriesType':
-          setSeriesType(value as string);
+          setSeriesType(value);
           break;
         case 'seasonFolder':
-          setSeasonFolder(value as string);
+          setSeasonFolder(value);
           break;
         case 'rootFolderPath':
-          setRootFolderPath(value as string);
+          setRootFolderPath(value);
           break;
         default:
           console.warn('EditSeriesModalContent Unknown Input');
@@ -207,40 +191,29 @@ function EditSeriesModalContent(props: EditSeriesModalContentProps) {
     save(true);
   }, [setIsConfirmMoveModalOpen, save]);
 
+  const selectedCount = seriesIds.length;
+
   return (
     <ModalContent onModalClose={onModalClose}>
       <ModalHeader>{translate('EditSelectedSeries')}</ModalHeader>
+
       <ModalBody>
-        <FormRow>
-          <FormLabel>{translate('Language')}</FormLabel>
-
-          <FormInputHelpText text={translate('SeriesLanguageHelpText')} />
-          <FormInput
-            type={inputTypes.LANGUAGE_SELECT}
-            name="language"
-            value={language}
-            includeNoChange={true}
-            includeNoChangeDisabled={false}
-            onChange={onInputChange}
-          />
-        </FormRow>
-
-        <FormRow>
+        <FormGroup>
           <FormLabel>{translate('Monitored')}</FormLabel>
 
-          <FormInput
+          <FormInputGroup
             type={inputTypes.SELECT}
             name="monitored"
             value={monitored}
             values={monitoredOptions}
             onChange={onInputChange}
           />
-        </FormRow>
+        </FormGroup>
 
-        <FormRow>
+        <FormGroup>
           <FormLabel>{translate('MonitorNewItems')}</FormLabel>
 
-          <FormInput
+          <FormInputGroup
             type={inputTypes.MONITOR_NEW_ITEMS_SELECT}
             name="monitorNewItems"
             value={monitorNewItems}
@@ -248,12 +221,12 @@ function EditSeriesModalContent(props: EditSeriesModalContentProps) {
             includeNoChangeDisabled={false}
             onChange={onInputChange}
           />
-        </FormRow>
+        </FormGroup>
 
-        <FormRow>
+        <FormGroup>
           <FormLabel>{translate('QualityProfile')}</FormLabel>
 
-          <FormInput
+          <FormInputGroup
             type={inputTypes.QUALITY_PROFILE_SELECT}
             name="qualityProfileId"
             value={qualityProfileId}
@@ -261,53 +234,56 @@ function EditSeriesModalContent(props: EditSeriesModalContentProps) {
             includeNoChangeDisabled={false}
             onChange={onInputChange}
           />
-        </FormRow>
+        </FormGroup>
 
-        <FormRow>
+        <FormGroup>
           <FormLabel>{translate('SeriesType')}</FormLabel>
-          <FormInputHelpText text={translate('SeriesTypesHelpText')} />
-          <FormInput
+
+          <FormInputGroup
             type={inputTypes.SERIES_TYPE_SELECT}
             name="seriesType"
             value={seriesType}
             includeNoChange={true}
             includeNoChangeDisabled={false}
+            helpText={translate('SeriesTypesHelpText')}
             onChange={onInputChange}
           />
-        </FormRow>
+        </FormGroup>
 
-        <FormRow>
+        <FormGroup>
           <FormLabel>{translate('SeasonFolder')}</FormLabel>
 
-          <FormInput
+          <FormInputGroup
             type={inputTypes.SELECT}
             name="seasonFolder"
             value={seasonFolder}
             values={seasonFolderOptions}
             onChange={onInputChange}
           />
-        </FormRow>
+        </FormGroup>
 
-        <FormRow>
+        <FormGroup>
           <FormLabel>{translate('RootFolder')}</FormLabel>
-          <FormInputHelpText text={translate('SeriesEditRootFolderHelpText')} />
-          <FormInput
+
+          <FormInputGroup
             type={inputTypes.ROOT_FOLDER_SELECT}
             name="rootFolderPath"
             value={rootFolderPath}
             includeNoChange={true}
             includeNoChangeDisabled={false}
             selectedValueOptions={{ includeFreeSpace: false }}
+            helpText={translate('SeriesEditRootFolderHelpText')}
             onChange={onInputChange}
           />
-        </FormRow>
+        </FormGroup>
       </ModalBody>
+
       <ModalFooter className={styles.modalFooter}>
         <div className={styles.selected}>
           {translate('CountSeriesSelected', { count: selectedCount })}
         </div>
 
-        <div className={styles.buttons}>
+        <div>
           <Button onPress={onModalClose}>{translate('Cancel')}</Button>
 
           <Button onPress={onSavePressWrapper}>
@@ -315,6 +291,7 @@ function EditSeriesModalContent(props: EditSeriesModalContentProps) {
           </Button>
         </div>
       </ModalFooter>
+
       <MoveSeriesModal
         isOpen={isConfirmMoveModalOpen}
         destinationRootFolder={rootFolderPath}

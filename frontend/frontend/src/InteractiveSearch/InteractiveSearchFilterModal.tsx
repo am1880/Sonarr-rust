@@ -1,40 +1,65 @@
 import React, { useCallback } from 'react';
-import { SetFilter } from 'Components/Filter/Filter';
-import FilterModal, { FilterModalProps } from 'Components/Filter/FilterModal';
-import InteractiveSearchPayload from './InteractiveSearchPayload';
+import { useDispatch, useSelector } from 'react-redux';
+import { createSelector } from 'reselect';
+import AppState from 'App/State/AppState';
+import FilterModal from 'Components/Filter/FilterModal';
+import InteractiveSearchType from 'InteractiveSearch/InteractiveSearchType';
 import {
-  getSelectedFilterKeyOption,
-  setReleaseOption,
-} from './releaseOptionsStore';
-import useReleases, { FILTER_BUILDER, Release } from './useReleases';
+  setEpisodeReleasesFilter,
+  setSeasonReleasesFilter,
+} from 'Store/Actions/releaseActions';
 
-interface InteractiveSearchFilterModalProps extends FilterModalProps<Release> {
-  searchPayload: InteractiveSearchPayload;
+function createReleasesSelector() {
+  return createSelector(
+    (state: AppState) => state.releases.items,
+    (releases) => {
+      return releases;
+    }
+  );
+}
+
+function createFilterBuilderPropsSelector() {
+  return createSelector(
+    (state: AppState) => state.releases.filterBuilderProps,
+    (filterBuilderProps) => {
+      return filterBuilderProps;
+    }
+  );
+}
+
+interface InteractiveSearchFilterModalProps {
+  isOpen: boolean;
+  type: InteractiveSearchType;
 }
 
 export default function InteractiveSearchFilterModal({
-  searchPayload,
+  type,
   ...otherProps
 }: InteractiveSearchFilterModalProps) {
-  const { data } = useReleases(searchPayload);
+  const sectionItems = useSelector(createReleasesSelector());
+  const filterBuilderProps = useSelector(createFilterBuilderPropsSelector());
+  const customFilterType = 'releases';
 
-  const handleFilterSelect = useCallback(
-    (selectedFilter: SetFilter) => {
-      setReleaseOption(
-        getSelectedFilterKeyOption(searchPayload),
-        selectedFilter.selectedFilterKey
-      );
+  const dispatch = useDispatch();
+
+  const dispatchSetFilter = useCallback(
+    (payload: unknown) => {
+      const action =
+        type === 'episode' ? setEpisodeReleasesFilter : setSeasonReleasesFilter;
+
+      dispatch(action(payload));
     },
-    [searchPayload]
+    [type, dispatch]
   );
 
   return (
     <FilterModal
+      // TODO: Don't spread all the props
       {...otherProps}
-      sectionItems={data}
-      filterBuilderProps={FILTER_BUILDER}
-      customFilterType="releases"
-      dispatchSetFilter={handleFilterSelect}
+      sectionItems={sectionItems}
+      filterBuilderProps={filterBuilderProps}
+      customFilterType={customFilterType}
+      dispatchSetFilter={dispatchSetFilter}
     />
   );
 }

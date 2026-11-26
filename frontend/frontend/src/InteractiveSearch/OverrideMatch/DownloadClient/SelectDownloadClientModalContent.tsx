@@ -1,4 +1,5 @@
 import React from 'react';
+import { useSelector } from 'react-redux';
 import Alert from 'Components/Alert';
 import Form from 'Components/Form/Form';
 import Button from 'Components/Link/Button';
@@ -9,7 +10,7 @@ import ModalFooter from 'Components/Modal/ModalFooter';
 import ModalHeader from 'Components/Modal/ModalHeader';
 import DownloadProtocol from 'DownloadClient/DownloadProtocol';
 import { kinds } from 'Helpers/Props';
-import { useEnabledDownloadClients } from 'Settings/DownloadClients/DownloadClients/useDownloadClients';
+import createEnabledDownloadClientsSelector from 'Store/Selectors/createEnabledDownloadClientsSelector';
 import translate from 'Utilities/String/translate';
 import SelectDownloadClientRow from './SelectDownloadClientRow';
 
@@ -25,8 +26,9 @@ function SelectDownloadClientModalContent(
 ) {
   const { modalTitle, protocol, onDownloadClientSelect, onModalClose } = props;
 
-  const { isFetching, isFetched, error, data } =
-    useEnabledDownloadClients(protocol);
+  const { isFetching, isPopulated, error, items } = useSelector(
+    createEnabledDownloadClientsSelector(protocol)
+  );
 
   return (
     <ModalContent onModalClose={onModalClose}>
@@ -43,9 +45,9 @@ function SelectDownloadClientModalContent(
           </Alert>
         ) : null}
 
-        {isFetched && !error ? (
+        {isPopulated && !error ? (
           <Form>
-            {data.map((downloadClient) => {
+            {items.map((downloadClient) => {
               const { id, name, priority } = downloadClient;
 
               return (

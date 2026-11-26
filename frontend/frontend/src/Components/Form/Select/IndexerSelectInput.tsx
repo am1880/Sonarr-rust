@@ -1,45 +1,70 @@
-import React, { useMemo } from 'react';
-import { useSortedIndexers } from 'Settings/Indexers/useIndexers';
+import React, { useEffect } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { createSelector } from 'reselect';
+import AppState from 'App/State/AppState';
+import { fetchIndexers } from 'Store/Actions/settingsActions';
 import { EnhancedSelectInputChanged } from 'typings/inputs';
+import sortByProp from 'Utilities/Array/sortByProp';
 import translate from 'Utilities/String/translate';
 import EnhancedSelectInput from './EnhancedSelectInput';
 
-export interface IndexerSelectInputProps {
-  id?: string;
+function createIndexersSelector(includeAny: boolean) {
+  return createSelector(
+    (state: AppState) => state.settings.indexers,
+    (indexers) => {
+      const { isFetching, isPopulated, error, items } = indexers;
+
+      const values = items.sort(sortByProp('name')).map((indexer) => {
+        return {
+          key: indexer.id,
+          value: indexer.name,
+        };
+      });
+
+      if (includeAny) {
+        values.unshift({
+          key: 0,
+          value: `(${translate('Any')})`,
+        });
+      }
+
+      return {
+        isFetching,
+        isPopulated,
+        error,
+        values,
+      };
+    }
+  );
+}
+
+interface IndexerSelectInputConnectorProps {
   name: string;
-  value: number | number[];
+  value: number;
   includeAny?: boolean;
-  onChange: (change: EnhancedSelectInputChanged<number | number[]>) => void;
+  values: object[];
+  onChange: (change: EnhancedSelectInputChanged<number>) => void;
 }
 
 function IndexerSelectInput({
-  id,
   name,
   value,
   includeAny = false,
   onChange,
-}: IndexerSelectInputProps) {
-  const { isFetching, data } = useSortedIndexers();
+}: IndexerSelectInputConnectorProps) {
+  const dispatch = useDispatch();
+  const { isFetching, isPopulated, values } = useSelector(
+    createIndexersSelector(includeAny)
+  );
 
-  const values = useMemo(() => {
-    const indexerOptions = data.map((indexer) => ({
-      key: indexer.id,
-      value: indexer.name,
-    }));
-
-    if (includeAny) {
-      indexerOptions.unshift({
-        key: 0,
-        value: `(${translate('Any')})`,
-      });
+  useEffect(() => {
+    if (!isPopulated) {
+      dispatch(fetchIndexers());
     }
-
-    return indexerOptions;
-  }, [data, includeAny]);
+  }, [isPopulated, dispatch]);
 
   return (
     <EnhancedSelectInput
-      id={id}
       name={name}
       value={value}
       isFetching={isFetching}
@@ -48,5 +73,9 @@ function IndexerSelectInput({
     />
   );
 }
+
+IndexerSelectInput.defaultProps = {
+  includeAny: false,
+};
 
 export default IndexerSelectInput;

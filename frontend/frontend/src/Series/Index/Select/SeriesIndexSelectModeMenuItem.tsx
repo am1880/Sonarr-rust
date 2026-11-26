@@ -1,11 +1,11 @@
+import { IconDefinition } from '@fortawesome/fontawesome-common-types';
 import React, { useCallback } from 'react';
-import { useSelect } from 'App/Select/SelectContext';
-import { IconName } from 'Components/Icon';
+import { useSelect } from 'App/SelectContext';
 import PageToolbarOverflowMenuItem from 'Components/Page/Toolbar/PageToolbarOverflowMenuItem';
 
 interface SeriesIndexSelectModeMenuItemProps {
   label: string;
-  iconName: IconName;
+  iconName: IconDefinition;
   isSelectMode: boolean;
   onPress: () => void;
 }
@@ -14,15 +14,17 @@ function SeriesIndexSelectModeMenuItem(
   props: SeriesIndexSelectModeMenuItemProps
 ) {
   const { label, iconName, isSelectMode, onPress } = props;
-  const { unselectAll } = useSelect();
+  const [, selectDispatch] = useSelect();
 
   const onPressWrapper = useCallback(() => {
     if (isSelectMode) {
-      unselectAll();
+      selectDispatch({
+        type: 'reset',
+      });
     }
 
     onPress();
-  }, [isSelectMode, onPress, unselectAll]);
+  }, [isSelectMode, onPress, selectDispatch]);
 
   return (
     <PageToolbarOverflowMenuItem

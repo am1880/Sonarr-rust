@@ -1,11 +1,11 @@
 import React from 'react';
 import Modal from 'Components/Modal/Modal';
-import OrganizeSeriesModalContent, {
-  OrganizeSeriesModalContentProps,
-} from './OrganizeSeriesModalContent';
+import OrganizeSeriesModalContent from './OrganizeSeriesModalContent';
 
-interface OrganizeSeriesModalProps extends OrganizeSeriesModalContentProps {
+interface OrganizeSeriesModalProps {
   isOpen: boolean;
+  seriesIds: number[];
+  onModalClose: () => void;
 }
 
 function OrganizeSeriesModal(props: OrganizeSeriesModalProps) {

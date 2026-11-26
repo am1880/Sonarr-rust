@@ -1,81 +1,69 @@
-import { useQueryClient } from '@tanstack/react-query';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useDispatch } from 'react-redux';
 import { Tab, TabList, TabPanel, Tabs } from 'react-tabs';
-import { EpisodeQueueDetailsProvider } from 'Activity/Queue/Details/QueueDetailsProvider';
-import Label from 'Components/Label';
-import Link from 'Components/Link/Link';
+import Button from 'Components/Link/Button';
 import ModalBody from 'Components/Modal/ModalBody';
 import ModalContent from 'Components/Modal/ModalContent';
+import ModalFooter from 'Components/Modal/ModalFooter';
 import ModalHeader from 'Components/Modal/ModalHeader';
-import SpinnerIcon from 'Components/SpinnerIcon';
+import MonitorToggleButton from 'Components/MonitorToggleButton';
 import Episode from 'Episode/Episode';
 import EpisodeDetailsTab from 'Episode/EpisodeDetailsTab';
 import episodeEntities from 'Episode/episodeEntities';
-import EpisodeStatusLabel from 'Episode/EpisodeStatusLabel';
-import useEpisode, {
-  EpisodeEntity,
-  getQueryKey,
-  useToggleEpisodesMonitored,
-} from 'Episode/useEpisode';
-import { icons, kinds, sizes } from 'Helpers/Props';
-import InteractiveSearchFilters from 'InteractiveSearch/InteractiveSearchFilters';
-import {
-  hasFetchedReleases,
-  useClearReleasesOnUnmount,
-} from 'InteractiveSearch/useReleases';
+import useEpisode, { EpisodeEntities } from 'Episode/useEpisode';
 import Series from 'Series/Series';
-import { useSingleSeries } from 'Series/useSeries';
-import getSeriesPath from 'Utilities/Series/getSeriesPath';
+import useSeries from 'Series/useSeries';
+import { toggleEpisodeMonitored } from 'Store/Actions/episodeActions';
+import {
+  cancelFetchReleases,
+  clearReleases,
+} from 'Store/Actions/releaseActions';
 import translate from 'Utilities/String/translate';
 import EpisodeHistory from './History/EpisodeHistory';
 import EpisodeSearch from './Search/EpisodeSearch';
 import SeasonEpisodeNumber from './SeasonEpisodeNumber';
 import EpisodeSummary from './Summary/EpisodeSummary';
-import styles from './EpisodeDetailsModalContent.module.css';
+import styles from './EpisodeDetailsModalContent.css';
 
 const TABS: EpisodeDetailsTab[] = ['details', 'history', 'search'];
 
 export interface EpisodeDetailsModalContentProps {
   episodeId: number;
-  episodeEntity: EpisodeEntity;
+  episodeEntity: EpisodeEntities;
   seriesId: number;
   episodeTitle: string;
+  isSaving?: boolean;
+  showOpenSeriesButton?: boolean;
   selectedTab?: EpisodeDetailsTab;
   startInteractiveSearch?: boolean;
   onTabChange(isSearch: boolean): void;
   onModalClose(): void;
 }
 
-function EpisodeDetailsModalContent({
-  episodeId,
-  episodeEntity = episodeEntities.EPISODES,
-  seriesId,
-  episodeTitle,
-  startInteractiveSearch = false,
-  selectedTab = 'details',
-  onTabChange,
-  onModalClose,
-}: EpisodeDetailsModalContentProps) {
+function EpisodeDetailsModalContent(props: EpisodeDetailsModalContentProps) {
+  const {
+    episodeId,
+    episodeEntity = episodeEntities.EPISODES,
+    seriesId,
+    episodeTitle,
+    isSaving = false,
+    showOpenSeriesButton = false,
+    startInteractiveSearch = false,
+    selectedTab = 'details',
+    onTabChange,
+    onModalClose,
+  } = props;
+
+  const dispatch = useDispatch();
+
   const [currentlySelectedTab, setCurrentlySelectedTab] = useState(selectedTab);
-  const modalBodyRef = useRef<HTMLDivElement>(null);
-  const [filter, setFilter] = useState('');
-
-  const queryClient = useQueryClient();
-
-  const [isInteractiveSearchOpen, setIsInteractiveSearchOpen] = useState(
-    () =>
-      startInteractiveSearch || hasFetchedReleases(queryClient, { episodeId })
-  );
 
   const {
     title: seriesTitle,
     titleSlug,
     monitored: seriesMonitored,
     seriesType,
-    runtime,
-  } = useSingleSeries(seriesId) as Series;
-
-  const episode = useEpisode(episodeId, episodeEntity) as Episode;
+  } = useSeries(seriesId) as Series;
 
   const {
     episodeFileId,
@@ -84,13 +72,7 @@ function EpisodeDetailsModalContent({
     absoluteEpisodeNumber,
     airDate,
     monitored,
-  } = episode;
-
-  const { toggleEpisodesMonitored, isToggling } = useToggleEpisodesMonitored(
-    getQueryKey(episodeEntity)!
-  );
-
-  useClearReleasesOnUnmount({ episodeId });
+  } = useEpisode(episodeId, episodeEntity) as Episode;
 
   const handleTabSelect = useCallback(
     (selectedIndex: number) => {
@@ -101,134 +83,77 @@ function EpisodeDetailsModalContent({
     [onTabChange]
   );
 
-  const handleMonitorEpisodePress = useCallback(() => {
-    toggleEpisodesMonitored({
-      episodeIds: [episodeId],
-      monitored: !monitored,
-    });
-  }, [episodeId, monitored, toggleEpisodesMonitored]);
+  const handleMonitorEpisodePress = useCallback(
+    (monitored: boolean) => {
+      dispatch(
+        toggleEpisodeMonitored({
+          episodeEntity,
+          episodeId,
+          monitored,
+        })
+      );
+    },
+    [episodeEntity, episodeId, dispatch]
+  );
 
-  const canToggleMonitored = seriesMonitored || monitored;
+  useEffect(() => {
+    return () => {
+      // Clear pending releases here, so we can reshow the search
+      // results even after switching tabs.
+      dispatch(cancelFetchReleases());
+      dispatch(clearReleases());
+    };
+  }, [dispatch]);
 
-  let monitorTitle = translate('ToggleMonitoredSeriesUnmonitored');
-
-  if (canToggleMonitored) {
-    monitorTitle = monitored
-      ? translate('ToggleMonitoredToUnmonitored')
-      : translate('ToggleUnmonitoredToMonitored');
-  }
-
-  const queueEpisodeIds = useMemo(() => [episodeId], [episodeId]);
-
-  const searchPayload = useMemo(() => ({ episodeId }), [episodeId]);
-
-  const handleInteractiveSearchPress = useCallback(() => {
-    setIsInteractiveSearchOpen(true);
-  }, []);
-
-  const seriesLink = getSeriesPath({ id: seriesId, titleSlug });
+  const seriesLink = `/series/${titleSlug}`;
 
   return (
     <ModalContent onModalClose={onModalClose}>
-      <ModalHeader className={styles.header}>
-        <div className={styles.scope}>
-          <Link
-            className={styles.scopeSeries}
-            to={seriesLink}
-            onPress={onModalClose}
-          >
-            {seriesTitle}
-          </Link>
+      <ModalHeader>
+        <MonitorToggleButton
+          monitored={monitored}
+          size={18}
+          isDisabled={!seriesMonitored}
+          isSaving={isSaving}
+          onPress={handleMonitorEpisodePress}
+        />
 
-          <span className={styles.scopeSeparator}>/</span>
+        <span className={styles.seriesTitle}>{seriesTitle}</span>
 
-          <span className={styles.scopeEpisode}>
-            <SeasonEpisodeNumber
-              seasonNumber={seasonNumber}
-              episodeNumber={episodeNumber}
-              absoluteEpisodeNumber={absoluteEpisodeNumber}
-              airDate={airDate}
-              seriesType={seriesType}
-            />
-          </span>
-        </div>
+        <span className={styles.separator}>-</span>
 
-        <div className={styles.episodeTitle}>{episodeTitle}</div>
+        <SeasonEpisodeNumber
+          seasonNumber={seasonNumber}
+          episodeNumber={episodeNumber}
+          absoluteEpisodeNumber={absoluteEpisodeNumber}
+          airDate={airDate}
+          seriesType={seriesType}
+        />
 
-        <div className={styles.labels}>
-          <Link
-            className={styles.monitoredToggle}
-            title={monitorTitle}
-            aria-label={monitorTitle}
-            isDisabled={!canToggleMonitored || isToggling}
-            onPress={handleMonitorEpisodePress}
-          >
-            <Label
-              kind={monitored ? kinds.DEFAULT : kinds.DISABLED}
-              size={sizes.MEDIUM}
-              dot={false}
-              interactive={canToggleMonitored && !isToggling}
-            >
-              <SpinnerIcon
-                name={icons.MONITORED}
-                filled={monitored}
-                size={12}
-                isSpinning={isToggling}
-              />
-              {monitored ? translate('Monitored') : translate('Unmonitored')}
-            </Label>
-          </Link>
+        <span className={styles.separator}>-</span>
 
-          <EpisodeQueueDetailsProvider episodeIds={queueEpisodeIds}>
-            <EpisodeStatusLabel
-              episode={episode}
-              hasFile={!!episodeFileId}
-              seriesMonitored={seriesMonitored}
-              seriesRuntime={runtime}
-            />
-          </EpisodeQueueDetailsProvider>
-        </div>
+        {episodeTitle}
       </ModalHeader>
 
-      <ModalBody ref={modalBodyRef}>
+      <ModalBody>
         <Tabs
           className={styles.tabs}
           selectedIndex={TABS.indexOf(currentlySelectedTab)}
           onSelect={handleTabSelect}
         >
-          <div className={styles.tabBar}>
-            <TabList className={styles.tabList}>
-              <Tab
-                className={styles.tab}
-                selectedClassName={styles.selectedTab}
-              >
-                {translate('Details')}
-              </Tab>
+          <TabList className={styles.tabList}>
+            <Tab className={styles.tab} selectedClassName={styles.selectedTab}>
+              {translate('Details')}
+            </Tab>
 
-              <Tab
-                className={styles.tab}
-                selectedClassName={styles.selectedTab}
-              >
-                {translate('History')}
-              </Tab>
+            <Tab className={styles.tab} selectedClassName={styles.selectedTab}>
+              {translate('History')}
+            </Tab>
 
-              <Tab
-                className={styles.tab}
-                selectedClassName={styles.selectedTab}
-              >
-                {translate('Search')}
-              </Tab>
-            </TabList>
-
-            {currentlySelectedTab === 'search' && isInteractiveSearchOpen ? (
-              <InteractiveSearchFilters
-                className={styles.tabFilters}
-                searchPayload={searchPayload}
-                filter={filter}
-                onFilterChange={setFilter}
-              />
-            ) : null}
-          </div>
+            <Tab className={styles.tab} selectedClassName={styles.selectedTab}>
+              {translate('Search')}
+            </Tab>
+          </TabList>
 
           <TabPanel>
             <div className={styles.tabContent}>
@@ -248,23 +173,29 @@ function EpisodeDetailsModalContent({
           </TabPanel>
 
           <TabPanel>
-            <div
-              className={
-                isInteractiveSearchOpen ? styles.tabContent : undefined
-              }
-            >
-              <EpisodeSearch
-                episodeId={episodeId}
-                isInteractiveSearchOpen={isInteractiveSearchOpen}
-                filter={filter}
-                scrollerRef={modalBodyRef}
-                onInteractiveSearchPress={handleInteractiveSearchPress}
-                onModalClose={onModalClose}
-              />
-            </div>
+            {/* Don't wrap in tabContent so we not have a top margin */}
+            <EpisodeSearch
+              episodeId={episodeId}
+              startInteractiveSearch={startInteractiveSearch}
+              onModalClose={onModalClose}
+            />
           </TabPanel>
         </Tabs>
       </ModalBody>
+
+      <ModalFooter>
+        {showOpenSeriesButton && (
+          <Button
+            className={styles.openSeriesButton}
+            to={seriesLink}
+            onPress={onModalClose}
+          >
+            {translate('OpenSeries')}
+          </Button>
+        )}
+
+        <Button onPress={onModalClose}>{translate('Close')}</Button>
+      </ModalFooter>
     </ModalContent>
   );
 }

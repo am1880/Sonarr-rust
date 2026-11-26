@@ -1,40 +1,34 @@
-import { QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ConnectedRouter, ConnectedRouterProps } from 'connected-react-router';
 import React from 'react';
-import {
-  createBrowserRouter,
-  createRoutesFromElements,
-  Outlet,
-  Route,
-  RouterProvider,
-} from 'react-router-dom';
-import Page from 'Components/Page/Page';
+import DocumentTitle from 'react-document-title';
+import { Provider } from 'react-redux';
+import { Store } from 'redux';
+import PageConnector from 'Components/Page/PageConnector';
 import ApplyTheme from './ApplyTheme';
-import { appRouteElements } from './AppRoutes';
-import { queryClient } from './queryClient';
+import AppRoutes from './AppRoutes';
 
-function PageLayout() {
-  return (
-    <>
-      <ApplyTheme />
-      <Page>
-        <Outlet />
-      </Page>
-    </>
-  );
+interface AppProps {
+  store: Store;
+  history: ConnectedRouterProps['history'];
 }
 
-const router = createBrowserRouter(
-  createRoutesFromElements(
-    <Route element={<PageLayout />}>{appRouteElements()}</Route>
-  ),
-  { basename: window.Sonarr.urlBase || undefined }
-);
+const queryClient = new QueryClient();
 
-function App() {
+function App({ store, history }: AppProps) {
   return (
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>
+    <DocumentTitle title={window.Sonarr.instanceName}>
+      <QueryClientProvider client={queryClient}>
+        <Provider store={store}>
+          <ConnectedRouter history={history}>
+            <ApplyTheme />
+            <PageConnector>
+              <AppRoutes />
+            </PageConnector>
+          </ConnectedRouter>
+        </Provider>
+      </QueryClientProvider>
+    </DocumentTitle>
   );
 }
 

@@ -1,10 +1,11 @@
 import { cloneDeep, without } from 'lodash';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { create } from 'zustand';
-import { SelectProvider, useSelect } from 'App/Select/SelectContext';
-import CommandNames from 'Commands/CommandNames';
-import { useExecuteCommand } from 'Commands/useCommands';
-import SelectInput, { SelectInputOption } from 'Components/Form/SelectInput';
+import { useDispatch, useSelector } from 'react-redux';
+import { createSelector } from 'reselect';
+import AppState from 'App/State/AppState';
+import InteractiveImportAppState from 'App/State/InteractiveImportAppState';
+import * as commandNames from 'Commands/commandNames';
+import SelectInput from 'Components/Form/SelectInput';
 import Icon from 'Components/Icon';
 import Button from 'Components/Link/Button';
 import SpinnerButton from 'Components/Link/SpinnerButton';
@@ -22,11 +23,8 @@ import Column from 'Components/Table/Column';
 import Table from 'Components/Table/Table';
 import TableBody from 'Components/Table/TableBody';
 import { EpisodeFile } from 'EpisodeFile/EpisodeFile';
-import {
-  useDeleteEpisodeFiles,
-  useUpdateEpisodeFiles,
-} from 'EpisodeFile/useEpisodeFiles';
 import usePrevious from 'Helpers/Hooks/usePrevious';
+import useSelectState from 'Helpers/Hooks/useSelectState';
 import { align, icons, kinds, scrollDirections } from 'Helpers/Props';
 import SelectEpisodeModal from 'InteractiveImport/Episode/SelectEpisodeModal';
 import { SelectedEpisode } from 'InteractiveImport/Episode/SelectEpisodeModalContent';
@@ -35,33 +33,38 @@ import SelectIndexerFlagsModal from 'InteractiveImport/IndexerFlags/SelectIndexe
 import InteractiveImport, {
   InteractiveImportCommandOptions,
 } from 'InteractiveImport/InteractiveImport';
-import {
-  InteractiveImportOptionsStore,
-  interactiveImportOptionsStore,
-} from 'InteractiveImport/interactiveImportOptionsStore';
 import SelectLanguageModal from 'InteractiveImport/Language/SelectLanguageModal';
 import SelectQualityModal from 'InteractiveImport/Quality/SelectQualityModal';
 import SelectReleaseGroupModal from 'InteractiveImport/ReleaseGroup/SelectReleaseGroupModal';
-import ReleaseType from 'InteractiveImport/ReleaseType';
 import SelectReleaseTypeModal from 'InteractiveImport/ReleaseType/SelectReleaseTypeModal';
 import SelectSeasonModal from 'InteractiveImport/Season/SelectSeasonModal';
 import SelectSeriesModal from 'InteractiveImport/Series/SelectSeriesModal';
-import useInteractiveImport, {
-  useReprocessInteractiveImportItems,
-  useUpdateInteractiveImportItem,
-  useUpdateInteractiveImportItems,
-} from 'InteractiveImport/useInteractiveImport';
 import Language from 'Language/Language';
 import { QualityModel } from 'Quality/Quality';
 import Series from 'Series/Series';
+import { executeCommand } from 'Store/Actions/commandActions';
+import {
+  deleteEpisodeFiles,
+  updateEpisodeFiles,
+} from 'Store/Actions/episodeFileActions';
+import {
+  clearInteractiveImport,
+  fetchInteractiveImportItems,
+  reprocessInteractiveImportItems,
+  setInteractiveImportMode,
+  setInteractiveImportSort,
+  updateInteractiveImportItem,
+  updateInteractiveImportItems,
+} from 'Store/Actions/interactiveImportActions';
+import createClientSideCollectionSelector from 'Store/Selectors/createClientSideCollectionSelector';
 import { SortCallback } from 'typings/callbacks';
-import { CheckInputChanged } from 'typings/inputs';
-import formatBytes from 'Utilities/Number/formatBytes';
+import { SelectStateInputProps } from 'typings/props';
 import getErrorMessage from 'Utilities/Object/getErrorMessage';
 import hasDifferentItems from 'Utilities/Object/hasDifferentItems';
 import translate from 'Utilities/String/translate';
+import getSelectedIds from 'Utilities/Table/getSelectedIds';
 import InteractiveImportRow from './InteractiveImportRow';
-import styles from './InteractiveImportModalContent.module.css';
+import styles from './InteractiveImportModalContent.css';
 
 type SelectType =
   | 'select'
@@ -73,6 +76,8 @@ type SelectType =
   | 'language'
   | 'indexerFlags'
   | 'releaseType';
+
+type FilterExistingFiles = 'all' | 'new';
 
 // TODO: This feels janky to do, but not sure of a better way currently
 type OnSelectedChangeCallback = React.ComponentProps<
@@ -88,7 +93,7 @@ const COLUMNS = [
   },
   {
     name: 'series',
-    label: () => translate('SeriesSingular'),
+    label: () => translate('Series'),
     isSortable: true,
     isVisible: true,
   },
@@ -161,7 +166,7 @@ const COLUMNS = [
   },
 ];
 
-const importModeOptions: SelectInputOption[] = [
+const importModeOptions = [
   {
     key: 'chooseImportMode',
     value: () => translate('ChooseImportMode'),
@@ -198,10 +203,26 @@ function isSameEpisodeFile(
   return !hasDifferentItems(originalFile.episodes, episodes);
 }
 
-const filterExistingFilesStore = create<boolean>(() => false);
+const episodeFilesInfoSelector = createSelector(
+  (state: AppState) => state.episodeFiles.isDeleting,
+  (state: AppState) => state.episodeFiles.deleteError,
+  (isDeleting, deleteError) => {
+    return {
+      isDeleting,
+      deleteError,
+    };
+  }
+);
 
-export interface InteractiveImportModalContentProps {
-  downloadIds?: string[];
+const importModeSelector = createSelector(
+  (state: AppState) => state.interactiveImport.importMode,
+  (importMode) => {
+    return importMode;
+  }
+);
+
+interface InteractiveImportModalContentProps {
+  downloadId?: string;
   seriesId?: number;
   seasonNumber?: number;
   showSeries?: boolean;
@@ -213,16 +234,17 @@ export interface InteractiveImportModalContentProps {
   folder?: string;
   sortKey?: string;
   sortDirection?: string;
-  optionsStore?: InteractiveImportOptionsStore;
+  initialSortKey?: string;
+  initialSortDirection?: string;
   modalTitle: string;
   onModalClose(): void;
 }
 
-function InteractiveImportModalContentInner(
+function InteractiveImportModalContent(
   props: InteractiveImportModalContentProps
 ) {
   const {
-    downloadIds,
+    downloadId,
     seriesId,
     seasonNumber,
     allowSeriesChange = true,
@@ -232,49 +254,26 @@ function InteractiveImportModalContentInner(
     showImportMode = true,
     title,
     folder,
-    optionsStore = interactiveImportOptionsStore,
+    initialSortKey,
+    initialSortDirection,
     modalTitle,
     onModalClose,
   } = props;
 
-  const filterExistingFiles = filterExistingFilesStore((state) => state);
-  const [reprocessingItems, setReprocessingItems] = useState<Set<number>>(
-    new Set()
-  );
-
   const {
     isFetching,
-    isFetched: isPopulated,
+    isPopulated,
     error,
-    data,
+    items,
     originalItems,
-  } = useInteractiveImport(
-    {
-      downloadIds,
-      seriesId,
-      seasonNumber,
-      folder,
-      filterExistingFiles,
-    },
-    optionsStore
+    sortKey,
+    sortDirection,
+  }: InteractiveImportAppState = useSelector(
+    createClientSideCollectionSelector('interactiveImport')
   );
 
-  const { sortKey, sortDirection, importMode } = optionsStore.useOptions();
-
-  const { updateInteractiveImportItem } = useUpdateInteractiveImportItem();
-  const { updateInteractiveImportItems } = useUpdateInteractiveImportItems();
-
-  const { reprocessInteractiveImportItems, isReprocessing } =
-    useReprocessInteractiveImportItems();
-
-  const wasReprocessing = usePrevious(isReprocessing);
-
-  const items = data;
-
-  const { isDeleting, deleteEpisodeFiles, deleteError } =
-    useDeleteEpisodeFiles();
-
-  const { updateEpisodeFiles } = useUpdateEpisodeFiles();
+  const { isDeleting, deleteError } = useSelector(episodeFilesInfoSelector);
+  const importMode = useSelector(importModeSelector);
 
   const [invalidRowsSelected, setInvalidRowsSelected] = useState<number[]>([]);
   const [
@@ -286,19 +285,13 @@ function InteractiveImportModalContentInner(
   );
   const [isConfirmDeleteModalOpen, setIsConfirmDeleteModalOpen] =
     useState(false);
+  const [filterExistingFiles, setFilterExistingFiles] = useState(false);
   const [interactiveImportErrorMessage, setInteractiveImportErrorMessage] =
     useState<string | null>(null);
+  const [selectState, setSelectState] = useSelectState();
+  const { allSelected, allUnselected, selectedState } = selectState;
   const previousIsDeleting = usePrevious(isDeleting);
-  const executeCommand = useExecuteCommand();
-
-  const {
-    allSelected,
-    allUnselected,
-    selectAll,
-    unselectAll,
-    toggleSelected,
-    useSelectedIds,
-  } = useSelect<InteractiveImport>();
+  const dispatch = useDispatch();
 
   const columns: Column[] = useMemo(() => {
     const result: Column[] = cloneDeep(COLUMNS);
@@ -324,7 +317,9 @@ function InteractiveImportModalContentInner(
     return result;
   }, [showSeries, items]);
 
-  const selectedIds = useSelectedIds();
+  const selectedIds: number[] = useMemo(() => {
+    return getSelectedIds(selectedState);
+  }, [selectedState]);
 
   const bulkSelectOptions = useMemo(() => {
     const { seasonSelectDisabled, episodeSelectDisabled } = items.reduce(
@@ -350,7 +345,7 @@ function InteractiveImportModalContentInner(
       }
     );
 
-    const options: SelectInputOption[] = [
+    const options = [
       {
         key: 'select',
         value: translate('SelectDropdown'),
@@ -398,23 +393,38 @@ function InteractiveImportModalContentInner(
     return options;
   }, [allowSeriesChange, items, selectedIds]);
 
-  const { totalDeleteEpisodeFileCount, totalDeleteEpisodeFileSize } =
-    useMemo(() => {
-      return items.reduce(
-        (acc, item) => {
-          if (selectedIds.indexOf(item.id) > -1 && item.episodeFileId) {
-            acc.totalDeleteEpisodeFileCount++;
-            acc.totalDeleteEpisodeFileSize += item.size;
-          }
+  useEffect(
+    () => {
+      if (initialSortKey) {
+        const sortProps: { sortKey: string; sortDirection?: string } = {
+          sortKey: initialSortKey,
+        };
 
-          return acc;
-        },
-        {
-          totalDeleteEpisodeFileCount: 0,
-          totalDeleteEpisodeFileSize: 0,
+        if (initialSortDirection) {
+          sortProps.sortDirection = initialSortDirection;
         }
+
+        dispatch(setInteractiveImportSort(sortProps));
+      }
+
+      dispatch(
+        fetchInteractiveImportItems({
+          downloadId,
+          seriesId,
+          seasonNumber,
+          folder,
+          filterExistingFiles,
+        })
       );
-    }, [items, selectedIds]);
+
+      // returned function will be called on component unmount
+      return () => {
+        dispatch(clearInteractiveImport());
+      };
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
 
   useEffect(() => {
     if (!isDeleting && previousIsDeleting && !deleteError) {
@@ -422,20 +432,18 @@ function InteractiveImportModalContentInner(
     }
   }, [previousIsDeleting, isDeleting, deleteError, onModalClose]);
 
-  const handleSelectAllChange = useCallback(
-    ({ value }: CheckInputChanged) => {
-      if (value) {
-        selectAll();
-      } else {
-        unselectAll();
-      }
+  const onSelectAllChange = useCallback(
+    ({ value }: SelectStateInputProps) => {
+      setSelectState({ type: value ? 'selectAll' : 'unselectAll', items });
     },
-    [selectAll, unselectAll]
+    [items, setSelectState]
   );
 
-  const handleSelectedChange = useCallback<OnSelectedChangeCallback>(
+  const onSelectedChange = useCallback<OnSelectedChangeCallback>(
     ({ id, value, hasEpisodeFileId, shiftKey = false }) => {
-      toggleSelected({
+      setSelectState({
+        type: 'toggleSelected',
+        items,
         id,
         isSelected: value,
         shiftKey,
@@ -443,18 +451,19 @@ function InteractiveImportModalContentInner(
 
       setWithoutEpisodeFileIdRowsSelected(
         hasEpisodeFileId || !value
-          ? without(withoutEpisodeFileIdRowsSelected, id as number)
-          : [...withoutEpisodeFileIdRowsSelected, id as number]
+          ? without(withoutEpisodeFileIdRowsSelected, id)
+          : [...withoutEpisodeFileIdRowsSelected, id]
       );
     },
     [
+      items,
       withoutEpisodeFileIdRowsSelected,
+      setSelectState,
       setWithoutEpisodeFileIdRowsSelected,
-      toggleSelected,
     ]
   );
 
-  const handleValidRowChange = useCallback(
+  const onValidRowChange = useCallback(
     (id: number, isValid: boolean) => {
       if (isValid && invalidRowsSelected.includes(id)) {
         setInvalidRowsSelected(without(invalidRowsSelected, id));
@@ -465,11 +474,11 @@ function InteractiveImportModalContentInner(
     [invalidRowsSelected, setInvalidRowsSelected]
   );
 
-  const handleDeleteSelectedPress = useCallback(() => {
+  const onDeleteSelectedPress = useCallback(() => {
     setIsConfirmDeleteModalOpen(true);
   }, [setIsConfirmDeleteModalOpen]);
 
-  const handleConfirmDelete = useCallback(() => {
+  const onConfirmDelete = useCallback(() => {
     setIsConfirmDeleteModalOpen(false);
 
     const episodeFileIds = items.reduce((acc: number[], item) => {
@@ -480,16 +489,15 @@ function InteractiveImportModalContentInner(
       return acc;
     }, []);
 
-    deleteEpisodeFiles({ episodeFileIds });
-  }, [items, selectedIds, setIsConfirmDeleteModalOpen, deleteEpisodeFiles]);
+    dispatch(deleteEpisodeFiles({ episodeFileIds }));
+  }, [items, selectedIds, setIsConfirmDeleteModalOpen, dispatch]);
 
-  const handleConfirmDeleteModalClose = useCallback(() => {
+  const onConfirmDeleteModalClose = useCallback(() => {
     setIsConfirmDeleteModalOpen(false);
   }, [setIsConfirmDeleteModalOpen]);
 
-  const handleImportSelectedPress = useCallback(() => {
-    const finalImportMode =
-      downloadIds || !showImportMode ? 'auto' : importMode;
+  const onImportSelectedPress = useCallback(() => {
+    const finalImportMode = downloadId || !showImportMode ? 'auto' : importMode;
 
     const existingFiles: Partial<EpisodeFile>[] = [];
     const files: InteractiveImportCommandOptions[] = [];
@@ -502,15 +510,11 @@ function InteractiveImportModalContentInner(
       return;
     }
 
-    const seenEpisodeIds = new Set<number>();
-    let hasDuplicateEpisodes = false;
-
     items.forEach((item) => {
       const isSelected = selectedIds.indexOf(item.id) > -1;
 
       if (isSelected) {
         const {
-          downloadId,
           series,
           seasonNumber,
           episodes,
@@ -557,19 +561,6 @@ function InteractiveImportModalContentInner(
           return;
         }
 
-        if (!hasDuplicateEpisodes) {
-          for (const episode of episodes) {
-            const hasAlreadySeen = seenEpisodeIds.has(episode.id);
-
-            seenEpisodeIds.add(episode.id);
-
-            if (hasAlreadySeen) {
-              hasDuplicateEpisodes = true;
-              return;
-            }
-          }
-        }
-
         setInteractiveImportErrorMessage(null);
 
         if (episodeFileId) {
@@ -605,29 +596,26 @@ function InteractiveImportModalContentInner(
       }
     });
 
-    if (hasDuplicateEpisodes) {
-      setInteractiveImportErrorMessage(
-        translate('InteractiveImportDuplicateEpisodes')
-      );
-
-      return;
-    }
-
     let shouldClose = false;
 
     if (existingFiles.length) {
-      updateEpisodeFiles(existingFiles);
+      dispatch(
+        updateEpisodeFiles({
+          files: existingFiles,
+        })
+      );
 
       shouldClose = true;
     }
 
     if (files.length) {
-      executeCommand({
-        name: CommandNames.ManualImport,
-        files,
-        importMode: finalImportMode,
-        priority: 'high',
-      });
+      dispatch(
+        executeCommand({
+          name: commandNames.INTERACTIVE_IMPORT,
+          files,
+          importMode: finalImportMode,
+        })
+      );
 
       shouldClose = true;
     }
@@ -636,205 +624,198 @@ function InteractiveImportModalContentInner(
       onModalClose();
     }
   }, [
-    downloadIds,
+    downloadId,
     showImportMode,
     importMode,
     items,
     originalItems,
     selectedIds,
     onModalClose,
-    executeCommand,
-    updateEpisodeFiles,
+    dispatch,
   ]);
 
-  const handleSetInteractiveImportMode = useCallback(
-    ({ importMode }: { importMode: ImportMode }) => {
-      optionsStore.setOption('importMode', importMode);
-    },
-    [optionsStore]
-  );
-
-  const handleSortPress = useCallback<SortCallback>(
+  const onSortPress = useCallback<SortCallback>(
     (sortKey, sortDirection) => {
-      optionsStore.setSort({ sortKey, sortDirection });
+      dispatch(setInteractiveImportSort({ sortKey, sortDirection }));
     },
-    [optionsStore]
+    [dispatch]
   );
 
-  const handleFilterExistingFilesChange = useCallback(
-    (value: string | undefined) => {
+  const onFilterExistingFilesChange = useCallback<
+    (value: FilterExistingFiles) => void
+  >(
+    (value) => {
       const filter = value !== 'all';
-      filterExistingFilesStore.setState(filter);
+
+      setFilterExistingFiles(filter);
+
+      dispatch(
+        fetchInteractiveImportItems({
+          downloadId,
+          seriesId,
+          folder,
+          filterExistingFiles: filter,
+        })
+      );
     },
-    []
+    [downloadId, seriesId, folder, setFilterExistingFiles, dispatch]
   );
 
-  const handleImportModeChange = useCallback<
-    ({ value }: { value: string }) => void
+  const onImportModeChange = useCallback<
+    ({ value }: { value: ImportMode }) => void
   >(
     ({ value }) => {
-      handleSetInteractiveImportMode({ importMode: value as ImportMode });
+      dispatch(setInteractiveImportMode({ importMode: value }));
     },
-    [handleSetInteractiveImportMode]
+    [dispatch]
   );
 
-  const handleSelectModalSelect = useCallback<
-    ({ value }: { value: string }) => void
+  const onSelectModalSelect = useCallback<
+    ({ value }: { value: SelectType }) => void
   >(
     ({ value }) => {
-      setSelectModalOpen(value as SelectType);
+      setSelectModalOpen(value);
     },
     [setSelectModalOpen]
   );
 
-  const handleSelectModalClose = useCallback(() => {
+  const onSelectModalClose = useCallback(() => {
     setSelectModalOpen(null);
   }, [setSelectModalOpen]);
 
-  const handleReprocessItems = useCallback(
-    (ids: number[]) => {
-      setReprocessingItems((prev) => {
-        const newSet = new Set(prev);
-
-        ids.forEach((id) => newSet.add(id));
-
-        return newSet;
-      });
-
-      reprocessInteractiveImportItems(ids);
-    },
-    [reprocessInteractiveImportItems]
-  );
-
-  const handleSeriesSelect = useCallback(
+  const onSeriesSelect = useCallback(
     (series: Series) => {
-      const updates = {
-        series,
-        seasonNumber: undefined,
-        episodes: [],
-      };
+      dispatch(
+        updateInteractiveImportItems({
+          ids: selectedIds,
+          series,
+          seasonNumber: undefined,
+          episodes: [],
+        })
+      );
 
-      updateInteractiveImportItems(selectedIds, updates);
+      dispatch(reprocessInteractiveImportItems({ ids: selectedIds }));
 
-      handleReprocessItems(selectedIds);
       setSelectModalOpen(null);
     },
-    [
-      selectedIds,
-      updateInteractiveImportItems,
-      setSelectModalOpen,
-      handleReprocessItems,
-    ]
+    [selectedIds, setSelectModalOpen, dispatch]
   );
 
-  const handleSeasonSelect = useCallback(
+  const onSeasonSelect = useCallback(
     (seasonNumber: number) => {
-      const updates = {
-        seasonNumber,
-        episodes: [],
-      };
+      dispatch(
+        updateInteractiveImportItems({
+          ids: selectedIds,
+          seasonNumber,
+          episodes: [],
+        })
+      );
 
-      updateInteractiveImportItems(selectedIds, updates);
-      handleReprocessItems(selectedIds);
+      dispatch(reprocessInteractiveImportItems({ ids: selectedIds }));
 
       setSelectModalOpen(null);
     },
-    [
-      selectedIds,
-      setSelectModalOpen,
-      updateInteractiveImportItems,
-      handleReprocessItems,
-    ]
+    [selectedIds, setSelectModalOpen, dispatch]
   );
 
-  const handleEpisodesSelect = useCallback(
+  const onEpisodesSelect = useCallback(
     (selectedEpisodes: SelectedEpisode[]) => {
-      selectedEpisodes.forEach(({ id, episodes }) => {
-        updateInteractiveImportItem(id, { episodes });
+      selectedEpisodes.forEach((selectedEpisode) => {
+        const { id, episodes } = selectedEpisode;
+
+        dispatch(
+          updateInteractiveImportItem({
+            id,
+            episodes,
+          })
+        );
       });
 
-      const selectedIds = selectedEpisodes.map(({ id }) => id);
-      handleReprocessItems(selectedIds);
+      dispatch(reprocessInteractiveImportItems({ ids: selectedIds }));
+
       setSelectModalOpen(null);
     },
-    [updateInteractiveImportItem, setSelectModalOpen, handleReprocessItems]
+    [selectedIds, setSelectModalOpen, dispatch]
   );
 
-  const handleReleaseGroupSelect = useCallback(
+  const onReleaseGroupSelect = useCallback(
     (releaseGroup: string) => {
-      updateInteractiveImportItems(selectedIds, { releaseGroup });
+      dispatch(
+        updateInteractiveImportItems({
+          ids: selectedIds,
+          releaseGroup,
+        })
+      );
 
-      handleReprocessItems(selectedIds);
+      dispatch(reprocessInteractiveImportItems({ ids: selectedIds }));
+
       setSelectModalOpen(null);
     },
-    [
-      selectedIds,
-      updateInteractiveImportItems,
-      setSelectModalOpen,
-      handleReprocessItems,
-    ]
+    [selectedIds, dispatch]
   );
 
-  const handleLanguagesSelect = useCallback(
+  const onLanguagesSelect = useCallback(
     (newLanguages: Language[]) => {
-      updateInteractiveImportItems(selectedIds, { languages: newLanguages });
+      dispatch(
+        updateInteractiveImportItems({
+          ids: selectedIds,
+          languages: newLanguages,
+        })
+      );
 
-      handleReprocessItems(selectedIds);
+      dispatch(reprocessInteractiveImportItems({ ids: selectedIds }));
+
       setSelectModalOpen(null);
     },
-    [
-      selectedIds,
-      updateInteractiveImportItems,
-      setSelectModalOpen,
-      handleReprocessItems,
-    ]
+    [selectedIds, dispatch]
   );
 
-  const handleQualitySelect = useCallback(
+  const onQualitySelect = useCallback(
     (quality: QualityModel) => {
-      updateInteractiveImportItems(selectedIds, { quality });
+      dispatch(
+        updateInteractiveImportItems({
+          ids: selectedIds,
+          quality,
+        })
+      );
 
-      handleReprocessItems(selectedIds);
+      dispatch(reprocessInteractiveImportItems({ ids: selectedIds }));
+
       setSelectModalOpen(null);
     },
-    [
-      selectedIds,
-      updateInteractiveImportItems,
-      setSelectModalOpen,
-      handleReprocessItems,
-    ]
+    [selectedIds, dispatch]
   );
 
-  const handleIndexerFlagsSelect = useCallback(
+  const onIndexerFlagsSelect = useCallback(
     (indexerFlags: number) => {
-      updateInteractiveImportItems(selectedIds, { indexerFlags });
+      dispatch(
+        updateInteractiveImportItems({
+          ids: selectedIds,
+          indexerFlags,
+        })
+      );
 
-      handleReprocessItems(selectedIds);
+      dispatch(reprocessInteractiveImportItems({ ids: selectedIds }));
+
       setSelectModalOpen(null);
     },
-    [
-      selectedIds,
-      updateInteractiveImportItems,
-      setSelectModalOpen,
-      handleReprocessItems,
-    ]
+    [selectedIds, dispatch]
   );
 
-  const handleReleaseTypeSelect = useCallback(
+  const onReleaseTypeSelect = useCallback(
     (releaseType: string) => {
-      updateInteractiveImportItems(selectedIds, {
-        releaseType: releaseType as ReleaseType,
-      });
+      dispatch(
+        updateInteractiveImportItems({
+          ids: selectedIds,
+          releaseType,
+        })
+      );
 
-      handleReprocessItems(selectedIds);
+      dispatch(reprocessInteractiveImportItems({ ids: selectedIds }));
+
       setSelectModalOpen(null);
     },
-    [
-      selectedIds,
-      updateInteractiveImportItems,
-      setSelectModalOpen,
-      handleReprocessItems,
-    ]
+    [selectedIds, dispatch]
   );
 
   const orderedSelectedIds = items.reduce((acc: number[], file) => {
@@ -854,12 +835,6 @@ function InteractiveImportModalContentInner(
     translate('InteractiveImportLoadError')
   );
 
-  useEffect(() => {
-    if (!isReprocessing && wasReprocessing) {
-      setReprocessingItems(new Set());
-    }
-  }, [isReprocessing, wasReprocessing]);
-
   return (
     <ModalContent onModalClose={onModalClose}>
       <ModalHeader>
@@ -867,7 +842,7 @@ function InteractiveImportModalContentInner(
       </ModalHeader>
 
       <ModalBody scrollDirection={scrollDirections.BOTH}>
-        {showFilterExistingFiles ? (
+        {showFilterExistingFiles && (
           <div className={styles.filterContainer}>
             <Menu alignMenu={align.RIGHT}>
               <MenuButton>
@@ -884,7 +859,7 @@ function InteractiveImportModalContentInner(
                 <SelectedMenuItem
                   name="all"
                   isSelected={!filterExistingFiles}
-                  onPress={handleFilterExistingFilesChange}
+                  onPress={onFilterExistingFilesChange}
                 >
                   {translate('AllFiles')}
                 </SelectedMenuItem>
@@ -892,14 +867,14 @@ function InteractiveImportModalContentInner(
                 <SelectedMenuItem
                   name="new"
                   isSelected={filterExistingFiles}
-                  onPress={handleFilterExistingFilesChange}
+                  onPress={onFilterExistingFilesChange}
                 >
                   {translate('UnmappedFilesOnly')}
                 </SelectedMenuItem>
               </MenuContent>
             </Menu>
           </div>
-        ) : null}
+        )}
 
         {isFetching ? <LoadingIndicator /> : null}
 
@@ -914,22 +889,21 @@ function InteractiveImportModalContentInner(
             allUnselected={allUnselected}
             sortKey={sortKey}
             sortDirection={sortDirection}
-            onSortPress={handleSortPress}
-            onSelectAllChange={handleSelectAllChange}
+            onSortPress={onSortPress}
+            onSelectAllChange={onSelectAllChange}
           >
             <TableBody>
               {items.map((item) => {
                 return (
                   <InteractiveImportRow
                     key={item.id}
+                    isSelected={selectedState[item.id]}
                     {...item}
                     allowSeriesChange={allowSeriesChange}
                     columns={columns}
                     modalTitle={modalTitle}
-                    isReprocessing={reprocessingItems.has(item.id)}
-                    onReprocessItems={handleReprocessItems}
-                    onSelectedChange={handleSelectedChange}
-                    onValidRowChange={handleValidRowChange}
+                    onSelectedChange={onSelectedChange}
+                    onValidRowChange={onValidRowChange}
                   />
                 );
               })}
@@ -952,19 +926,19 @@ function InteractiveImportModalContentInner(
               isDisabled={
                 !selectedIds.length || !!withoutEpisodeFileIdRowsSelected.length
               }
-              onPress={handleDeleteSelectedPress}
+              onPress={onDeleteSelectedPress}
             >
               {translate('Delete')}
             </SpinnerButton>
           ) : null}
 
-          {!downloadIds && showImportMode ? (
+          {!downloadId && showImportMode ? (
             <SelectInput
               className={styles.importMode}
               name="importMode"
               value={importMode}
               values={importModeOptions}
-              onChange={handleImportModeChange}
+              onChange={onImportModeChange}
             />
           ) : null}
 
@@ -974,25 +948,25 @@ function InteractiveImportModalContentInner(
             value="select"
             values={bulkSelectOptions}
             isDisabled={!selectedIds.length}
-            onChange={handleSelectModalSelect}
+            onChange={onSelectModalSelect}
           />
         </div>
 
         <div className={styles.rightButtons}>
-          {interactiveImportErrorMessage ? (
+          <Button onPress={onModalClose}>Cancel</Button>
+
+          {interactiveImportErrorMessage && (
             <span className={styles.errorMessage}>
               {interactiveImportErrorMessage}
             </span>
-          ) : null}
-
-          <Button onPress={onModalClose}>Cancel</Button>
+          )}
 
           <Button
             kind={kinds.SUCCESS}
             isDisabled={!selectedIds.length || !!invalidRowsSelected.length}
-            onPress={handleImportSelectedPress}
+            onPress={onImportSelectedPress}
           >
-            {folder ? translate('Apply') : translate('Import')}
+            {translate('Import')}
           </Button>
         </div>
       </ModalFooter>
@@ -1000,47 +974,43 @@ function InteractiveImportModalContentInner(
       <SelectSeriesModal
         isOpen={selectModalOpen === 'series'}
         modalTitle={modalTitle}
-        onSeriesSelect={handleSeriesSelect}
-        onModalClose={handleSelectModalClose}
+        onSeriesSelect={onSeriesSelect}
+        onModalClose={onSelectModalClose}
       />
 
       <SelectSeasonModal
         isOpen={selectModalOpen === 'season'}
         seriesId={selectedItem?.series?.id}
         modalTitle={modalTitle}
-        onSeasonSelect={handleSeasonSelect}
-        onModalClose={handleSelectModalClose}
+        onSeasonSelect={onSeasonSelect}
+        onModalClose={onSelectModalClose}
       />
 
       <SelectEpisodeModal
         isOpen={selectModalOpen === 'episode'}
         selectedIds={orderedSelectedIds}
         seriesId={selectedItem?.series?.id}
-        seasonNumbers={
-          selectedItem?.seasonNumber == null
-            ? undefined
-            : [selectedItem.seasonNumber]
-        }
+        seasonNumber={selectedItem?.seasonNumber}
         isAnime={selectedItem?.series?.seriesType === 'anime'}
         modalTitle={modalTitle}
-        onEpisodesSelect={handleEpisodesSelect}
-        onModalClose={handleSelectModalClose}
+        onEpisodesSelect={onEpisodesSelect}
+        onModalClose={onSelectModalClose}
       />
 
       <SelectReleaseGroupModal
         isOpen={selectModalOpen === 'releaseGroup'}
         releaseGroup=""
         modalTitle={modalTitle}
-        onReleaseGroupSelect={handleReleaseGroupSelect}
-        onModalClose={handleSelectModalClose}
+        onReleaseGroupSelect={onReleaseGroupSelect}
+        onModalClose={onSelectModalClose}
       />
 
       <SelectLanguageModal
         isOpen={selectModalOpen === 'language'}
         languageIds={[0]}
         modalTitle={modalTitle}
-        onLanguagesSelect={handleLanguagesSelect}
-        onModalClose={handleSelectModalClose}
+        onLanguagesSelect={onLanguagesSelect}
+        onModalClose={onSelectModalClose}
       />
 
       <SelectQualityModal
@@ -1049,78 +1019,36 @@ function InteractiveImportModalContentInner(
         proper={false}
         real={false}
         modalTitle={modalTitle}
-        onQualitySelect={handleQualitySelect}
-        onModalClose={handleSelectModalClose}
+        onQualitySelect={onQualitySelect}
+        onModalClose={onSelectModalClose}
       />
 
       <SelectIndexerFlagsModal
         isOpen={selectModalOpen === 'indexerFlags'}
         indexerFlags={0}
         modalTitle={modalTitle}
-        onIndexerFlagsSelect={handleIndexerFlagsSelect}
-        onModalClose={handleSelectModalClose}
+        onIndexerFlagsSelect={onIndexerFlagsSelect}
+        onModalClose={onSelectModalClose}
       />
 
       <SelectReleaseTypeModal
         isOpen={selectModalOpen === 'releaseType'}
         releaseType="unknown"
         modalTitle={modalTitle}
-        onReleaseTypeSelect={handleReleaseTypeSelect}
-        onModalClose={handleSelectModalClose}
+        onReleaseTypeSelect={onReleaseTypeSelect}
+        onModalClose={onSelectModalClose}
       />
 
       <ConfirmModal
         isOpen={isConfirmDeleteModalOpen}
         kind={kinds.DANGER}
         title={translate('DeleteSelectedEpisodeFiles')}
-        message={
-          <>
-            <div>{translate('DeleteSelectedEpisodeFilesHelpText')}</div>
-
-            <div className={styles.deleteFilesMessage}>
-              {translate('DeleteSelectedEpisodeFilesCount', {
-                episodeFileCount: totalDeleteEpisodeFileCount,
-                size: formatBytes(totalDeleteEpisodeFileSize),
-              })}
-            </div>
-          </>
-        }
+        message={translate('DeleteSelectedEpisodeFilesHelpText')}
         confirmLabel={translate('Delete')}
-        onConfirm={handleConfirmDelete}
-        onCancel={handleConfirmDeleteModalClose}
+        onConfirm={onConfirmDelete}
+        onCancel={onConfirmDeleteModalClose}
       />
     </ModalContent>
-  );
-}
-
-function InteractiveImportModalContent(
-  props: InteractiveImportModalContentProps
-) {
-  const filterExistingFiles = filterExistingFilesStore((state) => state);
-
-  const {
-    downloadIds,
-    seriesId,
-    seasonNumber,
-    folder,
-    optionsStore = interactiveImportOptionsStore,
-  } = props;
-
-  const { data } = useInteractiveImport(
-    {
-      downloadIds,
-      seriesId,
-      seasonNumber,
-      folder,
-      filterExistingFiles,
-    },
-    optionsStore
-  );
-
-  return (
-    <SelectProvider<InteractiveImport> items={data}>
-      <InteractiveImportModalContentInner {...props} />
-    </SelectProvider>
   );
 }
 

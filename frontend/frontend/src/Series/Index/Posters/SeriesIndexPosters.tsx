@@ -1,19 +1,26 @@
 import { throttle } from 'lodash';
 import React, { RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { useSelector } from 'react-redux';
 import { FixedSizeGrid as Grid, GridChildComponentProps } from 'react-window';
+import { createSelector } from 'reselect';
+import AppState from 'App/State/AppState';
 import useMeasure from 'Helpers/Hooks/useMeasure';
 import { SortDirection } from 'Helpers/Props/sortDirections';
 import SeriesIndexPoster from 'Series/Index/Posters/SeriesIndexPoster';
 import Series from 'Series/Series';
-import { useSeriesPosterOptions } from 'Series/seriesOptionsStore';
 import dimensions from 'Styles/Variables/dimensions';
 import getIndexOfFirstCharacter from 'Utilities/Array/getIndexOfFirstCharacter';
 
-const bodyPaddingSmallScreen = dimensions.pageContentBodyPaddingSmallScreen;
-const columnPadding = dimensions.seriesIndexColumnPadding;
-const columnPaddingSmallScreen = dimensions.seriesIndexColumnPaddingSmallScreen;
-const progressBarHeight = dimensions.progressBarSmallHeight;
-const detailedProgressBarHeight = dimensions.progressBarMediumHeight;
+const bodyPadding = parseInt(dimensions.pageContentBodyPadding);
+const bodyPaddingSmallScreen = parseInt(
+  dimensions.pageContentBodyPaddingSmallScreen
+);
+const columnPadding = parseInt(dimensions.seriesIndexColumnPadding);
+const columnPaddingSmallScreen = parseInt(
+  dimensions.seriesIndexColumnPaddingSmallScreen
+);
+const progressBarHeight = parseInt(dimensions.progressBarSmallHeight);
+const detailedProgressBarHeight = parseInt(dimensions.progressBarMediumHeight);
 
 const ADDITIONAL_COLUMN_COUNT: Record<string, number> = {
   small: 3,
@@ -43,6 +50,15 @@ interface SeriesIndexPostersProps {
   isSelectMode: boolean;
   isSmallScreen: boolean;
 }
+
+const seriesIndexSelector = createSelector(
+  (state: AppState) => state.seriesIndex.posterOptions,
+  (posterOptions) => {
+    return {
+      posterOptions,
+    };
+  }
+);
 
 function Cell({
   columnIndex,
@@ -82,22 +98,17 @@ function getWindowScrollTopPosition() {
   return document.documentElement.scrollTop || document.body.scrollTop || 0;
 }
 
-export default function SeriesIndexPosters({
-  scrollerRef,
-  items,
-  sortKey,
-  jumpToCharacter,
-  isSelectMode,
-  isSmallScreen,
-}: SeriesIndexPostersProps) {
+export default function SeriesIndexPosters(props: SeriesIndexPostersProps) {
   const {
-    detailedProgressBar,
-    showTitle,
-    showMonitored,
-    showQualityProfile,
-    showTags,
-    size: posterSize,
-  } = useSeriesPosterOptions();
+    scrollerRef,
+    items,
+    sortKey,
+    jumpToCharacter,
+    isSelectMode,
+    isSmallScreen,
+  } = props;
+
+  const { posterOptions } = useSelector(seriesIndexSelector);
   const ref = useRef<Grid>(null);
   const [measureRef, bounds] = useMeasure();
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -109,44 +120,53 @@ export default function SeriesIndexPosters({
     const remainder = width % maximumColumnWidth;
     return remainder === 0
       ? maximumColumnWidth
-      : Math.floor(width / (columns + ADDITIONAL_COLUMN_COUNT[posterSize]));
-  }, [isSmallScreen, posterSize, size]);
+      : Math.floor(
+          width / (columns + ADDITIONAL_COLUMN_COUNT[posterOptions.size])
+        );
+  }, [isSmallScreen, posterOptions, size]);
 
   const columnCount = useMemo(
     () => Math.max(Math.floor(size.width / columnWidth), 1),
     [size, columnWidth]
   );
-  const padding = isSmallScreen ? columnPaddingSmallScreen : columnPadding;
+  const padding = props.isSmallScreen
+    ? columnPaddingSmallScreen
+    : columnPadding;
   const posterWidth = columnWidth - padding * 2;
   const posterHeight = Math.ceil((250 / 170) * posterWidth);
 
   const rowHeight = useMemo(() => {
-    const gap = 6;
-    const lineHeight = 18 + gap;
-    const tagsHeight = 23 + gap;
-    const cellPadding = isSmallScreen
-      ? columnPaddingSmallScreen
-      : columnPadding;
+    const {
+      detailedProgressBar,
+      showTitle,
+      showMonitored,
+      showQualityProfile,
+      showTags,
+    } = posterOptions;
+
+    const nextAiringHeight = 19;
 
     const heights = [
       posterHeight,
-      (detailedProgressBar ? detailedProgressBarHeight : progressBarHeight) +
-        gap,
-      lineHeight,
-      // Top + bottom cell padding, plus 8px of slack.
-      cellPadding * 2 + 8,
+      detailedProgressBar ? detailedProgressBarHeight : progressBarHeight,
+      nextAiringHeight,
+      isSmallScreen ? columnPaddingSmallScreen : columnPadding,
     ];
 
     if (showTitle) {
-      heights.push(6 + 20 + gap);
+      heights.push(19);
     }
 
-    if (showMonitored || showQualityProfile) {
-      heights.push(lineHeight);
+    if (showMonitored) {
+      heights.push(19);
     }
 
-    if (showTags && items.some((s) => s.tags && s.tags.length > 0)) {
-      heights.push(tagsHeight);
+    if (showQualityProfile) {
+      heights.push(19);
+    }
+
+    if (showTags) {
+      heights.push(21);
     }
 
     switch (sortKey) {
@@ -156,37 +176,24 @@ export default function SeriesIndexPosters({
       case 'added':
       case 'path':
       case 'sizeOnDisk':
-      case 'ratings':
-        heights.push(lineHeight);
+        heights.push(19);
         break;
       case 'qualityProfileId':
         if (!showQualityProfile) {
-          heights.push(lineHeight);
+          heights.push(19);
         }
-
         break;
       case 'tags':
-        if (!showTags && items.some((s) => s.tags && s.tags.length > 0)) {
-          heights.push(tagsHeight);
+        if (!showTags) {
+          heights.push(21);
         }
-
         break;
       default:
-        break;
+      // No need to add a height of 0
     }
 
     return heights.reduce((acc, height) => acc + height, 0);
-  }, [
-    isSmallScreen,
-    detailedProgressBar,
-    showTitle,
-    showMonitored,
-    showQualityProfile,
-    showTags,
-    sortKey,
-    posterHeight,
-    items,
-  ]);
+  }, [isSmallScreen, posterOptions, sortKey, posterHeight]);
 
   useEffect(() => {
     const current = scrollerRef.current;
@@ -207,9 +214,11 @@ export default function SeriesIndexPosters({
     }
 
     if (current) {
-      const finalWidth = bounds.width;
+      const width = current.clientWidth;
+      const padding = bodyPadding - 5;
+      const finalWidth = width - padding * 2;
 
-      if (!finalWidth || Math.abs(size.width - finalWidth) < 12) {
+      if (Math.abs(size.width - finalWidth) < 20 || size.width === finalWidth) {
         return;
       }
 

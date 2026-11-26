@@ -1,10 +1,10 @@
-import { Filter } from 'Filters/Filter';
+import { Filter } from 'App/State/AppState';
 
-export default function getFilterValue<T>(
+export default function getFilterValue(
   filters: Filter[],
   filterKey: string | number,
   filterValueKey: string,
-  defaultValue: T
+  defaultValue: string | number | boolean
 ) {
   const filter = filters.find((f) => f.key === filterKey);
 

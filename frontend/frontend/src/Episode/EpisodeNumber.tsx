@@ -7,7 +7,7 @@ import padNumber from 'Utilities/Number/padNumber';
 import filterAlternateTitles from 'Utilities/Series/filterAlternateTitles';
 import translate from 'Utilities/String/translate';
 import SceneInfo from './SceneInfo';
-import styles from './EpisodeNumber.module.css';
+import styles from './EpisodeNumber.css';
 
 function getWarningMessage(
   unverifiedSceneNumbering: boolean,
@@ -77,17 +77,12 @@ function EpisodeNumber(props: EpisodeNumberProps) {
   );
 
   return (
-    <span className={styles.episodeNumber}>
+    <span>
       {hasSceneInformation ? (
         <Popover
           anchor={
             <span>
-              {showSeasonNumber && seasonNumber != null && (
-                <>
-                  {seasonNumber}
-                  <span className={styles.separator}>x</span>
-                </>
-              )}
+              {showSeasonNumber && seasonNumber != null && <>{seasonNumber}x</>}
 
               {showSeasonNumber ? padNumber(episodeNumber, 2) : episodeNumber}
 
@@ -114,12 +109,7 @@ function EpisodeNumber(props: EpisodeNumberProps) {
         />
       ) : (
         <span>
-          {showSeasonNumber && seasonNumber != null && (
-            <>
-              {seasonNumber}
-              <span className={styles.separator}>x</span>
-            </>
-          )}
+          {showSeasonNumber && seasonNumber != null && <>{seasonNumber}x</>}
 
           {showSeasonNumber ? padNumber(episodeNumber, 2) : episodeNumber}
 
@@ -133,7 +123,7 @@ function EpisodeNumber(props: EpisodeNumberProps) {
 
       {warningMessage ? (
         <Icon
-          titleWrapperClassName={styles.warning}
+          className={styles.warning}
           name={icons.WARNING}
           kind={kinds.WARNING}
           title={warningMessage}

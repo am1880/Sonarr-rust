@@ -1,17 +1,22 @@
 import React from 'react';
-import getMediaLanguageNames from 'Language/getMediaLanguageNames';
-import useLanguageName from 'Language/useLanguageName';
-import { useEpisodeFile } from './EpisodeFileProvider';
+import getLanguageName from 'Utilities/String/getLanguageName';
+import translate from 'Utilities/String/translate';
+import useEpisodeFile from './useEpisodeFile';
 
-function formatLanguages(
-  languages: string[] | undefined,
-  getLanguageName: (code: string) => string
-) {
+function formatLanguages(languages: string | undefined) {
   if (!languages) {
     return null;
   }
 
-  const splitLanguages = getMediaLanguageNames(languages, getLanguageName);
+  const splitLanguages = [...new Set(languages.split('/'))].map((l) => {
+    const simpleLanguage = l.split('_')[0];
+
+    if (simpleLanguage === 'und') {
+      return translate('Unknown');
+    }
+
+    return getLanguageName(simpleLanguage);
+  });
 
   if (splitLanguages.length > 3) {
     return (
@@ -38,7 +43,6 @@ interface MediaInfoProps {
 }
 
 function MediaInfo({ episodeFileId, type }: MediaInfoProps) {
-  const getLanguageName = useLanguageName();
   const episodeFile = useEpisodeFile(episodeFileId);
 
   if (!episodeFile?.mediaInfo) {
@@ -46,20 +50,15 @@ function MediaInfo({ episodeFileId, type }: MediaInfoProps) {
   }
 
   const {
-    audioStreams = [],
-    subtitleStreams = [],
+    audioChannels,
+    audioCodec,
+    audioLanguages,
+    subtitles,
     videoCodec,
     videoDynamicRangeType,
   } = episodeFile.mediaInfo;
 
   if (type === 'audio') {
-    const [
-      { channels: audioChannels, codec: audioCodec } = {
-        channels: null,
-        codec: null,
-      },
-    ] = audioStreams;
-
     return (
       <span>
         {audioCodec ? audioCodec : ''}
@@ -72,17 +71,11 @@ function MediaInfo({ episodeFileId, type }: MediaInfoProps) {
   }
 
   if (type === 'audioLanguages') {
-    return formatLanguages(
-      audioStreams.map(({ language }) => language),
-      getLanguageName
-    );
+    return formatLanguages(audioLanguages);
   }
 
   if (type === 'subtitles') {
-    return formatLanguages(
-      subtitleStreams.map(({ language }) => language),
-      getLanguageName
-    );
+    return formatLanguages(subtitles);
   }
 
   if (type === 'video') {

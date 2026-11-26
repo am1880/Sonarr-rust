@@ -1,25 +1,29 @@
+import { IconDefinition } from '@fortawesome/fontawesome-common-types';
 import React, { useCallback } from 'react';
-import { useSelect } from 'App/Select/SelectContext';
-import PageToolbarButton, {
-  PageToolbarButtonProps,
-} from 'Components/Page/Toolbar/PageToolbarButton';
+import { useSelect } from 'App/SelectContext';
+import PageToolbarButton from 'Components/Page/Toolbar/PageToolbarButton';
 
-interface SeriesIndexSelectModeButtonProps extends PageToolbarButtonProps {
+interface SeriesIndexSelectModeButtonProps {
+  label: string;
+  iconName: IconDefinition;
   isSelectMode: boolean;
+  overflowComponent: React.FunctionComponent<never>;
   onPress: () => void;
 }
 
 function SeriesIndexSelectModeButton(props: SeriesIndexSelectModeButtonProps) {
   const { label, iconName, isSelectMode, onPress } = props;
-  const { unselectAll } = useSelect();
+  const [, selectDispatch] = useSelect();
 
   const onPressWrapper = useCallback(() => {
     if (isSelectMode) {
-      unselectAll();
+      selectDispatch({
+        type: 'reset',
+      });
     }
 
     onPress();
-  }, [isSelectMode, onPress, unselectAll]);
+  }, [isSelectMode, onPress, selectDispatch]);
 
   return (
     <PageToolbarButton

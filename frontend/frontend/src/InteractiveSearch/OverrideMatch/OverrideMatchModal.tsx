@@ -1,22 +1,61 @@
 import React from 'react';
 import Modal from 'Components/Modal/Modal';
+import DownloadProtocol from 'DownloadClient/DownloadProtocol';
 import { sizes } from 'Helpers/Props';
-import OverrideMatchModalContent, {
-  OverrideMatchModalContentProps,
-} from './OverrideMatchModalContent';
+import Language from 'Language/Language';
+import { QualityModel } from 'Quality/Quality';
+import { ReleaseEpisode } from 'typings/Release';
+import OverrideMatchModalContent from './OverrideMatchModalContent';
 
-interface OverrideMatchModalProps extends OverrideMatchModalContentProps {
+interface OverrideMatchModalProps {
   isOpen: boolean;
+  title: string;
+  indexerId: number;
+  guid: string;
+  seriesId?: number;
+  seasonNumber?: number;
+  episodes: ReleaseEpisode[];
+  languages: Language[];
+  quality: QualityModel;
+  protocol: DownloadProtocol;
+  isGrabbing: boolean;
+  grabError?: string;
+  onModalClose(): void;
 }
 
-function OverrideMatchModal({
-  isOpen,
-  onModalClose,
-  ...otherProps
-}: OverrideMatchModalProps) {
+function OverrideMatchModal(props: OverrideMatchModalProps) {
+  const {
+    isOpen,
+    title,
+    indexerId,
+    guid,
+    seriesId,
+    seasonNumber,
+    episodes,
+    languages,
+    quality,
+    protocol,
+    isGrabbing,
+    grabError,
+    onModalClose,
+  } = props;
+
   return (
     <Modal isOpen={isOpen} size={sizes.LARGE} onModalClose={onModalClose}>
-      <OverrideMatchModalContent {...otherProps} onModalClose={onModalClose} />
+      <OverrideMatchModalContent
+        title={title}
+        indexerId={indexerId}
+        guid={guid}
+        seriesId={seriesId}
+        seasonNumber={seasonNumber}
+        episodes={episodes}
+        languages={languages}
+        quality={quality}
+        protocol={protocol}
+        isGrabbing={isGrabbing}
+        grabError={grabError}
+        onModalClose={onModalClose}
+      />
     </Modal>
   );
 }

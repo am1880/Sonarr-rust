@@ -1,14 +1,13 @@
 import React, { ForwardedRef, forwardRef, ReactNode, useCallback } from 'react';
 import Scroller, { OnScroll } from 'Components/Scroller/Scroller';
-import useScrollPosition from 'Helpers/Hooks/useScrollPosition';
 import { isLocked } from 'Utilities/scrollLock';
-import styles from './PageContentBody.module.css';
+import styles from './PageContentBody.css';
 
 interface PageContentBodyProps {
   className?: string;
   innerClassName?: string;
   children: ReactNode;
-  scrollPositionKey?: string;
+  initialScrollTop?: number;
   onScroll?: (payload: OnScroll) => void;
 }
 
@@ -18,32 +17,26 @@ const PageContentBody = forwardRef(
       className = styles.contentBody,
       innerClassName = styles.innerContentBody,
       children,
-      scrollPositionKey,
       onScroll,
+      ...otherProps
     } = props;
 
-    const { initialScrollTop, onScroll: onScrollMemo } =
-      useScrollPosition(scrollPositionKey);
-
-    const handleScroll = useCallback(
+    const onScrollWrapper = useCallback(
       (payload: OnScroll) => {
-        if (isLocked()) {
-          return;
+        if (onScroll && !isLocked()) {
+          onScroll(payload);
         }
-
-        onScrollMemo(payload);
-        onScroll?.(payload);
       },
-      [onScroll, onScrollMemo]
+      [onScroll]
     );
 
     return (
       <Scroller
         ref={ref}
+        {...otherProps}
         className={className}
         scrollDirection="vertical"
-        initialScrollTop={initialScrollTop}
-        onScroll={handleScroll}
+        onScroll={onScrollWrapper}
       >
         <div className={innerClassName}>{children}</div>
       </Scroller>

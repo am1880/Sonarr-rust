@@ -1,122 +1,158 @@
-import { useQueryClient } from '@tanstack/react-query';
-import moment from 'moment-timezone';
-import React, { useCallback, useContext, useEffect } from 'react';
+import React, { useCallback, useEffect } from 'react';
+import { useDispatch } from 'react-redux';
+import Icon from 'Components/Icon';
+import Label from 'Components/Label';
+import Column from 'Components/Table/Column';
+import Table from 'Components/Table/Table';
+import TableBody from 'Components/Table/TableBody';
 import Episode from 'Episode/Episode';
-import useEpisode, { EpisodeEntity } from 'Episode/useEpisode';
-import {
-  EpisodeFileContext,
-  useEpisodeFile,
-} from 'EpisodeFile/EpisodeFileProvider';
-import { useDeleteEpisodeFile } from 'EpisodeFile/useEpisodeFiles';
+import useEpisode, { EpisodeEntities } from 'Episode/useEpisode';
+import useEpisodeFile from 'EpisodeFile/useEpisodeFile';
+import { icons, kinds, sizes } from 'Helpers/Props';
 import Series from 'Series/Series';
-import { useSingleSeries } from 'Series/useSeries';
-import QualityProfileName from 'Settings/Profiles/Quality/QualityProfileName';
-import { useUiSettingsValues } from 'Settings/UI/useUiSettings';
-import formatDateTime from 'Utilities/Date/formatDateTime';
-import isBefore from 'Utilities/Date/isBefore';
+import useSeries from 'Series/useSeries';
+import QualityProfileNameConnector from 'Settings/Profiles/Quality/QualityProfileNameConnector';
+import {
+  deleteEpisodeFile,
+  fetchEpisodeFile,
+} from 'Store/Actions/episodeFileActions';
 import translate from 'Utilities/String/translate';
-import EpisodeFileCard from './EpisodeFileCard';
-import styles from './EpisodeSummary.module.css';
+import EpisodeAiring from './EpisodeAiring';
+import EpisodeFileRow from './EpisodeFileRow';
+import styles from './EpisodeSummary.css';
+
+const COLUMNS: Column[] = [
+  {
+    name: 'path',
+    label: () => translate('Path'),
+    isSortable: false,
+    isVisible: true,
+  },
+  {
+    name: 'size',
+    label: () => translate('Size'),
+    isSortable: false,
+    isVisible: true,
+  },
+  {
+    name: 'languages',
+    label: () => translate('Languages'),
+    isSortable: false,
+    isVisible: true,
+  },
+  {
+    name: 'quality',
+    label: () => translate('Quality'),
+    isSortable: false,
+    isVisible: true,
+  },
+  {
+    name: 'customFormats',
+    label: () => translate('Formats'),
+    isSortable: false,
+    isVisible: true,
+  },
+  {
+    name: 'customFormatScore',
+    label: React.createElement(Icon, {
+      name: icons.SCORE,
+      title: () => translate('CustomFormatScore'),
+    }),
+    isSortable: true,
+    isVisible: true,
+  },
+  {
+    name: 'actions',
+    label: '',
+    isSortable: false,
+    isVisible: true,
+  },
+];
 
 interface EpisodeSummaryProps {
   seriesId: number;
   episodeId: number;
-  episodeEntity: EpisodeEntity;
+  episodeEntity: EpisodeEntities;
   episodeFileId?: number;
 }
 
-function EpisodeSummary({
-  seriesId,
-  episodeId,
-  episodeEntity,
-  episodeFileId,
-}: EpisodeSummaryProps) {
-  const queryClient = useQueryClient();
-  const { qualityProfileId, network } = useSingleSeries(seriesId) as Series;
+function EpisodeSummary(props: EpisodeSummaryProps) {
+  const { seriesId, episodeId, episodeEntity, episodeFileId } = props;
+
+  const dispatch = useDispatch();
+
+  const { qualityProfileId, network } = useSeries(seriesId) as Series;
 
   const { airDateUtc, overview } = useEpisode(
     episodeId,
     episodeEntity
   ) as Episode;
 
-  const { shortDateFormat, showRelativeDates, timeFormat } =
-    useUiSettingsValues();
-
-  const hasEpisodeFileContext = !!useContext(EpisodeFileContext);
-  const episodeFile = useEpisodeFile(episodeFileId);
-
-  const { deleteEpisodeFile } = useDeleteEpisodeFile(
-    episodeFileId!,
-    episodeEntity
-  );
+  const {
+    path,
+    mediaInfo,
+    size,
+    languages,
+    quality,
+    qualityCutoffNotMet,
+    customFormats,
+    customFormatScore,
+  } = useEpisodeFile(episodeFileId) || {};
 
   const handleDeleteEpisodeFile = useCallback(() => {
-    deleteEpisodeFile();
-  }, [deleteEpisodeFile]);
-
-  const episodeFilePath = episodeFile?.path;
+    dispatch(
+      deleteEpisodeFile({
+        id: episodeFileId,
+        episodeEntity,
+      })
+    );
+  }, [episodeFileId, episodeEntity, dispatch]);
 
   useEffect(() => {
-    if (hasEpisodeFileContext && episodeFileId && !episodeFilePath) {
-      queryClient.invalidateQueries({ queryKey: ['/episodeFile'] });
+    if (episodeFileId && !path) {
+      dispatch(fetchEpisodeFile({ id: episodeFileId }));
     }
-  }, [hasEpisodeFileContext, episodeFileId, episodeFilePath, queryClient]);
+  }, [episodeFileId, path, dispatch]);
+
+  const hasOverview = !!overview;
 
   return (
     <div>
-      <div className={styles.meta}>
-        <div className={styles.metaItem}>
-          <span className={styles.metaLabel}>
-            {isBefore(airDateUtc) ? translate('Aired') : translate('Airs')}
-          </span>
+      <div>
+        <span className={styles.infoTitle}>{translate('Airs')}</span>
 
-          <span className={styles.metaValue}>
-            {airDateUtc ? (
-              <>
-                {formatDateTime(airDateUtc, shortDateFormat, timeFormat, {
-                  includeRelativeDay: showRelativeDates,
-                })}
+        <EpisodeAiring airDateUtc={airDateUtc} network={network} />
+      </div>
 
-                {showRelativeDates ? (
-                  <span className={styles.relative}>
-                    {' '}
-                    ({moment(airDateUtc).fromNow()})
-                  </span>
-                ) : null}
-              </>
-            ) : (
-              translate('Tba')
-            )}
-          </span>
-        </div>
+      <div>
+        <span className={styles.infoTitle}>{translate('QualityProfile')}</span>
 
-        {network ? (
-          <div className={styles.metaItem}>
-            <span className={styles.metaLabel}>{translate('Network')}</span>
-            <span className={styles.metaValue}>{network}</span>
-          </div>
-        ) : null}
-
-        <div className={styles.metaItem}>
-          <span className={styles.metaLabel}>
-            {translate('QualityProfile')}
-          </span>
-
-          <span className={styles.metaValue}>
-            <QualityProfileName qualityProfileId={qualityProfileId} />
-          </span>
-        </div>
+        <Label kind={kinds.PRIMARY} size={sizes.MEDIUM}>
+          <QualityProfileNameConnector qualityProfileId={qualityProfileId} />
+        </Label>
       </div>
 
       <div className={styles.overview}>
-        {overview || translate('NoEpisodeOverview')}
+        {hasOverview ? overview : translate('NoEpisodeOverview')}
       </div>
 
-      {episodeFile?.path ? (
-        <EpisodeFileCard
-          episodeFile={episodeFile}
-          onDeleteEpisodeFile={handleDeleteEpisodeFile}
-        />
+      {path ? (
+        <Table columns={COLUMNS}>
+          <TableBody>
+            <EpisodeFileRow
+              path={path}
+              size={size!}
+              languages={languages!}
+              quality={quality!}
+              qualityCutoffNotMet={qualityCutoffNotMet!}
+              customFormats={customFormats!}
+              customFormatScore={customFormatScore!}
+              mediaInfo={mediaInfo!}
+              columns={COLUMNS}
+              onDeleteEpisodeFile={handleDeleteEpisodeFile}
+            />
+          </TableBody>
+        </Table>
       ) : null}
     </div>
   );

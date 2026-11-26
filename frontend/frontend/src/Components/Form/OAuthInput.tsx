@@ -1,22 +1,21 @@
 import React, { useCallback, useEffect } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import AppState from 'App/State/AppState';
 import SpinnerErrorButton from 'Components/Link/SpinnerErrorButton';
-import useOAuth from 'OAuth/useOAuth';
+import { kinds } from 'Helpers/Props';
+import { resetOAuth, startOAuth } from 'Store/Actions/oAuthActions';
 import { InputOnChange } from 'typings/inputs';
-import { getValidationFailures } from 'Utilities/selectSettings';
-import { useFormInputGroup } from './FormInputGroupContext';
 
-export interface OAuthInputProps {
-  id?: string;
+interface OAuthInputProps {
   label?: string;
   name: string;
   provider: string;
-  providerData: Record<string, unknown>;
-  section?: string;
+  providerData: object;
+  section: string;
   onChange: InputOnChange<unknown>;
 }
 
 function OAuthInput({
-  id,
   label = 'Start OAuth',
   name,
   provider,
@@ -24,17 +23,21 @@ function OAuthInput({
   section,
   onChange,
 }: OAuthInputProps) {
-  const formInputActions = useFormInputGroup();
-  const { authorizing, error, result, startOAuth, resetOAuth } = useOAuth();
+  const dispatch = useDispatch();
+  const { authorizing, error, result } = useSelector(
+    (state: AppState) => state.oAuth
+  );
 
   const handlePress = useCallback(() => {
-    startOAuth({
-      name,
-      provider,
-      providerData,
-      section,
-    });
-  }, [name, provider, providerData, section, startOAuth]);
+    dispatch(
+      startOAuth({
+        name,
+        provider,
+        providerData,
+        section,
+      })
+    );
+  }, [name, provider, providerData, section, dispatch]);
 
   useEffect(() => {
     if (!result) {
@@ -48,23 +51,14 @@ function OAuthInput({
 
   useEffect(() => {
     return () => {
-      resetOAuth();
+      dispatch(resetOAuth());
     };
-  }, [resetOAuth]);
-
-  useEffect(() => {
-    const validationFailures = getValidationFailures(error);
-
-    formInputActions?.setClientErrors(validationFailures?.errors ?? []);
-    formInputActions?.setClientWarnings(validationFailures?.warnings ?? []);
-  }, [name, error, formInputActions]);
+  }, [dispatch]);
 
   return (
     <div>
       <SpinnerErrorButton
-        id={id}
-        aria-describedby={formInputActions?.describedBy}
-        aria-invalid={formInputActions?.hasError || undefined}
+        kind={kinds.PRIMARY}
         isSpinning={authorizing}
         error={error}
         onPress={handlePress}

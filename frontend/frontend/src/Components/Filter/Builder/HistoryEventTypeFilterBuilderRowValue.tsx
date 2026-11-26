@@ -1,8 +1,7 @@
 import React from 'react';
 import translate from 'Utilities/String/translate';
-import FilterBuilderRowValue, {
-  FilterBuilderRowValueProps,
-} from './FilterBuilderRowValue';
+import FilterBuilderRowValue from './FilterBuilderRowValue';
+import FilterBuilderRowValueProps from './FilterBuilderRowValueProps';
 
 const EVENT_TYPE_OPTIONS = [
   {
@@ -43,13 +42,8 @@ const EVENT_TYPE_OPTIONS = [
   },
 ];
 
-type QualityProfileFilterBuilderRowValueProps<T> = Omit<
-  FilterBuilderRowValueProps<T, number, string>,
-  'tagList'
->;
-
-function HistoryEventTypeFilterBuilderRowValue<T>(
-  props: QualityProfileFilterBuilderRowValueProps<T>
+function HistoryEventTypeFilterBuilderRowValue(
+  props: FilterBuilderRowValueProps
 ) {
   return <FilterBuilderRowValue {...props} tagList={EVENT_TYPE_OPTIONS} />;
 }

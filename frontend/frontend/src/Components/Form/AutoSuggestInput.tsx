@@ -1,9 +1,7 @@
-import { autoUpdate, flip, size, useFloating } from '@floating-ui/react-dom';
 import classNames from 'classnames';
 import React, {
   FocusEvent,
   FormEvent,
-  Key,
   KeyboardEvent,
   KeyboardEventHandler,
   MutableRefObject,
@@ -21,15 +19,15 @@ import Autosuggest, {
   RenderInputComponentProps,
   RenderSuggestionsContainerParams,
 } from 'react-autosuggest';
+import { Manager, Popper, Reference } from 'react-popper';
+import Portal from 'Components/Portal';
 import usePrevious from 'Helpers/Hooks/usePrevious';
 import { InputChanged } from 'typings/inputs';
-import { useFormInputGroup } from './FormInputGroupContext';
-import styles from './AutoSuggestInput.module.css';
+import styles from './AutoSuggestInput.css';
 
 interface AutoSuggestInputProps<T>
   extends Omit<AutosuggestPropsBase<T>, 'renderInputComponent' | 'inputProps'> {
   forwardedRef?: MutableRefObject<Autosuggest<T> | null>;
-  id?: string;
   className?: string;
   inputContainerClassName?: string;
   name: string;
@@ -39,6 +37,7 @@ interface AutoSuggestInputProps<T>
   hasError?: boolean;
   hasWarning?: boolean;
   enforceMaxHeight?: boolean;
+  minHeight?: number;
   maxHeight?: number;
   renderInputComponent?: (
     inputProps: RenderInputComponentProps,
@@ -59,11 +58,9 @@ interface AutoSuggestInputProps<T>
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function AutoSuggestInput<T = any>(props: AutoSuggestInputProps<T>) {
-  const formInputGroup = useFormInputGroup();
   const {
     // TODO: forwaredRef should be replaces with React.forwardRef
     forwardedRef,
-    id,
     className = styles.input,
     inputContainerClassName = styles.inputContainer,
     name,
@@ -73,6 +70,7 @@ function AutoSuggestInput<T = any>(props: AutoSuggestInputProps<T>) {
     enforceMaxHeight = true,
     hasError,
     hasWarning,
+    minHeight = 50,
     maxHeight = 200,
     getSuggestionValue,
     renderSuggestion,
@@ -91,68 +89,95 @@ function AutoSuggestInput<T = any>(props: AutoSuggestInputProps<T>) {
   const updater = useRef<(() => void) | null>(null);
   const previousSuggestions = usePrevious(suggestions);
 
-  const { refs, floatingStyles } = useFloating({
-    middleware: [
-      flip({
-        crossAxis: false,
-        mainAxis: true,
-      }),
-      size({
-        apply({ availableHeight, elements, rects }) {
-          Object.assign(elements.floating.style, {
-            minWidth: `${rects.reference.width}px`,
-            maxHeight: `${Math.max(0, availableHeight)}px`,
-          });
-        },
-      }),
-    ],
-    placement: 'bottom-start',
-    whileElementsMounted: autoUpdate,
-  });
+  const handleComputeMaxHeight = useCallback(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (data: any) => {
+      const { top, bottom, width } = data.offsets.reference;
+
+      if (enforceMaxHeight) {
+        data.styles.maxHeight = maxHeight;
+      } else {
+        const windowHeight = window.innerHeight;
+
+        if (/^botton/.test(data.placement)) {
+          data.styles.maxHeight = windowHeight - bottom;
+        } else {
+          data.styles.maxHeight = top;
+        }
+      }
+
+      data.styles.width = width;
+
+      return data;
+    },
+    [enforceMaxHeight, maxHeight]
+  );
 
   const createRenderInputComponent = useCallback(
     (inputProps: RenderInputComponentProps) => {
-      const { key, ...otherInputProps } =
-        inputProps as RenderInputComponentProps & {
-          key?: Key;
-        };
-
-      if (renderInputComponent) {
-        return renderInputComponent(otherInputProps, refs.setReference);
-      }
-
       return (
-        <div ref={refs.setReference}>
-          <input key={key} {...otherInputProps} />
-        </div>
+        <Reference>
+          {({ ref }) => {
+            if (renderInputComponent) {
+              return renderInputComponent(inputProps, ref);
+            }
+
+            return (
+              <div ref={ref}>
+                <input {...inputProps} />
+              </div>
+            );
+          }}
+        </Reference>
       );
     },
-    [refs.setReference, renderInputComponent]
+    [renderInputComponent]
   );
 
   const renderSuggestionsContainer = useCallback(
     ({ containerProps, children }: RenderSuggestionsContainerParams) => {
-      const { key, ...otherContainerProps } = containerProps;
-
       return (
-        <div
-          ref={refs.setFloating}
-          style={floatingStyles}
-          className={children ? styles.suggestionsContainerOpen : undefined}
-        >
-          <div
-            key={key}
-            {...otherContainerProps}
-            style={{
-              maxHeight: enforceMaxHeight ? maxHeight : undefined,
+        <Portal>
+          <Popper
+            placement="bottom-start"
+            modifiers={{
+              computeMaxHeight: {
+                order: 851,
+                enabled: true,
+                fn: handleComputeMaxHeight,
+              },
+              flip: {
+                padding: minHeight,
+              },
             }}
           >
-            {children}
-          </div>
-        </div>
+            {({ ref: popperRef, style, scheduleUpdate }) => {
+              updater.current = scheduleUpdate;
+
+              return (
+                <div
+                  ref={popperRef}
+                  style={style}
+                  className={
+                    children ? styles.suggestionsContainerOpen : undefined
+                  }
+                >
+                  <div
+                    {...containerProps}
+                    style={{
+                      maxHeight: style.maxHeight,
+                    }}
+                  >
+                    {children}
+                  </div>
+                </div>
+              );
+            }}
+          </Popper>
+        </Portal>
       );
     },
-    [enforceMaxHeight, floatingStyles, maxHeight, refs.setFloating]
+    [minHeight, handleComputeMaxHeight]
   );
 
   const handleInputKeyDown = useCallback(
@@ -179,9 +204,6 @@ function AutoSuggestInput<T = any>(props: AutoSuggestInputProps<T>) {
   );
 
   const inputProps = {
-    id,
-    'aria-describedby': formInputGroup?.describedBy,
-    'aria-invalid': formInputGroup?.hasError || undefined,
     className: classNames(
       className,
       hasError && styles.hasError,
@@ -214,21 +236,23 @@ function AutoSuggestInput<T = any>(props: AutoSuggestInputProps<T>) {
   }, [suggestions, previousSuggestions]);
 
   return (
-    <Autosuggest
-      {...otherProps}
-      ref={forwardedRef}
-      id={name}
-      inputProps={inputProps}
-      theme={theme}
-      suggestions={suggestions}
-      getSuggestionValue={getSuggestionValue}
-      renderInputComponent={createRenderInputComponent}
-      renderSuggestionsContainer={renderSuggestionsContainer}
-      renderSuggestion={renderSuggestion}
-      onSuggestionSelected={onSuggestionSelected}
-      onSuggestionsFetchRequested={onSuggestionsFetchRequested}
-      onSuggestionsClearRequested={onSuggestionsClearRequested}
-    />
+    <Manager>
+      <Autosuggest
+        {...otherProps}
+        ref={forwardedRef}
+        id={name}
+        inputProps={inputProps}
+        theme={theme}
+        suggestions={suggestions}
+        getSuggestionValue={getSuggestionValue}
+        renderInputComponent={createRenderInputComponent}
+        renderSuggestionsContainer={renderSuggestionsContainer}
+        renderSuggestion={renderSuggestion}
+        onSuggestionSelected={onSuggestionSelected}
+        onSuggestionsFetchRequested={onSuggestionsFetchRequested}
+        onSuggestionsClearRequested={onSuggestionsClearRequested}
+      />
+    </Manager>
   );
 }
 

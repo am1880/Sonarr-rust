@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { useSelect } from 'App/Select/SelectContext';
+import { useDispatch } from 'react-redux';
 import IconButton from 'Components/Link/IconButton';
 import RelativeDateCell from 'Components/Table/Cells/RelativeDateCell';
 import TableRowCell from 'Components/Table/Cells/TableRowCell';
@@ -11,44 +11,40 @@ import EpisodeLanguages from 'Episode/EpisodeLanguages';
 import EpisodeQuality from 'Episode/EpisodeQuality';
 import { icons, kinds } from 'Helpers/Props';
 import SeriesTitleLink from 'Series/SeriesTitleLink';
-import { useSingleSeries } from 'Series/useSeries';
+import useSeries from 'Series/useSeries';
+import { removeBlocklistItem } from 'Store/Actions/blocklistActions';
 import Blocklist from 'typings/Blocklist';
 import { SelectStateInputProps } from 'typings/props';
 import translate from 'Utilities/String/translate';
 import BlocklistDetailsModal from './BlocklistDetailsModal';
-import { useRemoveBlocklistItem } from './useBlocklist';
-import styles from './BlocklistRow.module.css';
+import styles from './BlocklistRow.css';
 
 interface BlocklistRowProps extends Blocklist {
+  isSelected: boolean;
   columns: Column[];
+  onSelectedChange: (options: SelectStateInputProps) => void;
 }
 
-function BlocklistRow({
-  id,
-  seriesId,
-  sourceTitle,
-  languages,
-  quality,
-  customFormats,
-  date,
-  protocol,
-  indexer,
-  message,
-  source,
-  columns,
-}: BlocklistRowProps) {
-  const series = useSingleSeries(seriesId);
-  const { isRemoving, removeBlocklistItem } = useRemoveBlocklistItem(id);
-  const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
-  const { toggleSelected, useIsSelected } = useSelect<Blocklist>();
-  const isSelected = useIsSelected(id);
+function BlocklistRow(props: BlocklistRowProps) {
+  const {
+    id,
+    seriesId,
+    sourceTitle,
+    languages,
+    quality,
+    customFormats,
+    date,
+    protocol,
+    indexer,
+    message,
+    isSelected,
+    columns,
+    onSelectedChange,
+  } = props;
 
-  const handleSelectedChange = useCallback(
-    ({ id, value, shiftKey = false }: SelectStateInputProps) => {
-      toggleSelected({ id, isSelected: value, shiftKey });
-    },
-    [toggleSelected]
-  );
+  const series = useSeries(seriesId);
+  const dispatch = useDispatch();
+  const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
 
   const handleDetailsPress = useCallback(() => {
     setIsDetailsModalOpen(true);
@@ -59,24 +55,19 @@ function BlocklistRow({
   }, [setIsDetailsModalOpen]);
 
   const handleRemovePress = useCallback(() => {
-    removeBlocklistItem();
-  }, [removeBlocklistItem]);
+    dispatch(removeBlocklistItem({ id }));
+  }, [id, dispatch]);
 
   if (!series) {
     return null;
   }
-
-  const detailsLabel = translate('DetailsForTitle', { title: sourceTitle });
-  const removeLabel = translate('RemoveFromBlocklistWithTitle', {
-    title: sourceTitle,
-  });
 
   return (
     <TableRow>
       <TableSelectCell
         id={id}
         isSelected={isSelected}
-        onSelectedChange={handleSelectedChange}
+        onSelectedChange={onSelectedChange}
       />
 
       {columns.map((column) => {
@@ -90,7 +81,6 @@ function BlocklistRow({
           return (
             <TableRowCell key={name}>
               <SeriesTitleLink
-                seriesId={series.id}
                 titleSlug={series.titleSlug}
                 title={series.title}
               />
@@ -143,20 +133,12 @@ function BlocklistRow({
         if (name === 'actions') {
           return (
             <TableRowCell key={name} className={styles.actions}>
-              <IconButton
-                name={icons.INFO}
-                title={detailsLabel}
-                aria-label={detailsLabel}
-                size={16}
-                onPress={handleDetailsPress}
-              />
+              <IconButton name={icons.INFO} onPress={handleDetailsPress} />
 
               <IconButton
-                title={removeLabel}
-                aria-label={removeLabel}
+                title={translate('RemoveFromBlocklist')}
                 name={icons.REMOVE}
                 kind={kinds.DANGER}
-                isSpinning={isRemoving}
                 onPress={handleRemovePress}
               />
             </TableRowCell>
@@ -172,7 +154,6 @@ function BlocklistRow({
         protocol={protocol}
         indexer={indexer}
         message={message}
-        source={source}
         onModalClose={handleDetailsModalClose}
       />
     </TableRow>

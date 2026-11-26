@@ -1,9 +1,9 @@
 import React from 'react';
 import EpisodeLanguages from 'Episode/EpisodeLanguages';
-import { useEpisodeFile } from './EpisodeFileProvider';
+import useEpisodeFile from './useEpisodeFile';
 
 interface EpisodeFileLanguagesProps {
-  episodeFileId: number | undefined;
+  episodeFileId: number;
 }
 
 function EpisodeFileLanguages({ episodeFileId }: EpisodeFileLanguagesProps) {

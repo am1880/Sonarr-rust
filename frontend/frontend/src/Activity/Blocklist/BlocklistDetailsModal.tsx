@@ -16,23 +16,17 @@ interface BlocklistDetailsModalProps {
   protocol: DownloadProtocol;
   indexer?: string;
   message?: string;
-  source?: string;
   onModalClose: () => void;
 }
 
-function BlocklistDetailsModal({
-  isOpen,
-  sourceTitle,
-  protocol,
-  indexer,
-  message,
-  source,
-  onModalClose,
-}: BlocklistDetailsModalProps) {
+function BlocklistDetailsModal(props: BlocklistDetailsModalProps) {
+  const { isOpen, sourceTitle, protocol, indexer, message, onModalClose } =
+    props;
+
   return (
     <Modal isOpen={isOpen} onModalClose={onModalClose}>
       <ModalContent onModalClose={onModalClose}>
-        <ModalHeader>{translate('Details')}</ModalHeader>
+        <ModalHeader>Details</ModalHeader>
 
         <ModalBody>
           <DescriptionList>
@@ -55,9 +49,6 @@ function BlocklistDetailsModal({
                 title={translate('Message')}
                 data={message}
               />
-            ) : null}
-            {source ? (
-              <DescriptionListItem title={translate('Source')} data={source} />
             ) : null}
           </DescriptionList>
         </ModalBody>

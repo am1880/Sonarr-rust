@@ -8,7 +8,7 @@ body {
   background-color: var(--pageBackground);
 }
 
-@media (--breakpointSmall) {
+@media only screen and (max-width: $breakpointSmall) {
   body {
     overflow-y: auto;
   }

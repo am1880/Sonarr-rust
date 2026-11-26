@@ -1,4 +1,6 @@
 import React, { useCallback } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import AppState from 'App/State/AppState';
 import Icon from 'Components/Icon';
 import Menu from 'Components/Menu/Menu';
 import MenuButton from 'Components/Menu/MenuButton';
@@ -6,10 +8,9 @@ import MenuContent from 'Components/Menu/MenuContent';
 import MenuItem from 'Components/Menu/MenuItem';
 import MenuItemSeparator from 'Components/Menu/MenuItemSeparator';
 import { align, icons, kinds } from 'Helpers/Props';
-import { useSystemStatusData } from 'System/Status/useSystemStatus';
-import { useRestart, useShutdown } from 'System/useSystem';
+import { restart, shutdown } from 'Store/Actions/systemActions';
 import translate from 'Utilities/String/translate';
-import styles from './PageHeaderActionsMenu.module.css';
+import styles from './PageHeaderActionsMenu.css';
 
 interface PageHeaderActionsMenuProps {
   onKeyboardShortcutsPress(): void;
@@ -18,32 +19,27 @@ interface PageHeaderActionsMenuProps {
 function PageHeaderActionsMenu(props: PageHeaderActionsMenuProps) {
   const { onKeyboardShortcutsPress } = props;
 
-  const { authentication, isContainerized } = useSystemStatusData();
-  const { mutate: restart } = useRestart();
-  const { mutate: shutdown } = useShutdown();
+  const dispatch = useDispatch();
 
-  const showSignOut = authentication === 'forms' || authentication === 'oidc';
+  const { authentication, isDocker } = useSelector(
+    (state: AppState) => state.system.status.item
+  );
+
+  const formsAuth = authentication === 'forms';
 
   const handleRestartPress = useCallback(() => {
-    restart();
-  }, [restart]);
+    dispatch(restart());
+  }, [dispatch]);
 
   const handleShutdownPress = useCallback(() => {
-    shutdown();
-  }, [shutdown]);
+    dispatch(shutdown());
+  }, [dispatch]);
 
   return (
     <div>
       <Menu alignMenu={align.RIGHT}>
-        <MenuButton
-          className={styles.menuButton}
-          aria-label={translate('ApplicationActions')}
-        >
-          <Icon
-            name={icons.INTERACTIVE}
-            title={translate('ApplicationActions')}
-            titleWrapperClassName={styles.menuButtonIcon}
-          />
+        <MenuButton className={styles.menuButton} aria-label="Menu Button">
+          <Icon name={icons.INTERACTIVE} title={translate('Menu')} />
         </MenuButton>
 
         <MenuContent>
@@ -52,25 +48,27 @@ function PageHeaderActionsMenu(props: PageHeaderActionsMenuProps) {
             {translate('KeyboardShortcuts')}
           </MenuItem>
 
-          <MenuItemSeparator />
+          {isDocker ? null : (
+            <>
+              <MenuItemSeparator />
 
-          <MenuItem onPress={handleRestartPress}>
-            <Icon className={styles.itemIcon} name={icons.RESTART} />
-            {translate('Restart')}
-          </MenuItem>
+              <MenuItem onPress={handleRestartPress}>
+                <Icon className={styles.itemIcon} name={icons.RESTART} />
+                {translate('Restart')}
+              </MenuItem>
 
-          {isContainerized ? null : (
-            <MenuItem onPress={handleShutdownPress}>
-              <Icon
-                className={styles.itemIcon}
-                name={icons.SHUTDOWN}
-                kind={kinds.DANGER}
-              />
-              {translate('Shutdown')}
-            </MenuItem>
+              <MenuItem onPress={handleShutdownPress}>
+                <Icon
+                  className={styles.itemIcon}
+                  name={icons.SHUTDOWN}
+                  kind={kinds.DANGER}
+                />
+                {translate('Shutdown')}
+              </MenuItem>
+            </>
           )}
 
-          {showSignOut ? (
+          {formsAuth ? (
             <>
               <MenuItemSeparator />
 

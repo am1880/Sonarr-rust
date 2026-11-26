@@ -1,4 +1,5 @@
 import React, { SyntheticEvent, useCallback } from 'react';
+import { useDispatch } from 'react-redux';
 import IconButton from 'Components/Link/IconButton';
 import RelativeDateCell from 'Components/Table/Cells/RelativeDateCell';
 import TableRowCell from 'Components/Table/Cells/TableRowCell';
@@ -8,9 +9,9 @@ import {
   addFavoriteFolder,
   removeFavoriteFolder,
   removeRecentFolder,
-} from 'InteractiveImport/interactiveImportFoldersStore';
+} from 'Store/Actions/interactiveImportActions';
 import translate from 'Utilities/String/translate';
-import styles from './RecentFolderRow.module.css';
+import styles from './RecentFolderRow.css';
 
 interface RecentFolderRowProps {
   folder: string;
@@ -25,6 +26,8 @@ function RecentFolderRow({
   isFavorite,
   onPress,
 }: RecentFolderRowProps) {
+  const dispatch = useDispatch();
+
   const handlePress = useCallback(() => {
     onPress(folder);
   }, [folder, onPress]);
@@ -34,29 +37,22 @@ function RecentFolderRow({
       e.stopPropagation();
 
       if (isFavorite) {
-        removeFavoriteFolder(folder);
+        dispatch(removeFavoriteFolder({ folder }));
       } else {
-        addFavoriteFolder(folder);
+        dispatch(addFavoriteFolder({ folder }));
       }
     },
-    [folder, isFavorite]
+    [folder, isFavorite, dispatch]
   );
 
   const handleRemovePress = useCallback(
     (e: SyntheticEvent) => {
       e.stopPropagation();
 
-      removeRecentFolder(folder);
+      dispatch(removeRecentFolder({ folder }));
     },
-    [folder]
+    [folder, dispatch]
   );
-
-  const favoriteLabel = isFavorite
-    ? translate('RemoveFavoriteFolderWithPath', { path: folder })
-    : translate('AddFavoriteFolderWithPath', { path: folder });
-  const removeRecentLabel = translate('RemoveRecentFolderWithPath', {
-    path: folder,
-  });
 
   return (
     <TableRowButton onPress={handlePress}>
@@ -66,17 +62,18 @@ function RecentFolderRow({
 
       <TableRowCell className={styles.actions}>
         <IconButton
-          title={favoriteLabel}
-          aria-label={favoriteLabel}
+          title={
+            isFavorite
+              ? translate('FavoriteFolderRemove')
+              : translate('FavoriteFolderAdd')
+          }
           kind={isFavorite ? 'danger' : 'default'}
-          name={icons.HEART}
-          filled={isFavorite}
+          name={isFavorite ? icons.HEART : icons.HEART_OUTLINE}
           onPress={handleFavoritePress}
         />
 
         <IconButton
-          title={removeRecentLabel}
-          aria-label={removeRecentLabel}
+          title={translate('Remove')}
           name={icons.REMOVE}
           onPress={handleRemovePress}
         />

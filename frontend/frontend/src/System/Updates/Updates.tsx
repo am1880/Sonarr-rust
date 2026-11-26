@@ -1,7 +1,8 @@
-import React, { useCallback, useMemo, useState } from 'react';
-import { useAppValue } from 'App/appStore';
-import CommandNames from 'Commands/CommandNames';
-import { useCommandExecuting, useExecuteCommand } from 'Commands/useCommands';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { createSelector } from 'reselect';
+import AppState from 'App/State/AppState';
+import * as commandNames from 'Commands/commandNames';
 import Alert from 'Components/Alert';
 import Icon from 'Components/Icon';
 import Label from 'Components/Label';
@@ -11,54 +12,70 @@ import InlineMarkdown from 'Components/Markdown/InlineMarkdown';
 import ConfirmModal from 'Components/Modal/ConfirmModal';
 import PageContent from 'Components/Page/PageContent';
 import PageContentBody from 'Components/Page/PageContentBody';
-import PageHeading from 'Components/Page/PageHeading';
 import { icons, kinds } from 'Helpers/Props';
-import {
-  UpdateMechanism,
-  useGeneralSettings,
-} from 'Settings/General/useGeneralSettings';
-import useUpdateSettings from 'Settings/General/useUpdateSettings';
-import { useUiSettingsValues } from 'Settings/UI/useUiSettings';
-import { useSystemStatusData } from 'System/Status/useSystemStatus';
+import { executeCommand } from 'Store/Actions/commandActions';
+import { fetchGeneralSettings } from 'Store/Actions/settingsActions';
+import { fetchUpdates } from 'Store/Actions/systemActions';
+import createCommandExecutingSelector from 'Store/Selectors/createCommandExecutingSelector';
+import createSystemStatusSelector from 'Store/Selectors/createSystemStatusSelector';
+import createUISettingsSelector from 'Store/Selectors/createUISettingsSelector';
+import { UpdateMechanism } from 'typings/Settings/General';
 import formatDate from 'Utilities/Date/formatDate';
 import formatDateTime from 'Utilities/Date/formatDateTime';
 import translate from 'Utilities/String/translate';
 import UpdateChanges from './UpdateChanges';
-import useUpdates from './useUpdates';
-import styles from './Updates.module.css';
+import styles from './Updates.css';
 
 const VERSION_REGEX = /\d+\.\d+\.\d+\.\d+/i;
 
-function Updates() {
-  const currentVersion = useAppValue('version');
-  const { packageUpdateMechanismMessage } = useSystemStatusData();
+function createUpdatesSelector() {
+  return createSelector(
+    (state: AppState) => state.system.updates,
+    (state: AppState) => state.settings.general,
+    (updates, generalSettings) => {
+      const { error: updatesError, items } = updates;
 
-  const { shortDateFormat, longDateFormat, timeFormat } = useUiSettingsValues();
-  const isInstallingUpdate = useCommandExecuting(
-    CommandNames.ApplicationUpdate
+      const isFetching = updates.isFetching || generalSettings.isFetching;
+      const isPopulated = updates.isPopulated && generalSettings.isPopulated;
+
+      return {
+        isFetching,
+        isPopulated,
+        updatesError,
+        generalSettingsError: generalSettings.error,
+        items,
+        updateMechanism: generalSettings.item.updateMechanism,
+      };
+    }
+  );
+}
+
+function Updates() {
+  const currentVersion = useSelector((state: AppState) => state.app.version);
+  const { packageUpdateMechanismMessage } = useSelector(
+    createSystemStatusSelector()
+  );
+  const { shortDateFormat, longDateFormat, timeFormat } = useSelector(
+    createUISettingsSelector()
+  );
+  const isInstallingUpdate = useSelector(
+    createCommandExecutingSelector(commandNames.APPLICATION_UPDATE)
   );
 
   const {
-    data: updates,
-    isFetched: isUpdatesFetched,
-    isLoading: isLoadingUpdates,
-    error: updatesError,
-  } = useUpdates();
-  const {
-    data: updateSettings,
-    isFetched: isSettingsFetched,
-    isLoading: isLoadingSettings,
-    error: settingsError,
-  } = useUpdateSettings();
+    isFetching,
+    isPopulated,
+    updatesError,
+    generalSettingsError,
+    items,
+    updateMechanism,
+  } = useSelector(createUpdatesSelector());
 
-  const executeCommand = useExecuteCommand();
+  const dispatch = useDispatch();
   const [isMajorUpdateModalOpen, setIsMajorUpdateModalOpen] = useState(false);
-  const isFetching = isLoadingUpdates || isLoadingSettings;
-  const isPopulated = isUpdatesFetched && isSettingsFetched;
-  const updateMechanism = updateSettings?.updateMechanism ?? 'builtIn';
-  const hasError = !!(updatesError || settingsError);
-  const hasUpdates = isPopulated && !hasError && updates.length > 0;
-  const noUpdates = isPopulated && !hasError && !updates.length;
+  const hasError = !!(updatesError || generalSettingsError);
+  const hasUpdates = isPopulated && !hasError && items.length > 0;
+  const noUpdates = isPopulated && !hasError && !items.length;
 
   const externalUpdaterPrefix = translate('UpdateAppDirectlyLoadError');
   const externalUpdaterMessages: Partial<Record<UpdateMechanism, string>> = {
@@ -72,18 +89,18 @@ function Updates() {
       currentVersion.match(VERSION_REGEX)?.[0] ?? '0'
     );
 
-    const latestVersion = updates[0]?.version;
+    const latestVersion = items[0]?.version;
     const latestMajorVersion = parseInt(
       latestVersion?.match(VERSION_REGEX)?.[0] ?? '0'
     );
 
     return {
       isMajorUpdate: latestMajorVersion > majorVersion,
-      hasUpdateToInstall: updates.some(
+      hasUpdateToInstall: items.some(
         (update) => update.installable && update.latest
       ),
     };
-  }, [currentVersion, updates]);
+  }, [currentVersion, items]);
 
   const noUpdateToInstall = hasUpdates && !hasUpdateToInstall;
 
@@ -91,30 +108,33 @@ function Updates() {
     if (isMajorUpdate) {
       setIsMajorUpdateModalOpen(true);
     } else {
-      executeCommand({ name: CommandNames.ApplicationUpdate });
+      dispatch(executeCommand({ name: commandNames.APPLICATION_UPDATE }));
     }
-  }, [isMajorUpdate, setIsMajorUpdateModalOpen, executeCommand]);
+  }, [isMajorUpdate, setIsMajorUpdateModalOpen, dispatch]);
 
   const handleInstallLatestMajorVersionPress = useCallback(() => {
     setIsMajorUpdateModalOpen(false);
 
-    executeCommand({
-      name: CommandNames.ApplicationUpdate,
-      installMajorUpdate: true,
-    });
-  }, [setIsMajorUpdateModalOpen, executeCommand]);
+    dispatch(
+      executeCommand({
+        name: commandNames.APPLICATION_UPDATE,
+        installMajorUpdate: true,
+      })
+    );
+  }, [setIsMajorUpdateModalOpen, dispatch]);
 
   const handleCancelMajorVersionPress = useCallback(() => {
     setIsMajorUpdateModalOpen(false);
   }, [setIsMajorUpdateModalOpen]);
 
-  useGeneralSettings();
+  useEffect(() => {
+    dispatch(fetchUpdates());
+    dispatch(fetchGeneralSettings());
+  }, [dispatch]);
 
   return (
     <PageContent title={translate('Updates')}>
       <PageContentBody>
-        <PageHeading scope={translate('System')} title={translate('Updates')} />
-
         {isPopulated || hasError ? null : <LoadingIndicator />}
 
         {noUpdates ? (
@@ -171,7 +191,7 @@ function Updates() {
 
         {hasUpdates && (
           <div>
-            {updates.map((update) => {
+            {items.map((update) => {
               return (
                 <div key={update.version} className={styles.update}>
                   <div className={styles.info}>
@@ -248,7 +268,7 @@ function Updates() {
           </Alert>
         ) : null}
 
-        {settingsError ? (
+        {generalSettingsError ? (
           <Alert kind={kinds.DANGER}>
             {translate('FailedToFetchSettings')}
           </Alert>

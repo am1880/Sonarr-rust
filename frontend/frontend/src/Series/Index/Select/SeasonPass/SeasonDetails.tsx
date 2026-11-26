@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { Season } from 'Series/Series';
 import translate from 'Utilities/String/translate';
 import SeasonPassSeason from './SeasonPassSeason';
-import styles from './SeasonDetails.module.css';
+import styles from './SeasonDetails.css';
 
 interface SeasonDetailsProps {
   seriesId: number;
@@ -19,7 +19,12 @@ function SeasonDetails(props: SeasonDetailsProps) {
   return (
     <div className={styles.seasons}>
       {latestSeasons.map((season) => {
-        const { seasonNumber, monitored, statistics } = season;
+        const {
+          seasonNumber,
+          monitored,
+          statistics,
+          isSaving = false,
+        } = season;
 
         return (
           <SeasonPassSeason
@@ -28,6 +33,7 @@ function SeasonDetails(props: SeasonDetailsProps) {
             seasonNumber={seasonNumber}
             monitored={monitored}
             statistics={statistics}
+            isSaving={isSaving}
           />
         );
       })}

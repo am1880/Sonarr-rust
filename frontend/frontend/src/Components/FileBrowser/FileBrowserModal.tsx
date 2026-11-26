@@ -3,7 +3,7 @@ import Modal from 'Components/Modal/Modal';
 import FileBrowserModalContent, {
   FileBrowserModalContentProps,
 } from './FileBrowserModalContent';
-import styles from './FileBrowserModal.module.css';
+import styles from './FileBrowserModal.css';
 
 interface FileBrowserModalProps extends FileBrowserModalContentProps {
   isOpen: boolean;

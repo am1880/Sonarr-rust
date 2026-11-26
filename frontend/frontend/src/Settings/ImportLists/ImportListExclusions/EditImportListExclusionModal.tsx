@@ -1,12 +1,12 @@
-import React from 'react';
+import React, { useCallback } from 'react';
+import { useDispatch } from 'react-redux';
 import Modal from 'Components/Modal/Modal';
 import { sizes } from 'Helpers/Props';
+import { clearPendingChanges } from 'Store/Actions/baseActions';
 import EditImportListExclusionModalContent from './EditImportListExclusionModalContent';
 
 interface EditImportListExclusionModalProps {
   id?: number;
-  title?: string;
-  tvdbId?: number;
   isOpen: boolean;
   onModalClose: () => void;
   onDeleteImportListExclusionPress?: () => void;
@@ -17,11 +17,22 @@ function EditImportListExclusionModal(
 ) {
   const { isOpen, onModalClose, ...otherProps } = props;
 
+  const dispatch = useDispatch();
+
+  const handleModalClose = useCallback(() => {
+    dispatch(
+      clearPendingChanges({
+        section: 'settings.importListExclusions',
+      })
+    );
+    onModalClose();
+  }, [dispatch, onModalClose]);
+
   return (
-    <Modal size={sizes.MEDIUM} isOpen={isOpen} onModalClose={onModalClose}>
+    <Modal size={sizes.MEDIUM} isOpen={isOpen} onModalClose={handleModalClose}>
       <EditImportListExclusionModalContent
         {...otherProps}
-        onModalClose={onModalClose}
+        onModalClose={handleModalClose}
       />
     </Modal>
   );

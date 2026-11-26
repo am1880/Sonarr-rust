@@ -1,8 +1,8 @@
 import React, { useCallback, useState } from 'react';
 import Form from 'Components/Form/Form';
-import FormInput from 'Components/Form/FormInput';
+import FormGroup from 'Components/Form/FormGroup';
+import FormInputGroup from 'Components/Form/FormInputGroup';
 import FormLabel from 'Components/Form/FormLabel';
-import FormRow from 'Components/Form/FormRow';
 import Button from 'Components/Link/Button';
 import ModalBody from 'Components/Modal/ModalBody';
 import ModalContent from 'Components/Modal/ModalContent';
@@ -10,7 +10,7 @@ import ModalFooter from 'Components/Modal/ModalFooter';
 import ModalHeader from 'Components/Modal/ModalHeader';
 import { inputTypes, kinds, scrollDirections } from 'Helpers/Props';
 import translate from 'Utilities/String/translate';
-import styles from './SelectReleaseGroupModalContent.module.css';
+import styles from './SelectReleaseGroupModalContent.css';
 
 interface SelectReleaseGroupModalContentProps {
   releaseGroup: string;
@@ -47,16 +47,17 @@ function SelectReleaseGroupModalContent(
         scrollDirection={scrollDirections.NONE}
       >
         <Form>
-          <FormRow>
+          <FormGroup>
             <FormLabel>{translate('ReleaseGroup')}</FormLabel>
-            <FormInput
+
+            <FormInputGroup
               type={inputTypes.TEXT}
               name="releaseGroup"
               value={releaseGroup}
               autoFocus={true}
               onChange={onReleaseGroupChange}
             />
-          </FormRow>
+          </FormGroup>
         </Form>
       </ModalBody>
 

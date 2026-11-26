@@ -1,5 +1,5 @@
-export interface SelectStateInputProps<T extends number | string = number> {
-  id: T;
-  value: boolean | null;
+export interface SelectStateInputProps {
+  id: number;
+  value: boolean;
   shiftKey: boolean;
 }

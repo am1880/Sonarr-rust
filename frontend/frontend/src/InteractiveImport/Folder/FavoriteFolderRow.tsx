@@ -1,11 +1,12 @@
 import React, { SyntheticEvent, useCallback } from 'react';
+import { useDispatch } from 'react-redux';
 import IconButton from 'Components/Link/IconButton';
 import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import TableRowButton from 'Components/Table/TableRowButton';
 import { icons } from 'Helpers/Props';
-import { removeFavoriteFolder } from 'InteractiveImport/interactiveImportFoldersStore';
+import { removeFavoriteFolder } from 'Store/Actions/interactiveImportActions';
 import translate from 'Utilities/String/translate';
-import styles from './FavoriteFolderRow.module.css';
+import styles from './FavoriteFolderRow.css';
 
 interface FavoriteFolderRowProps {
   folder: string;
@@ -13,6 +14,8 @@ interface FavoriteFolderRowProps {
 }
 
 function FavoriteFolderRow({ folder, onPress }: FavoriteFolderRowProps) {
+  const dispatch = useDispatch();
+
   const handlePress = useCallback(() => {
     onPress(folder);
   }, [folder, onPress]);
@@ -21,14 +24,10 @@ function FavoriteFolderRow({ folder, onPress }: FavoriteFolderRowProps) {
     (e: SyntheticEvent) => {
       e.stopPropagation();
 
-      removeFavoriteFolder(folder);
+      dispatch(removeFavoriteFolder({ folder }));
     },
-    [folder]
+    [folder, dispatch]
   );
-
-  const removeFavoriteLabel = translate('RemoveFavoriteFolderWithPath', {
-    path: folder,
-  });
 
   return (
     <TableRowButton onPress={handlePress}>
@@ -36,8 +35,7 @@ function FavoriteFolderRow({ folder, onPress }: FavoriteFolderRowProps) {
 
       <TableRowCell className={styles.actions}>
         <IconButton
-          title={removeFavoriteLabel}
-          aria-label={removeFavoriteLabel}
+          title={translate('FavoriteFolderRemove')}
           kind="danger"
           name={icons.HEART}
           onPress={handleRemoveFavoritePress}

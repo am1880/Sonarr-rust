@@ -1,15 +1,19 @@
 import React, { useCallback, useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
 import Alert from 'Components/Alert';
 import FileBrowserModal from 'Components/FileBrowser/FileBrowserModal';
 import Icon from 'Components/Icon';
 import Button from 'Components/Link/Button';
-import { icons, kinds } from 'Helpers/Props';
-import { useAddRootFolder } from 'RootFolder/useRootFolders';
+import { icons, kinds, sizes } from 'Helpers/Props';
+import { addRootFolder } from 'Store/Actions/rootFolderActions';
+import createRootFoldersSelector from 'Store/Selectors/createRootFoldersSelector';
 import translate from 'Utilities/String/translate';
-import styles from './AddRootFolder.module.css';
+import styles from './AddRootFolder.css';
 
 function AddRootFolder() {
-  const { addRootFolder, isAdding, addError } = useAddRootFolder();
+  const { isSaving, saveError } = useSelector(createRootFoldersSelector());
+
+  const dispatch = useDispatch();
 
   const [isAddNewRootFolderModalOpen, setIsAddNewRootFolderModalOpen] =
     useState(false);
@@ -20,9 +24,9 @@ function AddRootFolder() {
 
   const onNewRootFolderSelect = useCallback(
     ({ value }: { value: string }) => {
-      addRootFolder({ path: value });
+      dispatch(addRootFolder({ path: value }));
     },
-    [addRootFolder]
+    [dispatch]
   );
 
   const onAddRootFolderModalClose = useCallback(() => {
@@ -31,24 +35,28 @@ function AddRootFolder() {
 
   return (
     <>
-      {!isAdding && addError ? (
+      {!isSaving && saveError ? (
         <Alert kind={kinds.DANGER}>
           {translate('AddRootFolderError')}
 
           <ul>
-            {Array.isArray(addError.statusBody) ? (
-              addError.statusBody.map((e, index) => {
+            {Array.isArray(saveError.responseJSON) ? (
+              saveError.responseJSON.map((e, index) => {
                 return <li key={index}>{e.errorMessage}</li>;
               })
             ) : (
-              <li>{JSON.stringify(addError.statusBody)}</li>
+              <li>{JSON.stringify(saveError.responseJSON)}</li>
             )}
           </ul>
         </Alert>
       ) : null}
 
       <div className={styles.addRootFolderButtonContainer}>
-        <Button kind={kinds.PRIMARY} onPress={onAddNewRootFolderPress}>
+        <Button
+          kind={kinds.PRIMARY}
+          size={sizes.LARGE}
+          onPress={onAddNewRootFolderPress}
+        >
           <Icon className={styles.importButtonIcon} name={icons.DRIVE} />
           {translate('AddRootFolder')}
         </Button>

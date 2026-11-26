@@ -1,33 +1,62 @@
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useEffect } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { createSelector } from 'reselect';
+import AppState from 'App/State/AppState';
 import FormInputButton from 'Components/Form/FormInputButton';
 import Icon from 'Components/Icon';
 import { icons } from 'Helpers/Props';
-import useProviderOptions, {
-  ProviderOptions,
-} from 'Settings/useProviderOptions';
+import {
+  clearOptions,
+  defaultState,
+  fetchOptions,
+} from 'Store/Actions/providerOptionActions';
 import { InputChanged } from 'typings/inputs';
-import translate from 'Utilities/String/translate';
 import TagInput, { TagInputProps } from './TagInput';
-import styles from './DeviceInput.module.css';
+import styles from './DeviceInput.css';
 
 interface DeviceTag {
   id: string;
   name: string;
 }
 
-export interface DeviceInputProps extends TagInputProps<DeviceTag> {
+interface DeviceInputProps extends TagInputProps<DeviceTag> {
   className?: string;
   name: string;
   value: string[];
   hasError?: boolean;
   hasWarning?: boolean;
   provider: string;
-  providerData: ProviderOptions;
+  providerData: object;
   onChange: (change: InputChanged<string[]>) => unknown;
 }
 
+function createDeviceTagsSelector(value: string[]) {
+  return createSelector(
+    (state: AppState) => state.providerOptions.devices || defaultState,
+    (devices) => {
+      return {
+        ...devices,
+        selectedDevices: value.map((valueDevice) => {
+          const device = devices.items.find((d) => d.id === valueDevice);
+
+          if (device) {
+            return {
+              id: device.id,
+              name: `${device.name} (${device.id})`,
+            };
+          }
+
+          return {
+            id: valueDevice,
+            name: `Unknown (${valueDevice})`,
+          };
+        }),
+      };
+    }
+  );
+}
+
 function DeviceInput({
-  id,
   className = styles.deviceInputWrapper,
   name,
   value,
@@ -37,44 +66,21 @@ function DeviceInput({
   providerData,
   onChange,
 }: DeviceInputProps) {
-  const {
-    data: devices,
-    isFetching,
-    refetch,
-  } = useProviderOptions({
-    provider,
-    action: 'getDevices',
-    providerData,
-  });
-
-  const { items, selectedDevices } = useMemo(() => {
-    const deviceOptions = devices || [];
-    const items = deviceOptions.map((device) => ({
-      id: String(device.value),
-      name: device.name,
-    }));
-    const selectedDevices = value.map((valueDevice) => {
-      const device = deviceOptions.find((d) => d.value === valueDevice);
-
-      if (device) {
-        return {
-          id: String(device.value),
-          name: `${device.name} (${device.value})`,
-        };
-      }
-
-      return {
-        id: valueDevice,
-        name: `Unknown (${valueDevice})`,
-      };
-    });
-
-    return { items, selectedDevices };
-  }, [devices, value]);
+  const dispatch = useDispatch();
+  const { items, selectedDevices, isFetching } = useSelector(
+    createDeviceTagsSelector(value)
+  );
 
   const handleRefreshPress = useCallback(() => {
-    refetch();
-  }, [refetch]);
+    dispatch(
+      fetchOptions({
+        section: 'devices',
+        action: 'getDevices',
+        provider,
+        providerData,
+      })
+    );
+  }, [provider, providerData, dispatch]);
 
   const handleTagAdd = useCallback(
     (device: DeviceTag) => {
@@ -102,10 +108,25 @@ function DeviceInput({
     [name, value, onChange]
   );
 
+  useEffect(() => {
+    dispatch(
+      fetchOptions({
+        section: 'devices',
+        action: 'getDevices',
+        provider,
+        providerData,
+      })
+    );
+
+    return () => {
+      dispatch(clearOptions({ section: 'devices' }));
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dispatch]);
+
   return (
     <div className={className}>
       <TagInput
-        id={id}
         inputContainerClassName={styles.input}
         name={name}
         tags={selectedDevices}
@@ -118,11 +139,7 @@ function DeviceInput({
         onTagDelete={handleTagDelete}
       />
 
-      <FormInputButton
-        title={translate('RefreshDevices')}
-        aria-label={translate('RefreshDevices')}
-        onPress={handleRefreshPress}
-      >
+      <FormInputButton onPress={handleRefreshPress}>
         <Icon name={icons.REFRESH} isSpinning={isFetching} />
       </FormInputButton>
     </div>

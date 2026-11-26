@@ -1,5 +1,7 @@
 import React, { useCallback, useState } from 'react';
-import { useSelect } from 'App/Select/SelectContext';
+import { useDispatch, useSelector } from 'react-redux';
+import { createSelector } from 'reselect';
+import AppState from 'App/State/AppState';
 import IconButton from 'Components/Link/IconButton';
 import ConfirmModal from 'Components/Modal/ConfirmModal';
 import TableRowCell from 'Components/Table/Cells/TableRowCell';
@@ -7,27 +9,41 @@ import TableSelectCell from 'Components/Table/Cells/TableSelectCell';
 import Column from 'Components/Table/Column';
 import TableRow from 'Components/Table/TableRow';
 import { icons } from 'Helpers/Props';
+import { deleteCustomFormat } from 'Store/Actions/settingsActions';
 import { SelectStateInputProps } from 'typings/props';
 import translate from 'Utilities/String/translate';
-import EditCustomFormatModal from '../EditCustomFormatModal';
-import { CustomFormat, useDeleteCustomFormat } from '../useCustomFormats';
-import styles from './ManageCustomFormatsModalRow.module.css';
+import EditCustomFormatModalConnector from '../EditCustomFormatModalConnector';
+import styles from './ManageCustomFormatsModalRow.css';
 
 interface ManageCustomFormatsModalRowProps {
   id: number;
   name: string;
   includeCustomFormatWhenRenaming: boolean;
   columns: Column[];
+  isSelected?: boolean;
+  onSelectedChange(result: SelectStateInputProps): void;
 }
 
-function ManageCustomFormatsModalRow({
-  id,
-  name,
-  includeCustomFormatWhenRenaming,
-}: ManageCustomFormatsModalRowProps) {
-  const { toggleSelected, useIsSelected } = useSelect<CustomFormat>();
-  const isSelected = useIsSelected(id);
-  const { deleteCustomFormat, isDeleting } = useDeleteCustomFormat(id);
+function isDeletingSelector() {
+  return createSelector(
+    (state: AppState) => state.settings.customFormats.isDeleting,
+    (isDeleting) => {
+      return isDeleting;
+    }
+  );
+}
+
+function ManageCustomFormatsModalRow(props: ManageCustomFormatsModalRowProps) {
+  const {
+    id,
+    isSelected,
+    name,
+    includeCustomFormatWhenRenaming,
+    onSelectedChange,
+  } = props;
+
+  const dispatch = useDispatch();
+  const isDeleting = useSelector(isDeletingSelector());
 
   const [isEditCustomFormatModalOpen, setIsEditCustomFormatModalOpen] =
     useState(false);
@@ -35,42 +51,42 @@ function ManageCustomFormatsModalRow({
   const [isDeleteCustomFormatModalOpen, setIsDeleteCustomFormatModalOpen] =
     useState(false);
 
-  const editLabel = translate('EditCustomFormatName', { name });
-
-  const handleSelectedChange = useCallback(
-    ({ id, value, shiftKey }: SelectStateInputProps) => {
-      toggleSelected({ id, isSelected: value, shiftKey });
+  const handlelectedChange = useCallback(
+    (result: SelectStateInputProps) => {
+      onSelectedChange({
+        ...result,
+      });
     },
-    [toggleSelected]
+    [onSelectedChange]
   );
 
   const handleEditCustomFormatModalOpen = useCallback(() => {
     setIsEditCustomFormatModalOpen(true);
-  }, []);
+  }, [setIsEditCustomFormatModalOpen]);
 
   const handleEditCustomFormatModalClose = useCallback(() => {
     setIsEditCustomFormatModalOpen(false);
-  }, []);
+  }, [setIsEditCustomFormatModalOpen]);
 
   const handleDeleteCustomFormatPress = useCallback(() => {
     setIsEditCustomFormatModalOpen(false);
     setIsDeleteCustomFormatModalOpen(true);
-  }, []);
+  }, [setIsEditCustomFormatModalOpen, setIsDeleteCustomFormatModalOpen]);
 
   const handleDeleteCustomFormatModalClose = useCallback(() => {
     setIsDeleteCustomFormatModalOpen(false);
-  }, []);
+  }, [setIsDeleteCustomFormatModalOpen]);
 
   const handleConfirmDeleteCustomFormat = useCallback(() => {
-    deleteCustomFormat();
-  }, [deleteCustomFormat]);
+    dispatch(deleteCustomFormat({ id }));
+  }, [id, dispatch]);
 
   return (
     <TableRow>
       <TableSelectCell
         id={id}
         isSelected={isSelected}
-        onSelectedChange={handleSelectedChange}
+        onSelectedChange={handlelectedChange}
       />
 
       <TableRowCell className={styles.name}>{name}</TableRowCell>
@@ -82,13 +98,11 @@ function ManageCustomFormatsModalRow({
       <TableRowCell className={styles.actions}>
         <IconButton
           name={icons.EDIT}
-          title={editLabel}
-          aria-label={editLabel}
           onPress={handleEditCustomFormatModalOpen}
         />
       </TableRowCell>
 
-      <EditCustomFormatModal
+      <EditCustomFormatModalConnector
         id={id}
         isOpen={isEditCustomFormatModalOpen}
         onModalClose={handleEditCustomFormatModalClose}

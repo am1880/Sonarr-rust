@@ -1,70 +1,114 @@
 import React, { useCallback, useEffect } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { createSelector } from 'reselect';
+import AppState from 'App/State/AppState';
+import Alert from 'Components/Alert';
 import Form from 'Components/Form/Form';
-import FormInput from 'Components/Form/FormInput';
-import FormInputHelpText from 'Components/Form/FormInputHelpText';
+import FormGroup from 'Components/Form/FormGroup';
+import FormInputGroup from 'Components/Form/FormInputGroup';
 import FormLabel from 'Components/Form/FormLabel';
-import FormRow from 'Components/Form/FormRow';
 import Button from 'Components/Link/Button';
 import SpinnerErrorButton from 'Components/Link/SpinnerErrorButton';
+import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import ModalBody from 'Components/Modal/ModalBody';
 import ModalContent from 'Components/Modal/ModalContent';
 import ModalFooter from 'Components/Modal/ModalFooter';
 import ModalHeader from 'Components/Modal/ModalHeader';
 import usePrevious from 'Helpers/Hooks/usePrevious';
 import { inputTypes, kinds } from 'Helpers/Props';
-import { InputChanged } from 'typings/inputs';
+import {
+  saveImportListExclusion,
+  setImportListExclusionValue,
+} from 'Store/Actions/settingsActions';
+import selectSettings from 'Store/Selectors/selectSettings';
+import ImportListExclusion from 'typings/ImportListExclusion';
+import { PendingSection } from 'typings/pending';
 import translate from 'Utilities/String/translate';
-import { useManageImportListExclusion } from './useImportListExclusions';
-import styles from './EditImportListExclusionModalContent.module.css';
+import styles from './EditImportListExclusionModalContent.css';
+
+const newImportListExclusion = {
+  title: '',
+  tvdbId: 0,
+};
+
+function createImportListExclusionSelector(id?: number) {
+  return createSelector(
+    (state: AppState) => state.settings.importListExclusions,
+    (importListExclusions) => {
+      const { isFetching, error, isSaving, saveError, pendingChanges, items } =
+        importListExclusions;
+
+      const mapping = id
+        ? items.find((i) => i.id === id)!
+        : newImportListExclusion;
+      const settings = selectSettings(mapping, pendingChanges, saveError);
+
+      return {
+        id,
+        isFetching,
+        error,
+        isSaving,
+        saveError,
+        item: settings.settings as PendingSection<ImportListExclusion>,
+        ...settings,
+      };
+    }
+  );
+}
 
 interface EditImportListExclusionModalContentProps {
   id?: number;
-  title?: string;
-  tvdbId?: number;
   onModalClose: () => void;
   onDeleteImportListExclusionPress?: () => void;
 }
 
 function EditImportListExclusionModalContent({
   id,
-  title: existingTitle,
-  tvdbId: existingTvdbId,
   onModalClose,
   onDeleteImportListExclusionPress,
 }: EditImportListExclusionModalContentProps) {
-  const {
-    item,
-    isSaving,
-    saveError,
-    validationErrors,
-    validationWarnings,
-    updateValue,
-    save,
-  } = useManageImportListExclusion({
-    id,
-    title: existingTitle,
-    tvdbId: existingTvdbId,
-  });
+  const { isFetching, isSaving, item, error, saveError, ...otherProps } =
+    useSelector(createImportListExclusionSelector(id));
 
   const { title, tvdbId } = item;
-  const wasSaving = usePrevious(isSaving);
+
+  const dispatch = useDispatch();
+  const previousIsSaving = usePrevious(isSaving);
+
+  const dispatchSetImportListExclusionValue = (payload: {
+    name: string;
+    value: string | number;
+  }) => {
+    // @ts-expect-error 'setImportListExclusionValue' isn't typed yet
+    dispatch(setImportListExclusionValue(payload));
+  };
 
   useEffect(() => {
-    if (wasSaving && !isSaving && !saveError) {
+    if (!id) {
+      Object.entries(newImportListExclusion).forEach(([name, value]) => {
+        dispatchSetImportListExclusionValue({ name, value });
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (previousIsSaving && !isSaving && !saveError) {
       onModalClose();
     }
-  }, [isSaving, wasSaving, saveError, onModalClose]);
+  }, [previousIsSaving, isSaving, saveError, onModalClose]);
 
-  const handleInputChange = useCallback(
-    ({ name, value }: InputChanged) => {
-      updateValue(name, value);
+  const onSavePress = useCallback(() => {
+    dispatch(saveImportListExclusion({ id }));
+  }, [dispatch, id]);
+
+  const onInputChange = useCallback(
+    (payload: { name: string; value: string | number }) => {
+      // @ts-expect-error 'setImportListExclusionValue' isn't typed yet
+      dispatch(setImportListExclusionValue(payload));
     },
-    [updateValue]
+    [dispatch]
   );
-
-  const handleSavePress = useCallback(() => {
-    save();
-  }, [save]);
 
   return (
     <ModalContent onModalClose={onModalClose}>
@@ -74,43 +118,46 @@ function EditImportListExclusionModalContent({
           : translate('AddImportListExclusion')}
       </ModalHeader>
 
-      <ModalBody>
-        <Form
-          validationErrors={validationErrors}
-          validationWarnings={validationWarnings}
-        >
-          <FormRow>
-            <FormLabel>{translate('Title')}</FormLabel>
+      <ModalBody className={styles.body}>
+        {isFetching && <LoadingIndicator />}
 
-            <FormInputHelpText
-              text={translate('SeriesTitleToExcludeHelpText')}
-            />
+        {!isFetching && !!error && (
+          <Alert kind={kinds.DANGER}>
+            {translate('AddImportListExclusionError')}
+          </Alert>
+        )}
 
-            <FormInput
-              type={inputTypes.TEXT}
-              name="title"
-              {...title}
-              onChange={handleInputChange}
-            />
-          </FormRow>
+        {!isFetching && !error && (
+          <Form {...otherProps}>
+            <FormGroup>
+              <FormLabel>{translate('Title')}</FormLabel>
 
-          <FormRow>
-            <FormLabel>{translate('TvdbId')}</FormLabel>
+              <FormInputGroup
+                type={inputTypes.TEXT}
+                name="title"
+                helpText={translate('SeriesTitleToExcludeHelpText')}
+                {...title}
+                onChange={onInputChange}
+              />
+            </FormGroup>
 
-            <FormInputHelpText text={translate('TvdbIdExcludeHelpText')} />
+            <FormGroup>
+              <FormLabel>{translate('TvdbId')}</FormLabel>
 
-            <FormInput
-              type={inputTypes.NUMBER}
-              name="tvdbId"
-              {...tvdbId}
-              onChange={handleInputChange}
-            />
-          </FormRow>
-        </Form>
+              <FormInputGroup
+                type={inputTypes.NUMBER}
+                name="tvdbId"
+                helpText={translate('TvdbIdExcludeHelpText')}
+                {...tvdbId}
+                onChange={onInputChange}
+              />
+            </FormGroup>
+          </Form>
+        )}
       </ModalBody>
 
       <ModalFooter>
-        {id ? (
+        {id && (
           <Button
             className={styles.deleteButton}
             kind={kinds.DANGER}
@@ -118,14 +165,14 @@ function EditImportListExclusionModalContent({
           >
             {translate('Delete')}
           </Button>
-        ) : null}
+        )}
 
         <Button onPress={onModalClose}>{translate('Cancel')}</Button>
 
         <SpinnerErrorButton
           isSpinning={isSaving}
           error={saveError}
-          onPress={handleSavePress}
+          onPress={onSavePress}
         >
           {translate('Save')}
         </SpinnerErrorButton>

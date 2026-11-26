@@ -1,4 +1,4 @@
-import { CustomFilter, Filter } from 'Filters/Filter';
+import { CustomFilter, Filter } from 'App/State/AppState';
 
 export default function findSelectedFilters(
   selectedFilterKey: string | number,

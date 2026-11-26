@@ -1,6 +1,7 @@
-import moment from 'moment-timezone';
+import moment from 'moment';
 import React, { useEffect, useMemo, useState } from 'react';
-import { useUiSettingsValues } from 'Settings/UI/useUiSettings';
+import { useSelector } from 'react-redux';
+import createUISettingsSelector from 'Store/Selectors/createUISettingsSelector';
 import formatDateTime from 'Utilities/Date/formatDateTime';
 import formatTimeSpan from 'Utilities/Date/formatTimeSpan';
 
@@ -10,7 +11,9 @@ interface StartTimeProps {
 
 function StartTime(props: StartTimeProps) {
   const { startTime } = props;
-  const { timeFormat, longDateFormat } = useUiSettingsValues();
+  const { timeFormat, longDateFormat } = useSelector(
+    createUISettingsSelector()
+  );
   const [time, setTime] = useState(Date.now());
 
   const { formattedStartTime, uptime } = useMemo(() => {

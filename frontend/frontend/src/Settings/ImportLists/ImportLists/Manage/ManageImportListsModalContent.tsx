@@ -1,5 +1,6 @@
-import React, { useCallback, useState } from 'react';
-import { SelectProvider, useSelect } from 'App/Select/SelectContext';
+import React, { useCallback, useMemo, useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { ImportListAppState } from 'App/State/SettingsAppState';
 import Alert from 'Components/Alert';
 import Button from 'Components/Link/Button';
 import SpinnerButton from 'Components/Link/SpinnerButton';
@@ -9,30 +10,30 @@ import ModalBody from 'Components/Modal/ModalBody';
 import ModalContent from 'Components/Modal/ModalContent';
 import ModalFooter from 'Components/Modal/ModalFooter';
 import ModalHeader from 'Components/Modal/ModalHeader';
-import Column from 'Components/Table/Column';
 import Table from 'Components/Table/Table';
 import TableBody from 'Components/Table/TableBody';
+import useSelectState from 'Helpers/Hooks/useSelectState';
 import { kinds } from 'Helpers/Props';
 import {
-  ImportListModel,
-  useBulkDeleteImportLists,
-  useBulkEditImportLists,
-  useImportListsData,
-  useSortedImportLists,
-} from 'Settings/ImportLists/ImportLists/useImportLists';
-import {
-  setManageImportListsSort,
-  useManageImportListsOptions,
-} from 'Settings/ImportLists/useManageImportListsOptionsStore';
-import { CheckInputChanged } from 'typings/inputs';
+  bulkDeleteImportLists,
+  bulkEditImportLists,
+} from 'Store/Actions/settingsActions';
+import createClientSideCollectionSelector from 'Store/Selectors/createClientSideCollectionSelector';
+import { SelectStateInputProps } from 'typings/props';
 import getErrorMessage from 'Utilities/Object/getErrorMessage';
 import translate from 'Utilities/String/translate';
+import getSelectedIds from 'Utilities/Table/getSelectedIds';
 import ManageImportListsEditModal from './Edit/ManageImportListsEditModal';
 import ManageImportListsModalRow from './ManageImportListsModalRow';
 import TagsModal from './Tags/TagsModal';
-import styles from './ManageImportListsModalContent.module.css';
+import styles from './ManageImportListsModalContent.css';
 
-const COLUMNS: Column[] = [
+// TODO: This feels janky to do, but not sure of a better way currently
+type OnSelectedChangeCallback = React.ComponentProps<
+  typeof ManageImportListsModalRow
+>['onSelectedChange'];
+
+const COLUMNS = [
   {
     name: 'name',
     label: () => translate('Name'),
@@ -69,52 +70,43 @@ const COLUMNS: Column[] = [
     isSortable: true,
     isVisible: true,
   },
-  {
-    name: 'tagExisting',
-    label: () => translate('TagExisting'),
-    isSortable: true,
-    isVisible: true,
-  },
 ];
 
 interface ManageImportListsModalContentProps {
   onModalClose(): void;
 }
 
-interface ManageImportListsModalContentInnerProps {
-  onModalClose(): void;
-}
-
-function ManageImportListsModalContentInner(
-  props: ManageImportListsModalContentInnerProps
+function ManageImportListsModalContent(
+  props: ManageImportListsModalContentProps
 ) {
   const { onModalClose } = props;
 
-  const { sortKey, sortDirection } = useManageImportListsOptions();
-  const { data, isFetching, isFetched, error } = useSortedImportLists(
-    sortKey,
-    sortDirection
+  const {
+    isFetching,
+    isPopulated,
+    isDeleting,
+    isSaving,
+    error,
+    items,
+  }: ImportListAppState = useSelector(
+    createClientSideCollectionSelector('settings.importLists')
   );
-
-  const { isDeleting, bulkDeleteImportLists } = useBulkDeleteImportLists();
-  const { isSaving, bulkEditImportLists } = useBulkEditImportLists();
+  const dispatch = useDispatch();
 
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isTagsModalOpen, setIsTagsModalOpen] = useState(false);
   const [isSavingTags, setIsSavingTags] = useState(false);
 
-  const {
-    allSelected,
-    allUnselected,
-    anySelected,
-    getSelectedIds,
-    selectAll,
-    unselectAll,
-    useSelectedIds,
-  } = useSelect<ImportListModel>();
+  const [selectState, setSelectState] = useSelectState();
 
-  const selectedIds = useSelectedIds();
+  const { allSelected, allUnselected, selectedState } = selectState;
+
+  const selectedIds: number[] = useMemo(() => {
+    return getSelectedIds(selectedState);
+  }, [selectedState]);
+
+  const selectedCount = selectedIds.length;
 
   const onDeletePress = useCallback(() => {
     setIsDeleteModalOpen(true);
@@ -133,20 +125,22 @@ function ManageImportListsModalContentInner(
   }, [setIsEditModalOpen]);
 
   const onConfirmDelete = useCallback(() => {
-    bulkDeleteImportLists({ ids: getSelectedIds() });
+    dispatch(bulkDeleteImportLists({ ids: selectedIds }));
     setIsDeleteModalOpen(false);
-  }, [bulkDeleteImportLists, getSelectedIds]);
+  }, [selectedIds, dispatch]);
 
   const onSavePress = useCallback(
     (payload: object) => {
       setIsEditModalOpen(false);
 
-      bulkEditImportLists({
-        ids: getSelectedIds(),
-        ...payload,
-      });
+      dispatch(
+        bulkEditImportLists({
+          ids: selectedIds,
+          ...payload,
+        })
+      );
     },
-    [getSelectedIds, bulkEditImportLists]
+    [selectedIds, dispatch]
   );
 
   const onTagsPress = useCallback(() => {
@@ -162,31 +156,39 @@ function ManageImportListsModalContentInner(
       setIsSavingTags(true);
       setIsTagsModalOpen(false);
 
-      bulkEditImportLists({
-        ids: getSelectedIds(),
-        tags,
-        applyTags,
-      });
+      dispatch(
+        bulkEditImportLists({
+          ids: selectedIds,
+          tags,
+          applyTags,
+        })
+      );
     },
-    [getSelectedIds, bulkEditImportLists]
+    [selectedIds, dispatch]
   );
 
   const onSelectAllChange = useCallback(
-    ({ value }: CheckInputChanged) => {
-      if (value) {
-        selectAll();
-      } else {
-        unselectAll();
-      }
+    ({ value }: SelectStateInputProps) => {
+      setSelectState({ type: value ? 'selectAll' : 'unselectAll', items });
     },
-    [selectAll, unselectAll]
+    [items, setSelectState]
   );
 
-  const onSortPress = useCallback((value: string) => {
-    setManageImportListsSort({ sortKey: value });
-  }, []);
+  const onSelectedChange = useCallback<OnSelectedChangeCallback>(
+    ({ id, value, shiftKey = false }) => {
+      setSelectState({
+        type: 'toggleSelected',
+        items,
+        id,
+        isSelected: value,
+        shiftKey,
+      });
+    },
+    [items, setSelectState]
+  );
 
   const errorMessage = getErrorMessage(error, 'Unable to load import lists.');
+  const anySelected = selectedCount > 0;
 
   return (
     <ModalContent onModalClose={onModalClose}>
@@ -196,29 +198,28 @@ function ManageImportListsModalContentInner(
 
         {error ? <div>{errorMessage}</div> : null}
 
-        {isFetched && !error && !data.length ? (
+        {isPopulated && !error && !items.length ? (
           <Alert kind={kinds.INFO}>{translate('NoImportListsFound')}</Alert>
         ) : null}
 
-        {isFetched && !!data.length && !isFetching ? (
+        {isPopulated && !!items.length && !isFetching && !isFetching ? (
           <Table
             columns={COLUMNS}
             horizontalScroll={true}
             selectAll={true}
             allSelected={allSelected}
             allUnselected={allUnselected}
-            sortKey={sortKey}
-            sortDirection={sortDirection}
             onSelectAllChange={onSelectAllChange}
-            onSortPress={onSortPress}
           >
             <TableBody>
-              {data.map((item) => {
+              {items.map((item) => {
                 return (
                   <ManageImportListsModalRow
                     key={item.id}
+                    isSelected={selectedState[item.id]}
                     {...item}
                     columns={COLUMNS}
+                    onSelectedChange={onSelectedChange}
                   />
                 );
               })}
@@ -284,18 +285,6 @@ function ManageImportListsModalContentInner(
         onCancel={onDeleteModalClose}
       />
     </ModalContent>
-  );
-}
-
-function ManageImportListsModalContent(
-  props: ManageImportListsModalContentProps
-) {
-  const items = useImportListsData();
-
-  return (
-    <SelectProvider items={items}>
-      <ManageImportListsModalContentInner {...props} />
-    </SelectProvider>
   );
 }
 

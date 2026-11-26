@@ -1,50 +1,50 @@
-import React, { RefObject, useCallback, useMemo } from 'react';
-import CommandNames from 'Commands/CommandNames';
-import { useExecuteCommand } from 'Commands/useCommands';
+import React, { useCallback, useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import AppState from 'App/State/AppState';
+import * as commandNames from 'Commands/commandNames';
 import Icon from 'Components/Icon';
 import Button from 'Components/Link/Button';
 import { icons, kinds, sizes } from 'Helpers/Props';
 import InteractiveSearch from 'InteractiveSearch/InteractiveSearch';
+import { executeCommand } from 'Store/Actions/commandActions';
 import translate from 'Utilities/String/translate';
-import styles from './EpisodeSearch.module.css';
+import styles from './EpisodeSearch.css';
 
 interface EpisodeSearchProps {
   episodeId: number;
-  isInteractiveSearchOpen: boolean;
-  filter: string;
-  scrollerRef: RefObject<HTMLDivElement>;
-  onInteractiveSearchPress: () => void;
+  startInteractiveSearch: boolean;
   onModalClose: () => void;
 }
 
 function EpisodeSearch({
   episodeId,
-  isInteractiveSearchOpen,
-  filter,
-  scrollerRef,
-  onInteractiveSearchPress,
+  startInteractiveSearch,
   onModalClose,
 }: EpisodeSearchProps) {
-  const executeCommand = useExecuteCommand();
-  const searchPayload = useMemo(() => ({ episodeId }), [episodeId]);
+  const dispatch = useDispatch();
+  const { isPopulated } = useSelector((state: AppState) => state.releases);
+
+  const [isInteractiveSearchOpen, setIsInteractiveSearchOpen] = useState(
+    startInteractiveSearch || isPopulated
+  );
 
   const handleQuickSearchPress = useCallback(() => {
-    executeCommand({
-      name: CommandNames.EpisodeSearch,
-      episodeIds: [episodeId],
-    });
+    dispatch(
+      executeCommand({
+        name: commandNames.EPISODE_SEARCH,
+        episodeIds: [episodeId],
+      })
+    );
 
     onModalClose();
-  }, [episodeId, executeCommand, onModalClose]);
+  }, [episodeId, dispatch, onModalClose]);
+
+  const handleInteractiveSearchPress = useCallback(() => {
+    setIsInteractiveSearchOpen(true);
+  }, []);
 
   if (isInteractiveSearchOpen) {
-    return (
-      <InteractiveSearch
-        searchPayload={searchPayload}
-        scrollerRef={scrollerRef}
-        filter={filter}
-      />
-    );
+    return <InteractiveSearch type="episode" searchPayload={{ episodeId }} />;
   }
 
   return (
@@ -66,7 +66,7 @@ function EpisodeSearch({
           className={styles.button}
           kind={kinds.PRIMARY}
           size={sizes.LARGE}
-          onPress={onInteractiveSearchPress}
+          onPress={handleInteractiveSearchPress}
         >
           <Icon className={styles.buttonIcon} name={icons.INTERACTIVE} />
 

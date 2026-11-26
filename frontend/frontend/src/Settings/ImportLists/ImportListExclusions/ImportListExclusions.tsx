@@ -1,37 +1,44 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { SelectProvider, useSelect } from 'App/Select/SelectContext';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { createSelector } from 'reselect';
+import AppState from 'App/State/AppState';
 import FieldSet from 'Components/FieldSet';
-import Icon from 'Components/Icon';
-import Button from 'Components/Link/Button';
-import Link from 'Components/Link/Link';
+import IconButton from 'Components/Link/IconButton';
+import SpinnerButton from 'Components/Link/SpinnerButton';
 import ConfirmModal from 'Components/Modal/ConfirmModal';
 import PageSectionContent from 'Components/Page/PageSectionContent';
+import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import Column from 'Components/Table/Column';
 import Table from 'Components/Table/Table';
 import TableBody from 'Components/Table/TableBody';
 import TablePager from 'Components/Table/TablePager';
+import TableRow from 'Components/Table/TableRow';
+import usePaging from 'Components/Table/usePaging';
+import useCurrentPage from 'Helpers/Hooks/useCurrentPage';
 import useModalOpenState from 'Helpers/Hooks/useModalOpenState';
-import { icons, kinds, sizes } from 'Helpers/Props';
-import { SortDirection } from 'Helpers/Props/sortDirections';
+import usePrevious from 'Helpers/Hooks/usePrevious';
+import useSelectState from 'Helpers/Hooks/useSelectState';
+import { icons, kinds } from 'Helpers/Props';
+import {
+  bulkDeleteImportListExclusions,
+  clearImportListExclusions,
+  fetchImportListExclusions,
+  gotoImportListExclusionPage,
+  setImportListExclusionSort,
+  setImportListExclusionTableOption,
+} from 'Store/Actions/Settings/importListExclusions';
 import { CheckInputChanged } from 'typings/inputs';
+import { SelectStateInputProps } from 'typings/props';
 import { TableOptionsChangePayload } from 'typings/Table';
 import {
   registerPagePopulator,
   unregisterPagePopulator,
 } from 'Utilities/pagePopulator';
 import translate from 'Utilities/String/translate';
+import getSelectedIds from 'Utilities/Table/getSelectedIds';
 import EditImportListExclusionModal from './EditImportListExclusionModal';
-import {
-  setImportListExclusionOption,
-  setImportListExclusionSort,
-  useImportListExclusionOptions,
-} from './importListExclusionOptionsStore';
 import ImportListExclusionRow from './ImportListExclusionRow';
-import useImportListExclusions, {
-  ImportListExclusion,
-  useDeleteImportListExclusions,
-} from './useImportListExclusions';
-import styles from './ImportListExclusions.module.css';
+import styles from './ImportListExclusions.css';
 
 const COLUMNS: Column[] = [
   {
@@ -55,93 +62,126 @@ const COLUMNS: Column[] = [
   },
 ];
 
-function ImportListExclusionsContent() {
+function createImportListExclusionsSelector() {
+  return createSelector(
+    (state: AppState) => state.settings.importListExclusions,
+    (importListExclusions) => {
+      return {
+        ...importListExclusions,
+      };
+    }
+  );
+}
+
+function ImportListExclusions() {
+  const requestCurrentPage = useCurrentPage();
+
   const {
-    records,
+    isFetching,
+    isPopulated,
+    items,
+    pageSize,
+    sortKey,
+    error,
+    sortDirection,
+    page,
     totalPages,
     totalRecords,
-    isFetching,
-    isFetched,
-    isLoading,
-    error,
-    page,
-    goToPage,
-    refetch,
-  } = useImportListExclusions();
+    isDeleting,
+    deleteError,
+  } = useSelector(createImportListExclusionsSelector());
 
-  const { pageSize, sortKey, sortDirection } = useImportListExclusionOptions();
-
-  const { deleteImportListExclusions, isDeleting } =
-    useDeleteImportListExclusions();
+  const dispatch = useDispatch();
 
   const [isConfirmDeleteModalOpen, setIsConfirmDeleteModalOpen] =
     useState(false);
+  const previousIsDeleting = usePrevious(isDeleting);
 
-  const {
-    allSelected,
-    allUnselected,
-    anySelected,
-    getSelectedIds,
-    selectAll,
-    unselectAll,
-  } = useSelect<ImportListExclusion>();
+  const [selectState, setSelectState] = useSelectState();
+  const { allSelected, allUnselected, selectedState } = selectState;
+
+  const selectedIds = useMemo(() => {
+    return getSelectedIds(selectedState);
+  }, [selectedState]);
 
   const handleSelectAllChange = useCallback(
     ({ value }: CheckInputChanged) => {
-      if (value) {
-        selectAll();
-      } else {
-        unselectAll();
-      }
+      setSelectState({ type: value ? 'selectAll' : 'unselectAll', items });
     },
-    [selectAll, unselectAll]
+    [items, setSelectState]
+  );
+
+  const handleSelectedChange = useCallback(
+    ({ id, value, shiftKey = false }: SelectStateInputProps) => {
+      setSelectState({
+        type: 'toggleSelected',
+        items,
+        id,
+        isSelected: value,
+        shiftKey,
+      });
+    },
+    [items, setSelectState]
   );
 
   const handleDeleteSelectedPress = useCallback(() => {
     setIsConfirmDeleteModalOpen(true);
-  }, []);
+  }, [setIsConfirmDeleteModalOpen]);
 
   const handleDeleteSelectedConfirmed = useCallback(() => {
-    deleteImportListExclusions({ ids: getSelectedIds() });
+    dispatch(bulkDeleteImportListExclusions({ ids: selectedIds }));
     setIsConfirmDeleteModalOpen(false);
-    unselectAll();
-  }, [getSelectedIds, deleteImportListExclusions, unselectAll]);
+  }, [selectedIds, setIsConfirmDeleteModalOpen, dispatch]);
 
   const handleConfirmDeleteModalClose = useCallback(() => {
     setIsConfirmDeleteModalOpen(false);
-  }, []);
+  }, [setIsConfirmDeleteModalOpen]);
+
+  const {
+    handleFirstPagePress,
+    handlePreviousPagePress,
+    handleNextPagePress,
+    handleLastPagePress,
+    handlePageSelect,
+  } = usePaging({
+    page,
+    totalPages,
+    gotoPage: gotoImportListExclusionPage,
+  });
 
   const handleSortPress = useCallback(
-    (sortKey: string, sortDirection?: SortDirection) => {
-      setImportListExclusionSort({ sortKey, sortDirection });
+    (sortKey: { sortKey: string }) => {
+      dispatch(setImportListExclusionSort({ sortKey }));
     },
-    []
+    [dispatch]
   );
 
   const handleTableOptionChange = useCallback(
     (payload: TableOptionsChangePayload) => {
+      dispatch(setImportListExclusionTableOption(payload));
+
       if (payload.pageSize) {
-        setImportListExclusionOption('pageSize', payload.pageSize as number);
-        goToPage(1);
+        dispatch(gotoImportListExclusionPage({ page: 1 }));
       }
     },
-    [goToPage]
+    [dispatch]
   );
 
-  const [
-    isAddImportListExclusionModalOpen,
-    setAddImportListExclusionModalOpen,
-    setAddImportListExclusionModalClosed,
-  ] = useModalOpenState(false);
+  useEffect(() => {
+    if (requestCurrentPage) {
+      dispatch(fetchImportListExclusions());
+    } else {
+      dispatch(gotoImportListExclusionPage({ page: 1 }));
+    }
 
-  const handleAddModalClose = useCallback(() => {
-    setAddImportListExclusionModalClosed();
-    refetch();
-  }, [setAddImportListExclusionModalClosed, refetch]);
+    return () => {
+      dispatch(clearImportListExclusions());
+    };
+  }, [requestCurrentPage, dispatch]);
 
   useEffect(() => {
     const repopulate = () => {
-      refetch();
+      dispatch(fetchImportListExclusions());
     };
 
     registerPagePopulator(repopulate);
@@ -149,17 +189,37 @@ function ImportListExclusionsContent() {
     return () => {
       unregisterPagePopulator(repopulate);
     };
-  }, [refetch]);
+  }, [dispatch]);
+
+  useEffect(() => {
+    if (previousIsDeleting && !isDeleting && !deleteError) {
+      setSelectState({ type: 'unselectAll', items });
+
+      dispatch(fetchImportListExclusions());
+    }
+  }, [
+    previousIsDeleting,
+    isDeleting,
+    deleteError,
+    items,
+    dispatch,
+    setSelectState,
+  ]);
+
+  const [
+    isAddImportListExclusionModalOpen,
+    setAddImportListExclusionModalOpen,
+    setAddImportListExclusionModalClosed,
+  ] = useModalOpenState(false);
+
+  const isFetchingForFirstTime = isFetching && !isPopulated;
 
   return (
-    <FieldSet
-      legend={translate('ImportListExclusions')}
-      caption={translate('ImportListExclusionsCaption')}
-    >
+    <FieldSet legend={translate('ImportListExclusions')}>
       <PageSectionContent
         errorMessage={translate('ImportListExclusionsLoadError')}
-        isFetching={isLoading && !isFetched}
-        isPopulated={isFetched}
+        isFetching={isFetchingForFirstTime}
+        isPopulated={isPopulated}
         error={error}
       >
         <Table
@@ -176,15 +236,36 @@ function ImportListExclusionsContent() {
           onSortPress={handleSortPress}
         >
           <TableBody>
-            {records.map((item) => {
+            {items.map((item) => {
               return (
                 <ImportListExclusionRow
                   key={item.id}
                   {...item}
-                  onModalClose={refetch}
+                  isSelected={selectedState[item.id] || false}
+                  onSelectedChange={handleSelectedChange}
                 />
               );
             })}
+
+            <TableRow>
+              <TableRowCell colSpan={3}>
+                <SpinnerButton
+                  kind={kinds.DANGER}
+                  isSpinning={isDeleting}
+                  isDisabled={!selectedIds.length}
+                  onPress={handleDeleteSelectedPress}
+                >
+                  {translate('Delete')}
+                </SpinnerButton>
+              </TableRowCell>
+
+              <TableRowCell>
+                <IconButton
+                  name={icons.ADD}
+                  onPress={setAddImportListExclusionModalOpen}
+                />
+              </TableRowCell>
+            </TableRow>
           </TableBody>
         </Table>
 
@@ -193,36 +274,16 @@ function ImportListExclusionsContent() {
           totalPages={totalPages}
           totalRecords={totalRecords}
           isFetching={isFetching}
-          leftActions={
-            <Button
-              kind={kinds.DANGER}
-              size={sizes.SMALL}
-              outline={true}
-              isDisabled={!anySelected || isDeleting}
-              onPress={handleDeleteSelectedPress}
-            >
-              <Icon
-                name={isDeleting ? icons.SPINNER : icons.DELETE}
-                size={12}
-                isSpinning={isDeleting}
-              />
-              {translate('DeleteSelected')}
-            </Button>
-          }
-          onPageSelect={goToPage}
+          onFirstPagePress={handleFirstPagePress}
+          onPreviousPagePress={handlePreviousPagePress}
+          onNextPagePress={handleNextPagePress}
+          onLastPagePress={handleLastPagePress}
+          onPageSelect={handlePageSelect}
         />
-
-        <Link
-          className={styles.addRow}
-          onPress={setAddImportListExclusionModalOpen}
-        >
-          <Icon name={icons.ADD} size={12} />
-          {translate('AddImportListExclusion')}
-        </Link>
 
         <EditImportListExclusionModal
           isOpen={isAddImportListExclusionModalOpen}
-          onModalClose={handleAddModalClose}
+          onModalClose={setAddImportListExclusionModalClosed}
         />
 
         <ConfirmModal
@@ -236,16 +297,6 @@ function ImportListExclusionsContent() {
         />
       </PageSectionContent>
     </FieldSet>
-  );
-}
-
-function ImportListExclusions() {
-  const { records } = useImportListExclusions();
-
-  return (
-    <SelectProvider<ImportListExclusion> items={records}>
-      <ImportListExclusionsContent />
-    </SelectProvider>
   );
 }
 

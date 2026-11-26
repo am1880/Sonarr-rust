@@ -1,10 +1,9 @@
 import React, { useCallback, useEffect } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
 import Alert from 'Components/Alert';
-import FormInput from 'Components/Form/FormInput';
-import FormInputHelpText from 'Components/Form/FormInputHelpText';
+import FormGroup from 'Components/Form/FormGroup';
+import FormInputGroup from 'Components/Form/FormInputGroup';
 import FormLabel from 'Components/Form/FormLabel';
-import FormRow from 'Components/Form/FormRow';
-import Link from 'Components/Link/Link';
 import SpinnerErrorButton from 'Components/Link/SpinnerErrorButton';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import ModalBody from 'Components/Modal/ModalBody';
@@ -13,32 +12,34 @@ import ModalFooter from 'Components/Modal/ModalFooter';
 import ModalHeader from 'Components/Modal/ModalHeader';
 import usePrevious from 'Helpers/Hooks/usePrevious';
 import { inputTypes, kinds } from 'Helpers/Props';
-import AuthenticationMethodSettings from 'Settings/General/AuthenticationMethodSettings';
 import {
   authenticationMethodOptions,
   authenticationRequiredOptions,
 } from 'Settings/General/SecuritySettings';
-import { useManageGeneralSettings } from 'Settings/General/useGeneralSettings';
-import useSystemStatus from 'System/Status/useSystemStatus';
+import { clearPendingChanges } from 'Store/Actions/baseActions';
+import {
+  fetchGeneralSettings,
+  saveGeneralSettings,
+  setGeneralSettingsValue,
+} from 'Store/Actions/settingsActions';
+import { fetchStatus } from 'Store/Actions/systemActions';
+import createSettingsSectionSelector from 'Store/Selectors/createSettingsSectionSelector';
 import { InputChanged } from 'typings/inputs';
 import translate from 'Utilities/String/translate';
+import styles from './AuthenticationRequiredModalContent.css';
+
+const SECTION = 'general';
+
+const selector = createSettingsSectionSelector(SECTION);
 
 function onModalClose() {
   // No-op
 }
 
 export default function AuthenticationRequiredModalContent() {
-  const { refetch: refetchStatus } = useSystemStatus();
-
-  const {
-    settings,
-    isFetched,
-    error,
-    isSaving,
-    saveError,
-    saveSettings,
-    updateSetting,
-  } = useManageGeneralSettings();
+  const { isPopulated, error, isSaving, saveError, settings } =
+    useSelector(selector);
+  const dispatch = useDispatch();
 
   const {
     authenticationMethod,
@@ -47,21 +48,24 @@ export default function AuthenticationRequiredModalContent() {
     password,
     passwordConfirmation,
     allowedHosts,
-    oidcAuthority,
-    oidcClientId,
-    oidcClientSecret,
-    oidcUserIdentifier,
-    oidcScopes,
   } = settings;
 
   const wasSaving = usePrevious(isSaving);
 
+  useEffect(() => {
+    dispatch(fetchGeneralSettings());
+
+    return () => {
+      dispatch(clearPendingChanges());
+    };
+  }, [dispatch]);
+
   const onInputChange = useCallback(
-    (change: InputChanged) => {
-      // @ts-expect-error input change events aren't typed
-      updateSetting(change.name, change.value);
+    (args: InputChanged) => {
+      // @ts-expect-error Actions aren't typed
+      dispatch(setGeneralSettingsValue(args));
     },
-    [updateSetting]
+    [dispatch]
   );
 
   const authenticationEnabled =
@@ -72,98 +76,125 @@ export default function AuthenticationRequiredModalContent() {
       return;
     }
 
-    refetchStatus();
-  }, [isSaving, wasSaving, saveError, refetchStatus]);
+    dispatch(fetchStatus());
+  }, [isSaving, wasSaving, saveError, dispatch]);
 
   const onPress = useCallback(() => {
-    saveSettings();
-  }, [saveSettings]);
+    dispatch(saveGeneralSettings());
+  }, [dispatch]);
 
   return (
     <ModalContent showCloseButton={false} onModalClose={onModalClose}>
       <ModalHeader>{translate('AuthenticationRequired')}</ModalHeader>
+
       <ModalBody>
-        <Alert kind={kinds.WARNING}>
-          {translate('AuthenticationRequiredWarning')}{' '}
-          <Link to="https://wiki.servarr.com/sonarr/faq#forced-authentication">
-            {translate('MoreInfo')}
-          </Link>
+        <Alert className={styles.authRequiredAlert} kind={kinds.WARNING}>
+          {translate('AuthenticationRequiredWarning')}
         </Alert>
 
-        {isFetched && !error ? (
+        {isPopulated && !error ? (
           <div>
-            <FormRow>
+            <FormGroup>
               <FormLabel>{translate('AuthenticationMethod')}</FormLabel>
-              <FormInputHelpText
-                text={translate('AuthenticationMethodHelpText')}
-              />
-              <FormInputHelpText
-                text={
+
+              <FormInputGroup
+                type={inputTypes.SELECT}
+                name="authenticationMethod"
+                values={authenticationMethodOptions}
+                helpText={translate('AuthenticationMethodHelpText')}
+                helpTextWarning={
                   authenticationMethod.value === 'none'
                     ? translate('AuthenticationMethodHelpTextWarning')
                     : undefined
                 }
-                isWarning={true}
-              />
-              <FormInput
-                type={inputTypes.SELECT}
-                name="authenticationMethod"
-                values={authenticationMethodOptions}
+                helpLink="https://wiki.servarr.com/sonarr/faq#forced-authentication"
                 onChange={onInputChange}
                 {...authenticationMethod}
               />
-            </FormRow>
+            </FormGroup>
 
-            <FormRow>
+            <FormGroup>
               <FormLabel>{translate('AuthenticationRequired')}</FormLabel>
-              <FormInputHelpText
-                text={translate('AuthenticationRequiredHelpText')}
-              />
-              <FormInput
+
+              <FormInputGroup
                 type={inputTypes.SELECT}
                 name="authenticationRequired"
                 values={authenticationRequiredOptions}
+                helpText={translate('AuthenticationRequiredHelpText')}
                 onChange={onInputChange}
                 {...authenticationRequired}
               />
-            </FormRow>
+            </FormGroup>
 
-            <AuthenticationMethodSettings
-              authenticationMethod={authenticationMethod}
-              username={username}
-              password={password}
-              passwordConfirmation={passwordConfirmation}
-              oidcAuthority={oidcAuthority}
-              oidcClientId={oidcClientId}
-              oidcClientSecret={oidcClientSecret}
-              oidcUserIdentifier={oidcUserIdentifier}
-              oidcScopes={oidcScopes}
-              showValidationWarnings={true}
-              onInputChange={onInputChange}
-            />
+            <FormGroup>
+              <FormLabel>{translate('Username')}</FormLabel>
 
-            <FormRow>
+              <FormInputGroup
+                type={inputTypes.TEXT}
+                name="username"
+                helpTextWarning={
+                  username?.value
+                    ? undefined
+                    : translate('AuthenticationRequiredUsernameHelpTextWarning')
+                }
+                onChange={onInputChange}
+                {...username}
+              />
+            </FormGroup>
+
+            <FormGroup>
+              <FormLabel>{translate('Password')}</FormLabel>
+
+              <FormInputGroup
+                type={inputTypes.PASSWORD}
+                name="password"
+                helpTextWarning={
+                  password?.value
+                    ? undefined
+                    : translate('AuthenticationRequiredPasswordHelpTextWarning')
+                }
+                onChange={onInputChange}
+                {...password}
+              />
+            </FormGroup>
+
+            <FormGroup>
+              <FormLabel>{translate('PasswordConfirmation')}</FormLabel>
+
+              <FormInputGroup
+                type={inputTypes.PASSWORD}
+                name="passwordConfirmation"
+                helpTextWarning={
+                  passwordConfirmation?.value
+                    ? undefined
+                    : translate(
+                        'AuthenticationRequiredPasswordConfirmationHelpTextWarning'
+                      )
+                }
+                onChange={onInputChange}
+                {...passwordConfirmation}
+              />
+            </FormGroup>
+
+            <FormGroup>
               <FormLabel>{translate('AllowedHosts')}</FormLabel>
-              <FormInputHelpText
-                text={translate('AllowedHostsHelpText')}
-                link="https://wiki.servarr.com/sonarr/settings#host"
-              />
-              <FormInputHelpText
-                text={translate('RestartRequiredHelpTextWarning')}
-                isWarning={true}
-              />
-              <FormInput
+
+              <FormInputGroup
                 type={inputTypes.TEXT}
                 name="allowedHosts"
+                helpText={translate('AllowedHostsHelpText')}
+                helpTextWarning={translate('RestartRequiredHelpTextWarning')}
+                helpLink="https://wiki.servarr.com/sonarr/settings#host"
                 onChange={onInputChange}
                 {...allowedHosts}
               />
-            </FormRow>
+            </FormGroup>
           </div>
         ) : null}
 
-        {!isFetched && !error ? <LoadingIndicator /> : null}
+        {!isPopulated && !error ? <LoadingIndicator /> : null}
       </ModalBody>
+
       <ModalFooter>
         <SpinnerErrorButton
           kind={kinds.PRIMARY}

@@ -1,16 +1,17 @@
 import React, { useEffect, useMemo } from 'react';
-import { useAppValues } from 'App/appStore';
+import { useDispatch, useSelector } from 'react-redux';
+import AppState from 'App/State/AppState';
 import PageSidebarStatus from 'Components/Page/Sidebar/PageSidebarStatus';
 import usePrevious from 'Helpers/Hooks/usePrevious';
-import translate from 'Utilities/String/translate';
-import useHealth from './useHealth';
+import { fetchHealth } from 'Store/Actions/systemActions';
+import createHealthSelector from './createHealthSelector';
 
 function HealthStatus() {
-  const { isConnected, isReconnecting } = useAppValues(
-    'isConnected',
-    'isReconnecting'
+  const dispatch = useDispatch();
+  const { isConnected, isReconnecting } = useSelector(
+    (state: AppState) => state.app
   );
-  const { data, refetch } = useHealth();
+  const { isPopulated, items } = useSelector(createHealthSelector());
 
   const wasReconnecting = usePrevious(isReconnecting);
 
@@ -18,7 +19,7 @@ function HealthStatus() {
     let errors = false;
     let warnings = false;
 
-    data.forEach((item) => {
+    items.forEach((item) => {
       if (item.type === 'error') {
         errors = true;
       }
@@ -29,29 +30,26 @@ function HealthStatus() {
     });
 
     return {
-      count: data.length,
+      count: items.length,
       errors,
       warnings,
     };
-  }, [data]);
+  }, [items]);
+
+  useEffect(() => {
+    if (!isPopulated) {
+      dispatch(fetchHealth());
+    }
+  }, [isPopulated, dispatch]);
 
   useEffect(() => {
     if (isConnected && wasReconnecting) {
-      refetch();
+      dispatch(fetchHealth());
     }
-  }, [isConnected, wasReconnecting, refetch]);
+  }, [isConnected, wasReconnecting, dispatch]);
 
   return (
-    <PageSidebarStatus
-      aria-label={
-        count === 1
-          ? translate('HealthIssue')
-          : translate('HealthIssues', { count })
-      }
-      count={count}
-      errors={errors}
-      warnings={warnings}
-    />
+    <PageSidebarStatus count={count} errors={errors} warnings={warnings} />
   );
 }
 

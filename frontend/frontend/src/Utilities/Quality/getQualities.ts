@@ -1,13 +1,13 @@
 import Quality from 'Quality/Quality';
-import { QualityProfileItems } from 'Settings/Profiles/Quality/useQualityProfiles';
+import { QualityProfileQualityItem } from 'typings/QualityProfile';
 
-export default function getQualities(qualities?: QualityProfileItems) {
+export default function getQualities(qualities?: QualityProfileQualityItem[]) {
   if (!qualities) {
     return [];
   }
 
   return qualities.reduce<Quality[]>((acc, item) => {
-    if ('quality' in item) {
+    if (item.quality) {
       acc.push(item.quality);
     } else {
       const groupQualities = item.items.reduce<Quality[]>((acc, i) => {

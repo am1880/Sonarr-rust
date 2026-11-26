@@ -1,9 +1,9 @@
-import { useNavigationType } from 'react-router-dom';
+import { useHistory } from 'react-router-dom';
 
 function useCurrentPage() {
-  const navigationType = useNavigationType();
+  const history = useHistory();
 
-  return navigationType === 'POP';
+  return history.action === 'POP';
 }
 
 export default useCurrentPage;

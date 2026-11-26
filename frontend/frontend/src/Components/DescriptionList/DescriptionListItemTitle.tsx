@@ -1,5 +1,5 @@
 import React, { ReactNode } from 'react';
-import styles from './DescriptionListItemTitle.module.css';
+import styles from './DescriptionListItemTitle.css';
 
 export interface DescriptionListItemTitleProps {
   className?: string;

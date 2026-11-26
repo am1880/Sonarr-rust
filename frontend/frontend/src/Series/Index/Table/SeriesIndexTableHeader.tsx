@@ -1,23 +1,23 @@
 import classNames from 'classnames';
 import React, { useCallback } from 'react';
-import { useSelect } from 'App/Select/SelectContext';
+import { useDispatch } from 'react-redux';
+import { useSelect } from 'App/SelectContext';
+import IconButton from 'Components/Link/IconButton';
 import Column from 'Components/Table/Column';
-import TableOptionsButton from 'Components/Table/TableOptions/TableOptionsButton';
 import TableOptionsModalWrapper from 'Components/Table/TableOptions/TableOptionsModalWrapper';
 import VirtualTableHeader from 'Components/Table/VirtualTableHeader';
 import VirtualTableHeaderCell from 'Components/Table/VirtualTableHeaderCell';
 import VirtualTableSelectAllHeaderCell from 'Components/Table/VirtualTableSelectAllHeaderCell';
+import { icons } from 'Helpers/Props';
 import { SortDirection } from 'Helpers/Props/sortDirections';
 import {
-  setSeriesOption,
   setSeriesSort,
-  setSeriesTableOptions,
-} from 'Series/seriesOptionsStore';
+  setSeriesTableOption,
+} from 'Store/Actions/seriesIndexActions';
 import { CheckInputChanged } from 'typings/inputs';
-import { TableOptionsChangePayload } from 'typings/Table';
 import hasGrowableColumns from './hasGrowableColumns';
 import SeriesIndexTableOptions from './SeriesIndexTableOptions';
-import styles from './SeriesIndexTableHeader.module.css';
+import styles from './SeriesIndexTableHeader.css';
 
 interface SeriesIndexTableHeaderProps {
   showBanners: boolean;
@@ -29,47 +29,38 @@ interface SeriesIndexTableHeaderProps {
 
 function SeriesIndexTableHeader(props: SeriesIndexTableHeaderProps) {
   const { showBanners, columns, sortKey, sortDirection, isSelectMode } = props;
-  const { allSelected, allUnselected, selectAll, unselectAll } = useSelect();
+  const dispatch = useDispatch();
+  const [selectState, selectDispatch] = useSelect();
 
   const onSortPress = useCallback(
-    (sortKey: string, sortDirection?: SortDirection) => {
-      setSeriesSort({ sortKey, sortDirection });
+    (value: string) => {
+      dispatch(setSeriesSort({ sortKey: value }));
     },
-    []
+    [dispatch]
   );
 
   const onTableOptionChange = useCallback(
-    (
-      payload: TableOptionsChangePayload & {
-        tableOptions?: { showBanners?: boolean; showSearchAction?: boolean };
-      }
-    ) => {
-      if (payload.tableOptions) {
-        setSeriesTableOptions(payload.tableOptions);
-      } else if (payload.columns) {
-        setSeriesOption('columns', payload.columns);
-      }
+    (payload: unknown) => {
+      dispatch(setSeriesTableOption(payload));
     },
-    []
+    [dispatch]
   );
 
   const onSelectAllChange = useCallback(
     ({ value }: CheckInputChanged) => {
-      if (value) {
-        selectAll();
-      } else {
-        unselectAll();
-      }
+      selectDispatch({
+        type: value ? 'selectAll' : 'unselectAll',
+      });
     },
-    [selectAll, unselectAll]
+    [selectDispatch]
   );
 
   return (
     <VirtualTableHeader>
       {isSelectMode ? (
         <VirtualTableSelectAllHeaderCell
-          allSelected={allSelected}
-          allUnselected={allUnselected}
+          allSelected={selectState.allSelected}
+          allUnselected={selectState.allUnselected}
           onSelectAllChange={onSelectAllChange}
         />
       ) : null}
@@ -94,7 +85,7 @@ function SeriesIndexTableHeader(props: SeriesIndexTableHeaderProps) {
                 optionsComponent={SeriesIndexTableOptions}
                 onTableOptionChange={onTableOptionChange}
               >
-                <TableOptionsButton />
+                <IconButton name={icons.ADVANCED_SETTINGS} />
               </TableOptionsModalWrapper>
             </VirtualTableHeaderCell>
           );

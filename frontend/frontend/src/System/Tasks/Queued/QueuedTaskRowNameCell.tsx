@@ -1,10 +1,11 @@
 import React from 'react';
+import { useSelector } from 'react-redux';
 import { CommandBody } from 'Commands/Command';
 import TableRowCell from 'Components/Table/Cells/TableRowCell';
-import { useMultipleSeries } from 'Series/useSeries';
+import createMultiSeriesSelector from 'Store/Selectors/createMultiSeriesSelector';
 import sortByProp from 'Utilities/Array/sortByProp';
 import translate from 'Utilities/String/translate';
-import styles from './QueuedTaskRowNameCell.module.css';
+import styles from './QueuedTaskRowNameCell.css';
 
 function formatTitles(titles: string[]) {
   if (!titles) {
@@ -32,13 +33,13 @@ export default function QueuedTaskRowNameCell(
   props: QueuedTaskRowNameCellProps
 ) {
   const { commandName, body, clientUserAgent } = props;
-  const seriesIds = 'seriesIds' in body ? [...body.seriesIds] : [];
+  const seriesIds = [...(body.seriesIds ?? [])];
 
-  if ('seriesId' in body && body.seriesId) {
+  if (body.seriesId) {
     seriesIds.push(body.seriesId);
   }
 
-  const series = useMultipleSeries(seriesIds);
+  const series = useSelector(createMultiSeriesSelector(seriesIds));
   const sortedSeries = series.sort(sortByProp('sortTitle'));
 
   return (
@@ -48,7 +49,7 @@ export default function QueuedTaskRowNameCell(
         {sortedSeries.length ? (
           <span> - {formatTitles(sortedSeries.map((s) => s.title))}</span>
         ) : null}
-        {'seasonNumber' in body && body.seasonNumber ? (
+        {body.seasonNumber ? (
           <span>
             {' '}
             {translate('SeasonNumberToken', {

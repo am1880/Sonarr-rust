@@ -1,20 +1,14 @@
 import classNames from 'classnames';
-import React, {
-  ChangeEvent,
-  ComponentProps,
-  SyntheticEvent,
-  useCallback,
-} from 'react';
+import React, { ChangeEvent, SyntheticEvent, useCallback } from 'react';
 import { InputChanged } from 'typings/inputs';
-import styles from './SelectInput.module.css';
+import styles from './SelectInput.css';
 
-export interface SelectInputOption
-  extends Pick<ComponentProps<'option'>, 'disabled'> {
-  key: string | number;
+interface SelectInputOption {
+  key: string;
   value: string | number | (() => string | number);
 }
 
-interface SelectInputProps {
+interface SelectInputProps<T> {
   className?: string;
   disabledClassName?: string;
   name: string;
@@ -24,11 +18,11 @@ interface SelectInputProps {
   hasError?: boolean;
   hasWarning?: boolean;
   autoFocus?: boolean;
-  onChange: (change: InputChanged<string>) => void;
+  onChange: (change: InputChanged<T>) => void;
   onBlur?: (event: SyntheticEvent) => void;
 }
 
-function SelectInput({
+function SelectInput<T>({
   className = styles.select,
   disabledClassName = styles.isDisabled,
   name,
@@ -40,12 +34,12 @@ function SelectInput({
   autoFocus = false,
   onBlur,
   onChange,
-}: SelectInputProps) {
+}: SelectInputProps<T>) {
   const handleChange = useCallback(
     (event: ChangeEvent<HTMLSelectElement>) => {
       onChange({
         name,
-        value: event.target.value,
+        value: event.target.value as T,
       });
     },
     [name, onChange]

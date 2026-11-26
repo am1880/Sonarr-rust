@@ -1,45 +1,54 @@
-import React, { useCallback, useState } from 'react';
-import FormInput from 'Components/Form/FormInput';
-import FormInputHelpText from 'Components/Form/FormInputHelpText';
+import { orderBy } from 'lodash';
+import React, { useCallback, useMemo, useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { createSelector } from 'reselect';
+import AppState from 'App/State/AppState';
+import FormGroup from 'Components/Form/FormGroup';
+import FormInputGroup from 'Components/Form/FormInputGroup';
 import FormLabel from 'Components/Form/FormLabel';
-import FormRow from 'Components/Form/FormRow';
 import Button from 'Components/Link/Button';
 import ModalBody from 'Components/Modal/ModalBody';
 import ModalContent from 'Components/Modal/ModalContent';
 import ModalFooter from 'Components/Modal/ModalFooter';
 import ModalHeader from 'Components/Modal/ModalHeader';
 import { inputTypes, kinds } from 'Helpers/Props';
-import {
-  setSeriesDeleteOptions,
-  useSeriesDeleteOptions,
-} from 'Series/seriesOptionsStore';
-import { InputChanged } from 'typings/inputs';
+import Series from 'Series/Series';
+import { bulkDeleteSeries, setDeleteOption } from 'Store/Actions/seriesActions';
+import createAllSeriesSelector from 'Store/Selectors/createAllSeriesSelector';
+import { CheckInputChanged } from 'typings/inputs';
+import formatBytes from 'Utilities/Number/formatBytes';
 import translate from 'Utilities/String/translate';
-import SeriesDeleteList from './SeriesDeleteList';
-import useSelectedSeriesStats from './useSelectedSeriesStats';
-import styles from './DeleteSeriesModalContent.module.css';
+import styles from './DeleteSeriesModalContent.css';
 
-export interface DeleteSeriesPayload {
-  deleteFiles: boolean;
-  addImportListExclusion: boolean;
-}
-
-export interface DeleteSeriesModalContentProps {
-  onDeletePress(payload: DeleteSeriesPayload): void;
+interface DeleteSeriesModalContentProps {
+  seriesIds: number[];
   onModalClose(): void;
 }
 
-function DeleteSeriesModalContent({
-  onDeletePress,
-  onModalClose,
-}: DeleteSeriesModalContentProps) {
-  const { addImportListExclusion } = useSeriesDeleteOptions();
+const selectDeleteOptions = createSelector(
+  (state: AppState) => state.series.deleteOptions,
+  (deleteOptions) => deleteOptions
+);
+
+function DeleteSeriesModalContent(props: DeleteSeriesModalContentProps) {
+  const { seriesIds, onModalClose } = props;
+
+  const { addImportListExclusion } = useSelector(selectDeleteOptions);
+  const allSeries: Series[] = useSelector(createAllSeriesSelector());
+  const dispatch = useDispatch();
+
   const [deleteFiles, setDeleteFiles] = useState(false);
-  const { series, totalEpisodeFileCount, totalSizeOnDisk } =
-    useSelectedSeriesStats();
+
+  const series = useMemo((): Series[] => {
+    const seriesList = seriesIds.map((id) => {
+      return allSeries.find((s) => s.id === id);
+    }) as Series[];
+
+    return orderBy(seriesList, ['sortTitle']);
+  }, [seriesIds, allSeries]);
 
   const onDeleteFilesChange = useCallback(
-    ({ value }: InputChanged<boolean>) => {
+    ({ value }: CheckInputChanged) => {
       setDeleteFiles(value);
     },
     [setDeleteFiles]
@@ -47,61 +56,91 @@ function DeleteSeriesModalContent({
 
   const onDeleteOptionChange = useCallback(
     ({ name, value }: { name: string; value: boolean }) => {
-      setSeriesDeleteOptions({
-        [name]: value,
-      });
+      dispatch(
+        setDeleteOption({
+          [name]: value,
+        })
+      );
     },
-    []
+    [dispatch]
   );
 
   const onDeleteSeriesConfirmed = useCallback(() => {
     setDeleteFiles(false);
 
-    onDeletePress({
-      deleteFiles,
-      addImportListExclusion,
-    });
-  }, [deleteFiles, addImportListExclusion, setDeleteFiles, onDeletePress]);
+    dispatch(
+      bulkDeleteSeries({
+        seriesIds,
+        deleteFiles,
+        addImportListExclusion,
+      })
+    );
+
+    onModalClose();
+  }, [
+    seriesIds,
+    deleteFiles,
+    addImportListExclusion,
+    setDeleteFiles,
+    dispatch,
+    onModalClose,
+  ]);
+
+  const { totalEpisodeFileCount, totalSizeOnDisk } = useMemo(() => {
+    return series.reduce(
+      (acc, { statistics = {} }) => {
+        const { episodeFileCount = 0, sizeOnDisk = 0 } = statistics;
+
+        acc.totalEpisodeFileCount += episodeFileCount;
+        acc.totalSizeOnDisk += sizeOnDisk;
+
+        return acc;
+      },
+      {
+        totalEpisodeFileCount: 0,
+        totalSizeOnDisk: 0,
+      }
+    );
+  }, [series]);
 
   return (
     <ModalContent onModalClose={onModalClose}>
       <ModalHeader>{translate('DeleteSelectedSeries')}</ModalHeader>
+
       <ModalBody>
         <div>
-          <FormRow>
+          <FormGroup>
             <FormLabel>{translate('AddListExclusion')}</FormLabel>
-            <FormInputHelpText
-              text={translate('AddListExclusionSeriesHelpText')}
-            />
-            <FormInput
+
+            <FormInputGroup
               type={inputTypes.CHECK}
               name="addImportListExclusion"
               value={addImportListExclusion}
+              helpText={translate('AddListExclusionSeriesHelpText')}
               onChange={onDeleteOptionChange}
             />
-          </FormRow>
+          </FormGroup>
 
-          <FormRow>
+          <FormGroup>
             <FormLabel>
               {series.length > 1
                 ? translate('DeleteSeriesFolders')
                 : translate('DeleteSeriesFolder')}
             </FormLabel>
-            <FormInputHelpText
-              text={
+
+            <FormInputGroup
+              type={inputTypes.CHECK}
+              name="deleteFiles"
+              value={deleteFiles}
+              helpText={
                 series.length > 1
                   ? translate('DeleteSeriesFoldersHelpText')
                   : translate('DeleteSeriesFolderHelpText')
               }
-            />
-            <FormInput
-              type={inputTypes.CHECK}
-              name="deleteFiles"
-              value={deleteFiles}
-              kind="danger"
+              kind={kinds.DANGER}
               onChange={onDeleteFilesChange}
             />
-          </FormRow>
+          </FormGroup>
         </div>
 
         <div className={styles.message}>
@@ -114,14 +153,47 @@ function DeleteSeriesModalContent({
               })}
         </div>
 
-        <SeriesDeleteList
-          series={series}
-          showFileDetails={deleteFiles}
-          totalEpisodeFileCount={totalEpisodeFileCount}
-          totalSizeOnDisk={totalSizeOnDisk}
-          styles={styles}
-        />
+        <ul>
+          {series.map(({ title, path, statistics = {} }) => {
+            const { episodeFileCount = 0, sizeOnDisk = 0 } = statistics;
+
+            return (
+              <li key={title}>
+                <span>{title}</span>
+
+                {deleteFiles && (
+                  <span>
+                    <span className={styles.pathContainer}>
+                      -<span className={styles.path}>{path}</span>
+                    </span>
+
+                    {!!episodeFileCount && (
+                      <span className={styles.statistics}>
+                        (
+                        {translate('DeleteSeriesFolderEpisodeCount', {
+                          episodeFileCount,
+                          size: formatBytes(sizeOnDisk),
+                        })}
+                        )
+                      </span>
+                    )}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+
+        {deleteFiles && !!totalEpisodeFileCount ? (
+          <div className={styles.deleteFilesMessage}>
+            {translate('DeleteSeriesFolderEpisodeCount', {
+              episodeFileCount: totalEpisodeFileCount,
+              size: formatBytes(totalSizeOnDisk),
+            })}
+          </div>
+        ) : null}
       </ModalBody>
+
       <ModalFooter>
         <Button onPress={onModalClose}>{translate('Cancel')}</Button>
 

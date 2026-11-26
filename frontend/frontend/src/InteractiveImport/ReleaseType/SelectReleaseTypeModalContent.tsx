@@ -1,8 +1,8 @@
 import React, { useCallback, useState } from 'react';
 import Form from 'Components/Form/Form';
-import FormInput from 'Components/Form/FormInput';
+import FormGroup from 'Components/Form/FormGroup';
+import FormInputGroup from 'Components/Form/FormInputGroup';
 import FormLabel from 'Components/Form/FormLabel';
-import FormRow from 'Components/Form/FormRow';
 import Button from 'Components/Link/Button';
 import ModalBody from 'Components/Modal/ModalBody';
 import ModalContent from 'Components/Modal/ModalContent';
@@ -35,12 +35,6 @@ const options = [
     key: 'seasonPack',
     get value() {
       return translate('SeasonPack');
-    },
-  },
-  {
-    key: 'multiSeasonPack',
-    get value() {
-      return translate('MultiSeasonPack');
     },
   },
 ];
@@ -77,16 +71,17 @@ function SelectReleaseTypeModalContent(
 
       <ModalBody>
         <Form>
-          <FormRow>
+          <FormGroup>
             <FormLabel>{translate('ReleaseType')}</FormLabel>
-            <FormInput
+
+            <FormInputGroup
               type={inputTypes.SELECT}
               name="releaseType"
               value={releaseType}
               values={options}
               onChange={handleReleaseTypeChange}
             />
-          </FormRow>
+          </FormGroup>
         </Form>
       </ModalBody>
 

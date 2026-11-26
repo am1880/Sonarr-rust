@@ -1,9 +1,9 @@
 import React from 'react';
 import { icons } from 'Helpers/Props';
-import Icon, { IconName, IconProps } from './Icon';
+import Icon, { IconProps } from './Icon';
 
 export interface SpinnerIconProps extends IconProps {
-  spinningName?: IconName;
+  spinningName?: IconProps['name'];
   isSpinning: Required<IconProps['isSpinning']>;
 }
 

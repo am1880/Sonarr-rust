@@ -1,36 +1,49 @@
 import React, {
+  ReactElement,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
-import { SelectProvider, useSelect } from 'App/Select/SelectContext';
-import CommandNames from 'Commands/CommandNames';
-import { useCommandExecuting, useExecuteCommand } from 'Commands/useCommands';
+import { useDispatch, useSelector } from 'react-redux';
+import AppState from 'App/State/AppState';
+import * as commandNames from 'Commands/commandNames';
 import Alert from 'Components/Alert';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import FilterMenu from 'Components/Menu/FilterMenu';
 import PageContent from 'Components/Page/PageContent';
 import PageContentBody from 'Components/Page/PageContentBody';
-import PageHeading from 'Components/Page/PageHeading';
-import PageMessage from 'Components/Page/PageMessage';
-import { OverflowDivider } from 'Components/Page/Toolbar/Overflow';
 import PageToolbar from 'Components/Page/Toolbar/PageToolbar';
+import PageToolbarButton from 'Components/Page/Toolbar/PageToolbarButton';
+import PageToolbarSection from 'Components/Page/Toolbar/PageToolbarSection';
 import PageToolbarSeparator from 'Components/Page/Toolbar/PageToolbarSeparator';
-import PageToolbarSpacer from 'Components/Page/Toolbar/PageToolbarSpacer';
-import ToolbarItem from 'Components/Page/Toolbar/ToolbarItem';
 import Table from 'Components/Table/Table';
 import TableBody from 'Components/Table/TableBody';
-import TableOptionsModal from 'Components/Table/TableOptions/TableOptionsModal';
+import TableOptionsModalWrapper from 'Components/Table/TableOptions/TableOptionsModalWrapper';
 import TablePager from 'Components/Table/TablePager';
-import useEpisodes from 'Episode/useEpisodes';
-import { useCustomFiltersList } from 'Filters/useCustomFilters';
+import usePaging from 'Components/Table/usePaging';
+import createEpisodesFetchingSelector from 'Episode/createEpisodesFetchingSelector';
+import useCurrentPage from 'Helpers/Hooks/useCurrentPage';
+import useSelectState from 'Helpers/Hooks/useSelectState';
 import { align, icons, kinds } from 'Helpers/Props';
-import { SortDirection } from 'Helpers/Props/sortDirections';
-import InteractiveImportModal from 'InteractiveImport/InteractiveImportModal';
+import { executeCommand } from 'Store/Actions/commandActions';
+import { clearEpisodes, fetchEpisodes } from 'Store/Actions/episodeActions';
+import {
+  clearQueue,
+  fetchQueue,
+  gotoQueuePage,
+  grabQueueItems,
+  removeQueueItems,
+  setQueueFilter,
+  setQueueSort,
+  setQueueTableOption,
+} from 'Store/Actions/queueActions';
+import { createCustomFiltersSelector } from 'Store/Selectors/createClientSideCollectionSelector';
+import createCommandExecutingSelector from 'Store/Selectors/createCommandExecutingSelector';
 import { CheckInputChanged } from 'typings/inputs';
-import QueueModel from 'typings/Queue';
+import { SelectStateInputProps } from 'typings/props';
+import QueueItem from 'typings/Queue';
 import { TableOptionsChangePayload } from 'typings/Table';
 import selectUniqueIds from 'Utilities/Object/selectUniqueIds';
 import {
@@ -38,335 +51,219 @@ import {
   unregisterPagePopulator,
 } from 'Utilities/pagePopulator';
 import translate from 'Utilities/String/translate';
+import getSelectedIds from 'Utilities/Table/getSelectedIds';
 import QueueFilterModal from './QueueFilterModal';
-import {
-  setQueueOption,
-  setQueueOptions,
-  setQueueSort,
-  useQueueOptions,
-} from './queueOptionsStore';
-import {
-  forceRefreshQueue,
-  refreshQueue,
-  setQueueRefreshBlocked,
-} from './queueRefresh';
+import QueueOptions from './QueueOptions';
 import QueueRow from './QueueRow';
-import RemoveQueueItemModal from './RemoveQueueItemModal';
-import useQueueStatus from './Status/useQueueStatus';
-import useQueue, {
-  useFilters,
-  useGrabQueueItems,
-  useRemoveQueueItems,
-} from './useQueue';
+import RemoveQueueItemModal, { RemovePressProps } from './RemoveQueueItemModal';
+import createQueueStatusSelector from './Status/createQueueStatusSelector';
 
-function QueueContent() {
-  const executeCommand = useExecuteCommand();
+function Queue() {
+  const requestCurrentPage = useCurrentPage();
+  const dispatch = useDispatch();
 
   const {
-    records,
+    isFetching,
+    isPopulated,
+    error,
+    items,
+    columns,
+    selectedFilterKey,
+    filters,
+    sortKey,
+    sortDirection,
+    page,
+    pageSize,
     totalPages,
     totalRecords,
-    error,
-    isFetching,
-    isLoading,
-    isPlaceholderData,
-    page,
-    goToPage,
-  } = useQueue();
+    isGrabbing,
+    isRemoving,
+  } = useSelector((state: AppState) => state.queue.paged);
 
-  const { columns, pageSize, sortKey, sortDirection, selectedFilterKey } =
-    useQueueOptions();
+  const { count } = useSelector(createQueueStatusSelector());
+  const { isEpisodesFetching, isEpisodesPopulated, episodesError } =
+    useSelector(createEpisodesFetchingSelector());
+  const customFilters = useSelector(createCustomFiltersSelector('queue'));
 
-  const filters = useFilters();
-
-  const { isRemoving, removeQueueItems } = useRemoveQueueItems();
-  const { isGrabbing, grabQueueItems } = useGrabQueueItems();
-
-  const { count } = useQueueStatus();
-
-  const episodeIds = useMemo(() => {
-    return selectUniqueIds<QueueModel, number>(records, 'episodeIds');
-  }, [records]);
-
-  const {
-    isFetching: isEpisodesFetching,
-    isFetched: isEpisodesFetched,
-    isPlaceholderData: isEpisodesPlaceholderData,
-    error: episodesError,
-  } = useEpisodes({ episodeIds }, { keepPreviousData: true });
-
-  const customFilters = useCustomFiltersList('queue');
-
-  const isRefreshMonitoredDownloadsExecuting = useCommandExecuting(
-    CommandNames.RefreshMonitoredDownloads
+  const isRefreshMonitoredDownloadsExecuting = useSelector(
+    createCommandExecutingSelector(commandNames.REFRESH_MONITORED_DOWNLOADS)
   );
 
-  const manualRefreshState = useRef<'idle' | 'requested' | 'executing'>('idle');
+  const shouldBlockRefresh = useRef(false);
+  const currentQueue = useRef<ReactElement | null>(null);
 
-  const { allSelected, allUnselected, selectAll, unselectAll, useSelectedIds } =
-    useSelect<QueueModel>();
+  const [selectState, setSelectState] = useSelectState();
+  const { allSelected, allUnselected, selectedState } = selectState;
 
-  const selectedIds = useSelectedIds();
+  const selectedIds = useMemo(() => {
+    return getSelectedIds(selectedState);
+  }, [selectedState]);
+
   const isPendingSelected = useMemo(() => {
-    return records.some((item) => {
+    return items.some((item) => {
       return selectedIds.indexOf(item.id) > -1 && item.status === 'delay';
     });
-  }, [records, selectedIds]);
-
-  const completedDownloadIds = useMemo(
-    () =>
-      selectedIds
-        .map((id) => {
-          const item = records.find(
-            (i) => i.id === id && i.status === 'completed'
-          );
-
-          return item?.downloadId;
-        })
-        .filter((id): id is string => !!id),
-    [records, selectedIds]
-  );
-
-  const [isQueueRowModalOpen, setIsQueueRowModalOpen] = useState(false);
+  }, [items, selectedIds]);
 
   const [isConfirmRemoveModalOpen, setIsConfirmRemoveModalOpen] =
     useState(false);
 
-  const [isInteractiveImportDownloadIds, setIsInteractiveImportDownloadIds] =
-    useState<string[]>(() => []);
-
   const isRefreshing =
-    isLoading || isEpisodesFetching || isRefreshMonitoredDownloadsExecuting;
-
-  // Use isLoading over isFetched to avoid losing the table UI when switching pages
+    isFetching || isEpisodesFetching || isRefreshMonitoredDownloadsExecuting;
   const isAllPopulated =
-    !isLoading &&
-    (isEpisodesFetched ||
-      isEpisodesPlaceholderData ||
-      !records.length ||
-      records.every((e) => !e.episodeIds?.length));
+    isPopulated &&
+    (isEpisodesPopulated || !items.length || items.every((e) => !e.episodeId));
   const hasError = error || episodesError;
   const selectedCount = selectedIds.length;
   const disableSelectedActions = selectedCount === 0;
-  const disableImportSelected =
-    selectedCount === 0 || completedDownloadIds.length === 0;
-
-  const isRefreshBlocked =
-    selectedCount > 0 ||
-    isQueueRowModalOpen ||
-    isConfirmRemoveModalOpen ||
-    isInteractiveImportDownloadIds.length > 0 ||
-    isRemoving ||
-    isGrabbing;
 
   const handleSelectAllChange = useCallback(
     ({ value }: CheckInputChanged) => {
-      if (value) {
-        selectAll();
-      } else {
-        unselectAll();
-      }
+      setSelectState({ type: value ? 'selectAll' : 'unselectAll', items });
     },
-    [selectAll, unselectAll]
+    [items, setSelectState]
+  );
+
+  const handleSelectedChange = useCallback(
+    ({ id, value, shiftKey = false }: SelectStateInputProps) => {
+      setSelectState({
+        type: 'toggleSelected',
+        items,
+        id,
+        isSelected: value,
+        shiftKey,
+      });
+    },
+    [items, setSelectState]
   );
 
   const handleRefreshPress = useCallback(() => {
-    manualRefreshState.current = 'requested';
-
-    executeCommand({
-      name: CommandNames.RefreshMonitoredDownloads,
-    });
-  }, [executeCommand]);
+    dispatch(
+      executeCommand({
+        name: commandNames.REFRESH_MONITORED_DOWNLOADS,
+      })
+    );
+  }, [dispatch]);
 
   const handleQueueRowModalOpenOrClose = useCallback((isOpen: boolean) => {
-    setIsQueueRowModalOpen(isOpen);
+    shouldBlockRefresh.current = isOpen;
   }, []);
 
   const handleGrabSelectedPress = useCallback(() => {
-    grabQueueItems({ ids: selectedIds });
-  }, [selectedIds, grabQueueItems]);
+    dispatch(grabQueueItems({ ids: selectedIds }));
+  }, [selectedIds, dispatch]);
 
   const handleRemoveSelectedPress = useCallback(() => {
+    shouldBlockRefresh.current = true;
     setIsConfirmRemoveModalOpen(true);
   }, [setIsConfirmRemoveModalOpen]);
 
-  const handleRemoveSelectedConfirmed = useCallback(() => {
-    removeQueueItems({ ids: selectedIds });
-    setIsConfirmRemoveModalOpen(false);
-  }, [selectedIds, removeQueueItems]);
+  const handleRemoveSelectedConfirmed = useCallback(
+    (payload: RemovePressProps) => {
+      shouldBlockRefresh.current = false;
+      dispatch(removeQueueItems({ ids: selectedIds, ...payload }));
+      setIsConfirmRemoveModalOpen(false);
+    },
+    [selectedIds, setIsConfirmRemoveModalOpen, dispatch]
+  );
 
   const handleConfirmRemoveModalClose = useCallback(() => {
+    shouldBlockRefresh.current = false;
     setIsConfirmRemoveModalOpen(false);
-  }, []);
+  }, [setIsConfirmRemoveModalOpen]);
 
-  const handleImportSelectedPress = useCallback(() => {
-    setIsInteractiveImportDownloadIds(completedDownloadIds);
-  }, [completedDownloadIds]);
-
-  const handleImportSelectedModalClose = useCallback(() => {
-    setIsInteractiveImportDownloadIds([]);
-  }, []);
+  const {
+    handleFirstPagePress,
+    handlePreviousPagePress,
+    handleNextPagePress,
+    handleLastPagePress,
+    handlePageSelect,
+  } = usePaging({
+    page,
+    totalPages,
+    gotoPage: gotoQueuePage,
+  });
 
   const handleFilterSelect = useCallback(
-    (selectedFilterKey: string | number) => {
-      setQueueOption('selectedFilterKey', selectedFilterKey);
+    (selectedFilterKey: string) => {
+      dispatch(setQueueFilter({ selectedFilterKey }));
     },
-    []
+    [dispatch]
   );
 
   const handleSortPress = useCallback(
-    (sortKey: string, sortDirection?: SortDirection) => {
-      setQueueSort({
-        sortKey,
-        sortDirection,
-      });
+    (sortKey: string) => {
+      dispatch(setQueueSort({ sortKey }));
     },
-    []
+    [dispatch]
   );
 
   const handleTableOptionChange = useCallback(
     (payload: TableOptionsChangePayload) => {
-      setQueueOptions(payload);
+      dispatch(setQueueTableOption(payload));
 
       if (payload.pageSize) {
-        goToPage(1);
+        dispatch(gotoQueuePage({ page: 1 }));
       }
     },
-    [goToPage]
+    [dispatch]
   );
 
-  const [isTableOptionsModalOpen, setIsTableOptionsModalOpen] = useState(false);
-
-  const handleTableOptionsPress = useCallback(() => {
-    setIsTableOptionsModalOpen(true);
-  }, []);
-
-  const handleTableOptionsModalClose = useCallback(() => {
-    setIsTableOptionsModalOpen(false);
-  }, []);
-
   useEffect(() => {
-    setQueueRefreshBlocked(isRefreshBlocked);
-  }, [isRefreshBlocked]);
-
-  useEffect(() => {
-    if (isRefreshMonitoredDownloadsExecuting) {
-      if (manualRefreshState.current === 'requested') {
-        manualRefreshState.current = 'executing';
-      }
-
-      return;
+    if (requestCurrentPage) {
+      dispatch(fetchQueue());
+    } else {
+      dispatch(gotoQueuePage({ page: 1 }));
     }
-
-    if (manualRefreshState.current === 'executing') {
-      manualRefreshState.current = 'idle';
-      forceRefreshQueue();
-    }
-  }, [isRefreshMonitoredDownloadsExecuting]);
-
-  useEffect(() => {
-    registerPagePopulator(refreshQueue);
 
     return () => {
-      unregisterPagePopulator(refreshQueue);
-      setQueueRefreshBlocked(false);
+      dispatch(clearQueue());
     };
-  }, []);
+  }, [requestCurrentPage, dispatch]);
 
-  return (
-    <PageContent title={translate('Queue')}>
-      <PageToolbar>
-        <ToolbarItem
-          id="refresh"
-          priority={1}
-          groupId="left-a"
-          label={translate('Refresh')}
-          iconName={icons.REFRESH}
-          isSpinning={isLoading || isRefreshMonitoredDownloadsExecuting}
-          onPress={handleRefreshPress}
-        />
+  useEffect(() => {
+    const episodeIds = selectUniqueIds<QueueItem, number | undefined>(
+      items,
+      'episodeId'
+    );
 
-        <OverflowDivider groupId="left-a">
-          <PageToolbarSeparator />
-        </OverflowDivider>
+    if (episodeIds.length) {
+      dispatch(fetchEpisodes({ episodeIds }));
+    } else {
+      dispatch(clearEpisodes());
+    }
+  }, [items, dispatch]);
 
-        <ToolbarItem
-          id="grab-selected"
-          priority={1}
-          groupId="left-b"
-          label={translate('GrabSelected')}
-          iconName={icons.DOWNLOAD}
-          isDisabled={disableSelectedActions || !isPendingSelected}
-          isSpinning={isGrabbing}
-          onPress={handleGrabSelectedPress}
-        />
+  useEffect(() => {
+    const repopulate = () => {
+      dispatch(fetchQueue());
+    };
 
-        <ToolbarItem
-          id="remove-selected"
-          priority={1}
-          groupId="left-b"
-          label={translate('RemoveSelected')}
-          iconName={icons.REMOVE}
-          isDisabled={disableSelectedActions}
-          isSpinning={isRemoving}
-          onPress={handleRemoveSelectedPress}
-        />
+    registerPagePopulator(repopulate);
 
-        <OverflowDivider groupId="left-b">
-          <PageToolbarSeparator />
-        </OverflowDivider>
+    return () => {
+      unregisterPagePopulator(repopulate);
+    };
+  }, [dispatch]);
 
-        <ToolbarItem
-          id="import-selected"
-          priority={1}
-          groupId="left-c"
-          label={translate('ImportSelected')}
-          iconName={icons.INTERACTIVE}
-          isDisabled={disableImportSelected}
-          onPress={handleImportSelectedPress}
-        />
-
-        <PageToolbarSpacer />
-
-        <ToolbarItem
-          id="options"
-          priority={2}
-          groupId="right"
-          label={translate('Options')}
-          iconName={icons.TABLE}
-          onPress={handleTableOptionsPress}
-        />
-
-        <ToolbarItem id="filter" pinned={true}>
-          <FilterMenu
-            alignMenu={align.RIGHT}
-            selectedFilterKey={selectedFilterKey}
-            filters={filters}
-            customFilters={customFilters}
-            filterModalConnectorComponent={QueueFilterModal}
-            onFilterSelect={handleFilterSelect}
-          />
-        </ToolbarItem>
-      </PageToolbar>
-
+  if (!shouldBlockRefresh.current) {
+    currentQueue.current = (
       <PageContentBody>
-        <PageHeading scope={translate('Activity')} title={translate('Queue')} />
-
         {isRefreshing && !isAllPopulated ? <LoadingIndicator /> : null}
 
-        {!isRefreshing && hasError && !records.length ? (
+        {!isRefreshing && hasError ? (
           <Alert kind={kinds.DANGER}>{translate('QueueLoadError')}</Alert>
         ) : null}
 
-        {isAllPopulated && !hasError && !records.length ? (
-          <PageMessage>
+        {isAllPopulated && !hasError && !items.length ? (
+          <Alert kind={kinds.INFO}>
             {selectedFilterKey !== 'all' && count > 0
               ? translate('QueueFilterHasNoItems')
               : translate('QueueIsEmpty')}
-          </PageMessage>
+          </Alert>
         ) : null}
 
-        {isAllPopulated && !!records.length ? (
+        {isAllPopulated && !hasError && !!items.length ? (
           <div>
             <Table
               selectAll={true}
@@ -376,17 +273,21 @@ function QueueContent() {
               pageSize={pageSize}
               sortKey={sortKey}
               sortDirection={sortDirection}
+              optionsComponent={QueueOptions}
               onTableOptionChange={handleTableOptionChange}
               onSelectAllChange={handleSelectAllChange}
               onSortPress={handleSortPress}
             >
               <TableBody>
-                {records.map((item) => {
+                {items.map((item) => {
                   return (
                     <QueueRow
                       key={item.id}
+                      episodeId={item.episodeId}
+                      isSelected={selectedState[item.id]}
                       columns={columns}
                       {...item}
+                      onSelectedChange={handleSelectedChange}
                       onQueueRowModalOpenOrClose={
                         handleQueueRowModalOpenOrClose
                       }
@@ -400,36 +301,99 @@ function QueueContent() {
               page={page}
               totalPages={totalPages}
               totalRecords={totalRecords}
-              isFetching={isFetching && isPlaceholderData}
-              onPageSelect={goToPage}
+              isFetching={isFetching}
+              onFirstPagePress={handleFirstPagePress}
+              onPreviousPagePress={handlePreviousPagePress}
+              onNextPagePress={handleNextPagePress}
+              onLastPagePress={handleLastPagePress}
+              onPageSelect={handlePageSelect}
             />
           </div>
         ) : null}
       </PageContentBody>
+    );
+  }
+
+  return (
+    <PageContent title={translate('Queue')}>
+      <PageToolbar>
+        <PageToolbarSection>
+          <PageToolbarButton
+            label="Refresh"
+            iconName={icons.REFRESH}
+            isSpinning={isRefreshing}
+            onPress={handleRefreshPress}
+          />
+
+          <PageToolbarSeparator />
+
+          <PageToolbarButton
+            label={translate('GrabSelected')}
+            iconName={icons.DOWNLOAD}
+            isDisabled={disableSelectedActions || !isPendingSelected}
+            isSpinning={isGrabbing}
+            onPress={handleGrabSelectedPress}
+          />
+
+          <PageToolbarButton
+            label={translate('RemoveSelected')}
+            iconName={icons.REMOVE}
+            isDisabled={disableSelectedActions}
+            isSpinning={isRemoving}
+            onPress={handleRemoveSelectedPress}
+          />
+        </PageToolbarSection>
+
+        <PageToolbarSection alignContent={align.RIGHT}>
+          <TableOptionsModalWrapper
+            columns={columns}
+            pageSize={pageSize}
+            maxPageSize={200}
+            optionsComponent={QueueOptions}
+            onTableOptionChange={handleTableOptionChange}
+          >
+            <PageToolbarButton
+              label={translate('Options')}
+              iconName={icons.TABLE}
+            />
+          </TableOptionsModalWrapper>
+
+          <FilterMenu
+            alignMenu={align.RIGHT}
+            selectedFilterKey={selectedFilterKey}
+            filters={filters}
+            customFilters={customFilters}
+            filterModalConnectorComponent={QueueFilterModal}
+            onFilterSelect={handleFilterSelect}
+          />
+        </PageToolbarSection>
+      </PageToolbar>
+
+      {currentQueue.current}
 
       <RemoveQueueItemModal
         isOpen={isConfirmRemoveModalOpen}
         selectedCount={selectedCount}
         canChangeCategory={
           isConfirmRemoveModalOpen &&
-          selectedIds.every((id: number) => {
-            const item = records.find((i) => i.id === id);
+          selectedIds.every((id) => {
+            const item = items.find((i) => i.id === id);
 
             return !!(item && item.downloadClientHasPostImportCategory);
           })
         }
         canIgnore={
           isConfirmRemoveModalOpen &&
-          selectedIds.every((id: number) => {
-            const item = records.find((i) => i.id === id);
+          selectedIds.every((id) => {
+            const item = items.find((i) => i.id === id);
 
-            return !!(item && item.seriesId && item.episodeIds.length);
+            return !!(item && item.seriesId && item.episodeId);
           })
         }
         isPending={
           isConfirmRemoveModalOpen &&
-          selectedIds.every((id: number) => {
-            const item = records.find((i) => i.id === id);
+          selectedIds.every((id) => {
+            const item = items.find((i) => i.id === id);
 
             if (!item) {
               return false;
@@ -444,33 +408,7 @@ function QueueContent() {
         onRemovePress={handleRemoveSelectedConfirmed}
         onModalClose={handleConfirmRemoveModalClose}
       />
-
-      <InteractiveImportModal
-        isOpen={isInteractiveImportDownloadIds.length > 0}
-        downloadIds={isInteractiveImportDownloadIds}
-        title={translate('InteractiveImportMultipleQueueItems')}
-        onModalClose={handleImportSelectedModalClose}
-      />
-
-      <TableOptionsModal
-        isOpen={isTableOptionsModalOpen}
-        columns={columns}
-        pageSize={pageSize}
-        maxPageSize={200}
-        onTableOptionChange={handleTableOptionChange}
-        onModalClose={handleTableOptionsModalClose}
-      />
     </PageContent>
-  );
-}
-
-function Queue() {
-  const { records } = useQueue();
-
-  return (
-    <SelectProvider<QueueModel> items={records}>
-      <QueueContent />
-    </SelectProvider>
   );
 }
 

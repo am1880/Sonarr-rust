@@ -1,14 +1,29 @@
-let translations: Record<string, string> = {};
+import createAjaxRequest from 'Utilities/createAjaxRequest';
 
-export function setTranslations(translationData: Record<string, string>) {
-  if (translationData === translations) {
-    return;
-  }
-
-  translations = translationData;
+function getTranslations() {
+  return createAjaxRequest({
+    global: false,
+    dataType: 'json',
+    url: '/localization',
+  }).request;
 }
 
-export function translate(
+let translations: Record<string, string> = {};
+
+export async function fetchTranslations(): Promise<boolean> {
+  return new Promise(async (resolve) => {
+    try {
+      const data = await getTranslations();
+      translations = data.strings;
+
+      resolve(true);
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+export default function translate(
   key: string,
   tokens: Record<string, string | number | boolean> = {}
 ) {
@@ -26,5 +41,3 @@ export function translate(
     String(tokens[tokenMatch] ?? match)
   );
 }
-
-export default translate;

@@ -1,21 +1,21 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
 import TextInput from 'Components/Form/TextInput';
 import Icon from 'Components/Icon';
 import Button from 'Components/Link/Button';
-import IconButton from 'Components/Link/IconButton';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import ModalBody from 'Components/Modal/ModalBody';
 import ModalContent from 'Components/Modal/ModalContent';
 import ModalFooter from 'Components/Modal/ModalFooter';
 import ModalHeader from 'Components/Modal/ModalHeader';
-import useDebounce from 'Helpers/Hooks/useDebounce';
 import { icons } from 'Helpers/Props';
+import { clear, fetch } from 'Store/Actions/parseActions';
 import { InputChanged } from 'typings/inputs';
 import getErrorMessage from 'Utilities/Object/getErrorMessage';
 import translate from 'Utilities/String/translate';
 import ParseResult from './ParseResult';
-import useParse from './useParse';
-import styles from './ParseModalContent.module.css';
+import parseStateSelector from './parseStateSelector';
+import styles from './ParseModalContent.css';
 
 interface ParseModalContentProps {
   onModalClose: () => void;
@@ -23,21 +23,40 @@ interface ParseModalContentProps {
 
 function ParseModalContent(props: ParseModalContentProps) {
   const { onModalClose } = props;
+  const { isFetching, error, item } = useSelector(parseStateSelector());
 
   const [title, setTitle] = useState('');
-  const queryTitle = useDebounce(title, title ? 300 : 0);
-  const { isFetching, isLoading, error, data } = useParse(queryTitle);
+  const dispatch = useDispatch();
 
   const onInputChange = useCallback(
     ({ value }: InputChanged<string>) => {
+      const trimmedValue = value.trim();
+
       setTitle(value);
+
+      if (trimmedValue === '') {
+        dispatch(clear());
+      } else {
+        dispatch(fetch({ title: trimmedValue }));
+      }
     },
-    [setTitle]
+    [setTitle, dispatch]
   );
 
   const onClearPress = useCallback(() => {
     setTitle('');
-  }, [setTitle]);
+    dispatch(clear());
+  }, [setTitle, dispatch]);
+
+  useEffect(
+    () => {
+      return () => {
+        dispatch(clear());
+      };
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
 
   return (
     <ModalContent onModalClose={onModalClose}>
@@ -58,19 +77,14 @@ function ParseModalContent(props: ParseModalContentProps) {
             onChange={onInputChange}
           />
 
-          <IconButton
-            className={styles.clearButton}
-            name={icons.REMOVE}
-            size={20}
-            title={translate('ClearParseInput')}
-            aria-label={translate('ClearParseInput')}
-            onPress={onClearPress}
-          />
+          <Button className={styles.clearButton} onPress={onClearPress}>
+            <Icon name={icons.REMOVE} size={20} />
+          </Button>
         </div>
 
-        {isLoading ? <LoadingIndicator /> : null}
+        {isFetching ? <LoadingIndicator /> : null}
 
-        {!isLoading && !!error ? (
+        {!isFetching && !!error ? (
           <div className={styles.message}>
             <div className={styles.helpText}>
               {translate('ParseModalErrorParsing')}
@@ -79,14 +93,14 @@ function ParseModalContent(props: ParseModalContentProps) {
           </div>
         ) : null}
 
-        {!isLoading && title && !error && !data.parsedEpisodeInfo ? (
+        {!isFetching && title && !error && !item.parsedEpisodeInfo ? (
           <div className={styles.message}>
             {translate('ParseModalUnableToParse')}
           </div>
         ) : null}
 
-        {!isLoading && !error && data.parsedEpisodeInfo ? (
-          <ParseResult item={data} />
+        {!isFetching && !error && item.parsedEpisodeInfo ? (
+          <ParseResult item={item} />
         ) : null}
 
         {title ? null : (
@@ -99,13 +113,7 @@ function ParseModalContent(props: ParseModalContentProps) {
         )}
       </ModalBody>
 
-      <ModalFooter className={styles.modalFooter}>
-        <div>
-          {isFetching && !isLoading ? (
-            <LoadingIndicator className={styles.loading} size={20} />
-          ) : null}
-        </div>
-
+      <ModalFooter>
         <Button onPress={onModalClose}>{translate('Close')}</Button>
       </ModalFooter>
     </ModalContent>

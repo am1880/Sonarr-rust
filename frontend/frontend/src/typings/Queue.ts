@@ -3,7 +3,7 @@ import DownloadProtocol from 'DownloadClient/DownloadProtocol';
 import Episode from 'Episode/Episode';
 import Language from 'Language/Language';
 import { QualityModel } from 'Quality/Quality';
-import { CustomFormat } from 'Settings/CustomFormats/CustomFormats/useCustomFormats';
+import CustomFormat from 'typings/CustomFormat';
 
 export type QueueTrackedDownloadStatus = 'ok' | 'warning' | 'error';
 
@@ -22,12 +22,6 @@ export interface StatusMessage {
   messages: string[];
 }
 
-export interface QueueSeason {
-  seasonNumber: number;
-  episodeCount: number;
-  episodesWithFilesCount: number;
-}
-
 interface Queue extends ModelBase {
   languages: Language[];
   quality: QualityModel;
@@ -35,8 +29,8 @@ interface Queue extends ModelBase {
   customFormatScore: number;
   size: number;
   title: string;
-  sizeLeft: number;
-  timeLeft: string;
+  sizeleft: number;
+  timeleft: string;
   estimatedCompletionTime: string;
   added?: string;
   status: string;
@@ -48,13 +42,12 @@ interface Queue extends ModelBase {
   protocol: DownloadProtocol;
   downloadClient: string;
   outputPath: string;
-  episodesWithFilesCount: number;
+  episodeHasFile: boolean;
   seriesId?: number;
-  episodeIds: number[];
-  seasons: QueueSeason[];
+  episodeId?: number;
+  seasonNumber?: number;
   downloadClientHasPostImportCategory: boolean;
-  isFullSeason: boolean;
-  episodes?: Episode[];
+  episode?: Episode;
 }
 
 export default Queue;

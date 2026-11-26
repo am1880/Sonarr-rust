@@ -8,7 +8,7 @@ interface SelectEpisodeModalProps {
   isOpen: boolean;
   selectedIds: number[] | string[];
   seriesId?: number;
-  seasonNumbers?: number[];
+  seasonNumber?: number;
   selectedDetails?: string;
   isAnime: boolean;
   modalTitle: string;
@@ -21,7 +21,7 @@ function SelectEpisodeModal(props: SelectEpisodeModalProps) {
     isOpen,
     selectedIds,
     seriesId,
-    seasonNumbers,
+    seasonNumber,
     selectedDetails,
     isAnime,
     modalTitle,
@@ -34,7 +34,7 @@ function SelectEpisodeModal(props: SelectEpisodeModalProps) {
       <SelectEpisodeModalContent
         selectedIds={selectedIds}
         seriesId={seriesId}
-        seasonNumbers={seasonNumbers}
+        seasonNumber={seasonNumber}
         selectedDetails={selectedDetails}
         isAnime={isAnime}
         modalTitle={modalTitle}

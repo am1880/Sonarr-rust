@@ -1,5 +1,5 @@
 import React, { useCallback } from 'react';
-import { useSelect } from 'App/Select/SelectContext';
+import { useDispatch } from 'react-redux';
 import IconButton from 'Components/Link/IconButton';
 import ConfirmModal from 'Components/Modal/ConfirmModal';
 import TableRowCell from 'Components/Table/Cells/TableRowCell';
@@ -7,40 +7,22 @@ import TableSelectCell from 'Components/Table/Cells/TableSelectCell';
 import TableRow from 'Components/Table/TableRow';
 import useModalOpenState from 'Helpers/Hooks/useModalOpenState';
 import { icons, kinds } from 'Helpers/Props';
+import { deleteImportListExclusion } from 'Store/Actions/Settings/importListExclusions';
+import ImportListExclusion from 'typings/ImportListExclusion';
 import { SelectStateInputProps } from 'typings/props';
 import translate from 'Utilities/String/translate';
 import EditImportListExclusionModal from './EditImportListExclusionModal';
-import {
-  ImportListExclusion,
-  useDeleteImportListExclusion,
-} from './useImportListExclusions';
-import styles from './ImportListExclusionRow.module.css';
+import styles from './ImportListExclusionRow.css';
 
 interface ImportListExclusionRowProps extends ImportListExclusion {
-  onModalClose: () => void;
+  isSelected: boolean;
+  onSelectedChange: (options: SelectStateInputProps) => void;
 }
 
-function ImportListExclusionRow({
-  id,
-  tvdbId,
-  title,
-  onModalClose,
-}: ImportListExclusionRowProps) {
-  const { toggleSelected, useIsSelected } = useSelect<ImportListExclusion>();
-  const isSelected = useIsSelected(id);
+function ImportListExclusionRow(props: ImportListExclusionRowProps) {
+  const { id, tvdbId, title, isSelected, onSelectedChange } = props;
 
-  const { deleteImportListExclusion } = useDeleteImportListExclusion(id);
-
-  const handleSelectedChange = useCallback(
-    ({ id, value, shiftKey = false }: SelectStateInputProps) => {
-      toggleSelected({
-        id,
-        isSelected: value,
-        shiftKey,
-      });
-    },
-    [toggleSelected]
-  );
+  const dispatch = useDispatch();
 
   const [
     isEditImportListExclusionModalOpen,
@@ -48,29 +30,22 @@ function ImportListExclusionRow({
     setEditImportListExclusionModalClosed,
   ] = useModalOpenState(false);
 
-  const handleEditModalClose = useCallback(() => {
-    setEditImportListExclusionModalClosed();
-    onModalClose();
-  }, [setEditImportListExclusionModalClosed, onModalClose]);
-
   const [
     isDeleteImportListExclusionModalOpen,
     setDeleteImportListExclusionModalOpen,
     setDeleteImportListExclusionModalClosed,
   ] = useModalOpenState(false);
 
-  const editLabel = translate('EditImportListExclusionWithTitle', { title });
-
   const handleDeletePress = useCallback(() => {
-    deleteImportListExclusion();
-  }, [deleteImportListExclusion]);
+    dispatch(deleteImportListExclusion({ id }));
+  }, [id, dispatch]);
 
   return (
     <TableRow>
       <TableSelectCell
         id={id}
         isSelected={isSelected}
-        onSelectedChange={handleSelectedChange}
+        onSelectedChange={onSelectedChange}
       />
 
       <TableRowCell>{title}</TableRowCell>
@@ -79,18 +54,14 @@ function ImportListExclusionRow({
       <TableRowCell className={styles.actions}>
         <IconButton
           name={icons.EDIT}
-          title={editLabel}
-          aria-label={editLabel}
           onPress={setEditImportListExclusionModalOpen}
         />
       </TableRowCell>
 
       <EditImportListExclusionModal
         id={id}
-        title={title}
-        tvdbId={tvdbId}
         isOpen={isEditImportListExclusionModalOpen}
-        onModalClose={handleEditModalClose}
+        onModalClose={setEditImportListExclusionModalClosed}
         onDeleteImportListExclusionPress={setDeleteImportListExclusionModalOpen}
       />
 

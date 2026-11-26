@@ -1,66 +1,109 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { createSelector } from 'reselect';
+import AppState from 'App/State/AppState';
 import Alert from 'Components/Alert';
 import FieldSet from 'Components/FieldSet';
 import Form from 'Components/Form/Form';
-import FormInput from 'Components/Form/FormInput';
+import FormGroup from 'Components/Form/FormGroup';
 import FormInputButton from 'Components/Form/FormInputButton';
-import FormInputHelpText from 'Components/Form/FormInputHelpText';
+import FormInputGroup from 'Components/Form/FormInputGroup';
 import FormLabel from 'Components/Form/FormLabel';
-import FormRow from 'Components/Form/FormRow';
-import { EnhancedSelectInputValue } from 'Components/Form/Select/EnhancedSelectInput';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
-import useDebounce from 'Helpers/Hooks/useDebounce';
 import useModalOpenState from 'Helpers/Hooks/useModalOpenState';
 import { inputTypes, kinds, sizes } from 'Helpers/Props';
-import { InputChanged } from 'typings/inputs';
-import translate from 'Utilities/String/translate';
-import NamingModal, { NamingModalOptions } from './NamingModal';
+import { clearPendingChanges } from 'Store/Actions/baseActions';
 import {
-  NamingSettingsModel,
-  useManageNamingSettings,
-  useNamingExamples,
-} from './useNamingSettings';
-import styles from './Naming.module.css';
+  fetchNamingExamples,
+  fetchNamingSettings,
+  setNamingSettingsValue,
+} from 'Store/Actions/settingsActions';
+import createSettingsSectionSelector from 'Store/Selectors/createSettingsSectionSelector';
+import NamingConfig from 'typings/Settings/NamingConfig';
+import translate from 'Utilities/String/translate';
+import NamingModal from './NamingModal';
+import styles from './Naming.css';
 
-interface NamingProps {
-  setChildSave: (saveCallback: () => void) => void;
-  onChildStateChange: (state: {
-    isSaving: boolean;
-    hasPendingChanges: boolean;
-  }) => void;
+const SECTION = 'naming';
+
+function createNamingSelector() {
+  return createSelector(
+    (state: AppState) => state.settings.advancedSettings,
+    (state: AppState) => state.settings.namingExamples,
+    createSettingsSectionSelector(SECTION),
+    (advancedSettings, namingExamples, sectionSettings) => {
+      return {
+        advancedSettings,
+        examples: namingExamples.item,
+        examplesPopulated: namingExamples.isPopulated,
+        ...sectionSettings,
+      };
+    }
+  );
 }
 
-function Naming({ setChildSave, onChildStateChange }: NamingProps) {
+interface NamingModalOptions {
+  name: keyof Pick<
+    NamingConfig,
+    | 'standardEpisodeFormat'
+    | 'dailyEpisodeFormat'
+    | 'animeEpisodeFormat'
+    | 'seriesFolderFormat'
+    | 'seasonFolderFormat'
+    | 'specialsFolderFormat'
+  >;
+  season?: boolean;
+  episode?: boolean;
+  daily?: boolean;
+  anime?: boolean;
+  additional?: boolean;
+}
+
+function Naming() {
   const {
-    settings,
-    updateSetting,
+    advancedSettings,
     isFetching,
     error,
+    settings,
     hasSettings,
-    hasPendingChanges,
-    isSaving,
-    saveSettings,
-  } = useManageNamingSettings();
+    examples,
+    examplesPopulated,
+  } = useSelector(createNamingSelector());
 
-  const debouncedSettings = useDebounce(settings, 300);
-  const { examples } = useNamingExamples(debouncedSettings);
-  const examplesPopulated = !!examples;
+  const dispatch = useDispatch();
 
   const [isNamingModalOpen, setNamingModalOpen, setNamingModalClosed] =
     useModalOpenState(false);
   const [namingModalOptions, setNamingModalOptions] =
     useState<NamingModalOptions | null>(null);
+  const namingExampleTimeout = useRef<ReturnType<typeof setTimeout>>();
+
+  useEffect(() => {
+    dispatch(fetchNamingSettings());
+    dispatch(fetchNamingExamples());
+
+    return () => {
+      dispatch(clearPendingChanges({ section: SECTION }));
+    };
+  }, [dispatch]);
 
   const handleInputChange = useCallback(
-    (change: InputChanged) => {
-      const key = change.name as keyof NamingSettingsModel;
+    ({ name, value }: { name: string; value: string }) => {
+      // @ts-expect-error 'setNamingSettingsValue' isn't typed yet
+      dispatch(setNamingSettingsValue({ name, value }));
 
-      updateSetting(key, change.value as NamingSettingsModel[typeof key]);
+      if (namingExampleTimeout.current) {
+        clearTimeout(namingExampleTimeout.current);
+      }
+
+      namingExampleTimeout.current = setTimeout(() => {
+        dispatch(fetchNamingExamples());
+      }, 1000);
     },
-    [updateSetting]
+    [dispatch]
   );
 
-  const handleStandardNamingModalOpenClick = useCallback(() => {
+  const onStandardNamingModalOpenClick = useCallback(() => {
     setNamingModalOpen();
 
     setNamingModalOptions({
@@ -71,7 +114,7 @@ function Naming({ setChildSave, onChildStateChange }: NamingProps) {
     });
   }, [setNamingModalOpen, setNamingModalOptions]);
 
-  const handleDailyNamingModalOpenClick = useCallback(() => {
+  const onDailyNamingModalOpenClick = useCallback(() => {
     setNamingModalOpen();
 
     setNamingModalOptions({
@@ -83,7 +126,7 @@ function Naming({ setChildSave, onChildStateChange }: NamingProps) {
     });
   }, [setNamingModalOpen, setNamingModalOptions]);
 
-  const handleAnimeNamingModalOpenClick = useCallback(() => {
+  const onAnimeNamingModalOpenClick = useCallback(() => {
     setNamingModalOpen();
 
     setNamingModalOptions({
@@ -95,7 +138,7 @@ function Naming({ setChildSave, onChildStateChange }: NamingProps) {
     });
   }, [setNamingModalOpen, setNamingModalOptions]);
 
-  const handleSeriesFolderNamingModalOpenClick = useCallback(() => {
+  const onSeriesFolderNamingModalOpenClick = useCallback(() => {
     setNamingModalOpen();
 
     setNamingModalOptions({
@@ -103,23 +146,21 @@ function Naming({ setChildSave, onChildStateChange }: NamingProps) {
     });
   }, [setNamingModalOpen, setNamingModalOptions]);
 
-  const handleSeasonFolderNamingModalOpenClick = useCallback(() => {
+  const onSeasonFolderNamingModalOpenClick = useCallback(() => {
     setNamingModalOpen();
 
     setNamingModalOptions({
       name: 'seasonFolderFormat',
       season: true,
-      seasonTitle: true,
     });
   }, [setNamingModalOpen, setNamingModalOptions]);
 
-  const handleSpecialsFolderNamingModalOpenClick = useCallback(() => {
+  const onSpecialsFolderNamingModalOpenClick = useCallback(() => {
     setNamingModalOpen();
 
     setNamingModalOptions({
       name: 'specialsFolderFormat',
       season: true,
-      seasonTitle: true,
     });
   }, [setNamingModalOpen, setNamingModalOptions]);
 
@@ -127,7 +168,7 @@ function Naming({ setChildSave, onChildStateChange }: NamingProps) {
   const replaceIllegalCharacters =
     hasSettings && settings.replaceIllegalCharacters.value;
 
-  const multiEpisodeStyleOptions: EnhancedSelectInputValue<number>[] = [
+  const multiEpisodeStyleOptions = [
     { key: 0, value: translate('Extend'), hint: 'S01E01-02-03' },
     { key: 1, value: translate('Duplicate'), hint: 'S01E01.S01E02' },
     { key: 2, value: translate('Repeat'), hint: 'S01E01E02E03' },
@@ -136,7 +177,7 @@ function Naming({ setChildSave, onChildStateChange }: NamingProps) {
     { key: 5, value: translate('PrefixedRange'), hint: 'S01E01-E03' },
   ];
 
-  const colonReplacementOptions: EnhancedSelectInputValue<number>[] = [
+  const colonReplacementOptions = [
     { key: 0, value: translate('Delete') },
     { key: 1, value: translate('ReplaceWithDash') },
     { key: 2, value: translate('ReplaceWithSpaceDash') },
@@ -240,261 +281,230 @@ function Naming({ setChildSave, onChildStateChange }: NamingProps) {
     }
   }
 
-  useEffect(() => {
-    onChildStateChange({
-      hasPendingChanges,
-      isSaving,
-    });
-  }, [hasPendingChanges, isSaving, onChildStateChange]);
-
-  useEffect(() => {
-    setChildSave(saveSettings);
-  }, [setChildSave, saveSettings]);
-
   return (
-    <FieldSet
-      legend={translate('EpisodeNaming')}
-      caption={translate('EpisodeNamingCaption')}
-    >
+    <FieldSet legend={translate('EpisodeNaming')}>
       {isFetching ? <LoadingIndicator /> : null}
+
       {!isFetching && error ? (
         <Alert kind={kinds.DANGER}>
           {translate('NamingSettingsLoadError')}
         </Alert>
       ) : null}
+
       {hasSettings && !isFetching && !error ? (
         <Form>
-          <FormRow size={sizes.MEDIUM}>
+          <FormGroup size={sizes.MEDIUM}>
             <FormLabel>{translate('RenameEpisodes')}</FormLabel>
-            <FormInputHelpText text={translate('RenameEpisodesHelpText')} />
-            <FormInput
+
+            <FormInputGroup
               type={inputTypes.CHECK}
               name="renameEpisodes"
+              helpText={translate('RenameEpisodesHelpText')}
               onChange={handleInputChange}
               {...settings.renameEpisodes}
             />
-          </FormRow>
+          </FormGroup>
 
-          <FormRow size={sizes.MEDIUM}>
+          <FormGroup size={sizes.MEDIUM}>
             <FormLabel>{translate('ReplaceIllegalCharacters')}</FormLabel>
-            <FormInputHelpText
-              text={translate('ReplaceIllegalCharactersHelpText')}
-            />
-            <FormInput
+
+            <FormInputGroup
               type={inputTypes.CHECK}
               name="replaceIllegalCharacters"
+              helpText={translate('ReplaceIllegalCharactersHelpText')}
               onChange={handleInputChange}
               {...settings.replaceIllegalCharacters}
             />
-          </FormRow>
+          </FormGroup>
 
           {replaceIllegalCharacters ? (
-            <FormRow size={sizes.MEDIUM}>
+            <FormGroup size={sizes.MEDIUM}>
               <FormLabel>{translate('ColonReplacement')}</FormLabel>
-              <FormInputHelpText
-                text={translate('ColonReplacementFormatHelpText')}
-              />
-              <FormInput
+
+              <FormInputGroup
                 type={inputTypes.SELECT}
                 name="colonReplacementFormat"
                 values={colonReplacementOptions}
+                helpText={translate('ColonReplacementFormatHelpText')}
                 onChange={handleInputChange}
                 {...settings.colonReplacementFormat}
               />
-            </FormRow>
+            </FormGroup>
           ) : null}
 
           {replaceIllegalCharacters &&
           settings.colonReplacementFormat.value === 5 ? (
-            <FormRow size={sizes.MEDIUM}>
+            <FormGroup size={sizes.MEDIUM}>
               <FormLabel>{translate('CustomColonReplacement')}</FormLabel>
-              <FormInputHelpText
-                text={translate('CustomColonReplacementFormatHelpText')}
-              />
-              <FormInput
+
+              <FormInputGroup
                 type={inputTypes.TEXT}
                 name="customColonReplacementFormat"
+                helpText={translate('CustomColonReplacementFormatHelpText')}
                 onChange={handleInputChange}
                 {...settings.customColonReplacementFormat}
               />
-            </FormRow>
+            </FormGroup>
           ) : null}
 
           {renameEpisodes ? (
             <>
-              <FormRow size={sizes.LARGE}>
+              <FormGroup size={sizes.LARGE}>
                 <FormLabel>{translate('StandardEpisodeFormat')}</FormLabel>
 
-                {standardEpisodeFormatHelpTexts.map((text, index) => (
-                  <FormInputHelpText key={index} text={text} />
-                ))}
-
-                <FormInput
+                <FormInputGroup
                   inputClassName={styles.namingInput}
                   type={inputTypes.TEXT}
                   name="standardEpisodeFormat"
                   buttons={
-                    <FormInputButton
-                      onPress={handleStandardNamingModalOpenClick}
-                    >
+                    <FormInputButton onPress={onStandardNamingModalOpenClick}>
                       ?
                     </FormInputButton>
                   }
                   onChange={handleInputChange}
                   {...settings.standardEpisodeFormat}
+                  helpTexts={standardEpisodeFormatHelpTexts}
                   errors={[
                     ...standardEpisodeFormatErrors,
                     ...settings.standardEpisodeFormat.errors,
                   ]}
                 />
-              </FormRow>
+              </FormGroup>
 
-              <FormRow size={sizes.LARGE}>
+              <FormGroup size={sizes.LARGE}>
                 <FormLabel>{translate('DailyEpisodeFormat')}</FormLabel>
 
-                {dailyEpisodeFormatHelpTexts.map((text, index) => (
-                  <FormInputHelpText key={index} text={text} />
-                ))}
-
-                <FormInput
+                <FormInputGroup
                   inputClassName={styles.namingInput}
                   type={inputTypes.TEXT}
                   name="dailyEpisodeFormat"
                   buttons={
-                    <FormInputButton onPress={handleDailyNamingModalOpenClick}>
+                    <FormInputButton onPress={onDailyNamingModalOpenClick}>
                       ?
                     </FormInputButton>
                   }
                   onChange={handleInputChange}
                   {...settings.dailyEpisodeFormat}
+                  helpTexts={dailyEpisodeFormatHelpTexts}
                   errors={[
                     ...dailyEpisodeFormatErrors,
                     ...settings.dailyEpisodeFormat.errors,
                   ]}
                 />
-              </FormRow>
+              </FormGroup>
 
-              <FormRow size={sizes.LARGE}>
+              <FormGroup size={sizes.LARGE}>
                 <FormLabel>{translate('AnimeEpisodeFormat')}</FormLabel>
 
-                {animeEpisodeFormatHelpTexts.map((text, index) => (
-                  <FormInputHelpText key={index} text={text} />
-                ))}
-
-                <FormInput
+                <FormInputGroup
                   inputClassName={styles.namingInput}
                   type={inputTypes.TEXT}
                   name="animeEpisodeFormat"
                   buttons={
-                    <FormInputButton onPress={handleAnimeNamingModalOpenClick}>
+                    <FormInputButton onPress={onAnimeNamingModalOpenClick}>
                       ?
                     </FormInputButton>
                   }
                   onChange={handleInputChange}
                   {...settings.animeEpisodeFormat}
+                  helpTexts={animeEpisodeFormatHelpTexts}
                   errors={[
                     ...animeEpisodeFormatErrors,
                     ...settings.animeEpisodeFormat.errors,
                   ]}
                 />
-              </FormRow>
+              </FormGroup>
             </>
           ) : null}
 
-          <FormRow size={sizes.MEDIUM}>
+          <FormGroup
+            advancedSettings={advancedSettings}
+            isAdvanced={true}
+            size={sizes.MEDIUM}
+          >
             <FormLabel>{translate('SeriesFolderFormat')}</FormLabel>
 
-            <FormInputHelpText text={translate('SeriesFolderFormatHelpText')} />
-
-            {seriesFolderFormatHelpTexts.map((text, index) => (
-              <FormInputHelpText key={index} text={text} />
-            ))}
-
-            <FormInput
+            <FormInputGroup
               inputClassName={styles.namingInput}
               type={inputTypes.TEXT}
               name="seriesFolderFormat"
               buttons={
-                <FormInputButton
-                  onPress={handleSeriesFolderNamingModalOpenClick}
-                >
+                <FormInputButton onPress={onSeriesFolderNamingModalOpenClick}>
                   ?
                 </FormInputButton>
               }
               onChange={handleInputChange}
               {...settings.seriesFolderFormat}
+              helpTexts={[
+                translate('SeriesFolderFormatHelpText'),
+                ...seriesFolderFormatHelpTexts,
+              ]}
               errors={[
                 ...seriesFolderFormatErrors,
                 ...settings.seriesFolderFormat.errors,
               ]}
             />
-          </FormRow>
+          </FormGroup>
 
-          <FormRow size={sizes.MEDIUM}>
+          <FormGroup size={sizes.MEDIUM}>
             <FormLabel>{translate('SeasonFolderFormat')}</FormLabel>
 
-            {seasonFolderFormatHelpTexts.map((text, index) => (
-              <FormInputHelpText key={index} text={text} />
-            ))}
-
-            <FormInput
+            <FormInputGroup
               inputClassName={styles.namingInput}
               type={inputTypes.TEXT}
               name="seasonFolderFormat"
               buttons={
-                <FormInputButton
-                  onPress={handleSeasonFolderNamingModalOpenClick}
-                >
+                <FormInputButton onPress={onSeasonFolderNamingModalOpenClick}>
                   ?
                 </FormInputButton>
               }
               onChange={handleInputChange}
               {...settings.seasonFolderFormat}
+              helpTexts={seasonFolderFormatHelpTexts}
               errors={[
                 ...seasonFolderFormatErrors,
                 ...settings.seasonFolderFormat.errors,
               ]}
             />
-          </FormRow>
+          </FormGroup>
 
-          <FormRow size={sizes.MEDIUM}>
+          <FormGroup
+            advancedSettings={advancedSettings}
+            isAdvanced={true}
+            size={sizes.MEDIUM}
+          >
             <FormLabel>{translate('SpecialsFolderFormat')}</FormLabel>
 
-            {specialsFolderFormatHelpTexts.map((text, index) => (
-              <FormInputHelpText key={index} text={text} />
-            ))}
-
-            <FormInput
+            <FormInputGroup
               inputClassName={styles.namingInput}
               type={inputTypes.TEXT}
               name="specialsFolderFormat"
               buttons={
-                <FormInputButton
-                  onPress={handleSpecialsFolderNamingModalOpenClick}
-                >
+                <FormInputButton onPress={onSpecialsFolderNamingModalOpenClick}>
                   ?
                 </FormInputButton>
               }
               onChange={handleInputChange}
               {...settings.specialsFolderFormat}
+              helpTexts={specialsFolderFormatHelpTexts}
               errors={[
                 ...specialsFolderFormatErrors,
                 ...settings.specialsFolderFormat.errors,
               ]}
             />
-          </FormRow>
+          </FormGroup>
 
-          <FormRow size={sizes.MEDIUM}>
+          <FormGroup size={sizes.MEDIUM}>
             <FormLabel>{translate('MultiEpisodeStyle')}</FormLabel>
 
-            <FormInput
+            <FormInputGroup
               type={inputTypes.SELECT}
               name="multiEpisodeStyle"
               values={multiEpisodeStyleOptions}
               onChange={handleInputChange}
               {...settings.multiEpisodeStyle}
             />
-          </FormRow>
+          </FormGroup>
 
           {namingModalOptions ? (
             <NamingModal

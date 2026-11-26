@@ -1,14 +1,14 @@
 import React, { useCallback } from 'react';
+import { useDispatch } from 'react-redux';
 import Icon from 'Components/Icon';
 import MonitorToggleButton from 'Components/MonitorToggleButton';
-import StatusIndicator from 'Components/StatusIndicator';
 import VirtualTableRowCell from 'Components/Table/Cells/TableRowCell';
 import { icons } from 'Helpers/Props';
 import { SeriesStatus } from 'Series/Series';
 import { getSeriesStatusDetails } from 'Series/SeriesStatus';
-import { useToggleSeriesMonitored } from 'Series/useSeries';
+import { toggleSeriesMonitored } from 'Store/Actions/seriesActions';
 import translate from 'Utilities/String/translate';
-import styles from './SeriesStatusCell.module.css';
+import styles from './SeriesStatusCell.css';
 
 interface SeriesStatusCellProps {
   className: string;
@@ -16,25 +16,28 @@ interface SeriesStatusCellProps {
   monitored: boolean;
   status: SeriesStatus;
   isSelectMode: boolean;
+  isSaving: boolean;
   component?: React.ElementType;
 }
 
-function SeriesStatusCell({
-  className,
-  seriesId,
-  monitored,
-  status,
-  isSelectMode,
-  component: Component = VirtualTableRowCell,
-  ...otherProps
-}: SeriesStatusCellProps) {
+function SeriesStatusCell(props: SeriesStatusCellProps) {
+  const {
+    className,
+    seriesId,
+    monitored,
+    status,
+    isSelectMode,
+    isSaving,
+    component: Component = VirtualTableRowCell,
+    ...otherProps
+  } = props;
+
   const statusDetails = getSeriesStatusDetails(status);
-  const { toggleSeriesMonitored, isTogglingSeriesMonitored } =
-    useToggleSeriesMonitored(seriesId);
+  const dispatch = useDispatch();
 
   const onMonitoredPress = useCallback(() => {
-    toggleSeriesMonitored({ monitored: !monitored });
-  }, [monitored, toggleSeriesMonitored]);
+    dispatch(toggleSeriesMonitored({ seriesId, monitored: !monitored }));
+  }, [seriesId, monitored, dispatch]);
 
   return (
     <Component className={className} {...otherProps}>
@@ -42,34 +45,26 @@ function SeriesStatusCell({
         <MonitorToggleButton
           className={styles.statusIcon}
           monitored={monitored}
-          isSaving={isTogglingSeriesMonitored}
+          isSaving={isSaving}
           onPress={onMonitoredPress}
         />
       ) : (
-        <StatusIndicator
+        <Icon
           className={styles.statusIcon}
-          label={
-            monitored
-              ? translate('SeriesIsMonitored')
-              : translate('SeriesIsUnmonitored')
-          }
+          name={monitored ? icons.MONITORED : icons.UNMONITORED}
           title={
             monitored
               ? translate('SeriesIsMonitored')
               : translate('SeriesIsUnmonitored')
           }
-        >
-          <Icon name={icons.MONITORED} filled={monitored} />
-        </StatusIndicator>
+        />
       )}
 
-      <StatusIndicator
+      <Icon
         className={styles.statusIcon}
-        label={statusDetails.message}
+        name={statusDetails.icon}
         title={`${statusDetails.title}: ${statusDetails.message}`}
-      >
-        <Icon name={statusDetails.icon} />
-      </StatusIndicator>
+      />
     </Component>
   );
 }

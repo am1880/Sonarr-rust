@@ -1,24 +1,52 @@
 import React, { useCallback } from 'react';
-import { SetFilter } from 'Components/Filter/Filter';
-import FilterModal, { FilterModalProps } from 'Components/Filter/FilterModal';
-import { setCalendarOption } from './calendarOptionsStore';
-import useCalendar, { FILTER_BUILDER } from './useCalendar';
+import { useDispatch, useSelector } from 'react-redux';
+import { createSelector } from 'reselect';
+import AppState from 'App/State/AppState';
+import FilterModal from 'Components/Filter/FilterModal';
+import { setCalendarFilter } from 'Store/Actions/calendarActions';
 
-type CalendarFilterModalProps = FilterModalProps<History>;
+function createCalendarSelector() {
+  return createSelector(
+    (state: AppState) => state.calendar.items,
+    (calendar) => {
+      return calendar;
+    }
+  );
+}
+
+function createFilterBuilderPropsSelector() {
+  return createSelector(
+    (state: AppState) => state.calendar.filterBuilderProps,
+    (filterBuilderProps) => {
+      return filterBuilderProps;
+    }
+  );
+}
+
+interface CalendarFilterModalProps {
+  isOpen: boolean;
+}
 
 export default function CalendarFilterModal(props: CalendarFilterModalProps) {
-  const { data } = useCalendar();
+  const sectionItems = useSelector(createCalendarSelector());
+  const filterBuilderProps = useSelector(createFilterBuilderPropsSelector());
   const customFilterType = 'calendar';
 
-  const dispatchSetFilter = useCallback(({ selectedFilterKey }: SetFilter) => {
-    setCalendarOption('selectedFilterKey', selectedFilterKey);
-  }, []);
+  const dispatch = useDispatch();
+
+  const dispatchSetFilter = useCallback(
+    (payload: unknown) => {
+      dispatch(setCalendarFilter(payload));
+    },
+    [dispatch]
+  );
 
   return (
     <FilterModal
+      // TODO: Don't spread all the props
       {...props}
-      sectionItems={data}
-      filterBuilderProps={FILTER_BUILDER}
+      sectionItems={sectionItems}
+      filterBuilderProps={filterBuilderProps}
       customFilterType={customFilterType}
       dispatchSetFilter={dispatchSetFilter}
     />

@@ -1,8 +1,6 @@
 /* stylelint-disable */
 
-@import './Variables/variables.css';
-@import './Themes/themes.css';
-@import 'normalize.css/normalize.css';
+@import '~normalize.css/normalize.css';
 
 @import 'scaffolding.css';
 

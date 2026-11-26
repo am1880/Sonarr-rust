@@ -1,11 +1,13 @@
 import { uniq } from 'lodash';
 import React, { useCallback, useMemo, useState } from 'react';
+import { useSelector } from 'react-redux';
+import AppState from 'App/State/AppState';
+import { DownloadClientAppState } from 'App/State/SettingsAppState';
+import { Tag } from 'App/State/TagsAppState';
 import Form from 'Components/Form/Form';
-import FormInput from 'Components/Form/FormInput';
-import FormInputHelpText from 'Components/Form/FormInputHelpText';
+import FormGroup from 'Components/Form/FormGroup';
+import FormInputGroup from 'Components/Form/FormInputGroup';
 import FormLabel from 'Components/Form/FormLabel';
-import FormRow from 'Components/Form/FormRow';
-import { EnhancedSelectInputValue } from 'Components/Form/Select/EnhancedSelectInput';
 import Label from 'Components/Label';
 import Button from 'Components/Link/Button';
 import ModalBody from 'Components/Modal/ModalBody';
@@ -13,10 +15,10 @@ import ModalContent from 'Components/Modal/ModalContent';
 import ModalFooter from 'Components/Modal/ModalFooter';
 import ModalHeader from 'Components/Modal/ModalHeader';
 import { inputTypes, kinds, sizes } from 'Helpers/Props';
-import { useDownloadClientsData } from 'Settings/DownloadClients/DownloadClients/useDownloadClients';
-import { useTagList } from 'Tags/useTags';
+import createTagsSelector from 'Store/Selectors/createTagsSelector';
+import DownloadClient from 'typings/DownloadClient';
 import translate from 'Utilities/String/translate';
-import styles from './TagsModalContent.module.css';
+import styles from './TagsModalContent.css';
 
 interface TagsModalContentProps {
   ids: number[];
@@ -24,39 +26,22 @@ interface TagsModalContentProps {
   onModalClose: () => void;
 }
 
-const applyTagsOptions: EnhancedSelectInputValue<string>[] = [
-  {
-    key: 'add',
-    get value() {
-      return translate('Add');
-    },
-  },
-  {
-    key: 'remove',
-    get value() {
-      return translate('Remove');
-    },
-  },
-  {
-    key: 'replace',
-    get value() {
-      return translate('Replace');
-    },
-  },
-];
-
 function TagsModalContent(props: TagsModalContentProps) {
   const { ids, onModalClose, onApplyTagsPress } = props;
 
-  const allDownloadClients = useDownloadClientsData();
-  const tagList = useTagList();
+  const allDownloadClients: DownloadClientAppState = useSelector(
+    (state: AppState) => state.settings.downloadClients
+  );
+  const tagList: Tag[] = useSelector(createTagsSelector());
 
   const [tags, setTags] = useState<number[]>([]);
   const [applyTags, setApplyTags] = useState('add');
 
   const downloadClientsTags = useMemo(() => {
     const tags = ids.reduce((acc: number[], id) => {
-      const s = allDownloadClients.find((s) => s.id === id);
+      const s = allDownloadClients.items.find(
+        (s: DownloadClient) => s.id === id
+      );
 
       if (s) {
         acc.push(...s.tags);
@@ -68,17 +53,44 @@ function TagsModalContent(props: TagsModalContentProps) {
     return uniq(tags);
   }, [ids, allDownloadClients]);
 
-  const onTagsChange = useCallback(({ value }: { value: number[] }) => {
-    setTags(value);
-  }, []);
+  const onTagsChange = useCallback(
+    ({ value }: { value: number[] }) => {
+      setTags(value);
+    },
+    [setTags]
+  );
 
-  const onApplyTagsChange = useCallback(({ value }: { value: string }) => {
-    setApplyTags(value);
-  }, []);
+  const onApplyTagsChange = useCallback(
+    ({ value }: { value: string }) => {
+      setApplyTags(value);
+    },
+    [setApplyTags]
+  );
 
   const onApplyPress = useCallback(() => {
     onApplyTagsPress(tags, applyTags);
   }, [tags, applyTags, onApplyTagsPress]);
+
+  const applyTagsOptions = [
+    {
+      key: 'add',
+      get value() {
+        return translate('Add');
+      },
+    },
+    {
+      key: 'remove',
+      get value() {
+        return translate('Remove');
+      },
+    },
+    {
+      key: 'replace',
+      get value() {
+        return translate('Replace');
+      },
+    },
+  ];
 
   return (
     <ModalContent onModalClose={onModalClose}>
@@ -86,37 +98,36 @@ function TagsModalContent(props: TagsModalContentProps) {
 
       <ModalBody>
         <Form>
-          <FormRow>
+          <FormGroup>
             <FormLabel>{translate('Tags')}</FormLabel>
 
-            <FormInput
+            <FormInputGroup
               type={inputTypes.TAG}
               name="tags"
               value={tags}
               onChange={onTagsChange}
             />
-          </FormRow>
+          </FormGroup>
 
-          <FormRow>
+          <FormGroup>
             <FormLabel>{translate('ApplyTags')}</FormLabel>
 
-            <FormInputHelpText
-              text={translate('ApplyTagsHelpTextHowToApplyDownloadClients')}
-            />
-            <FormInputHelpText text={translate('ApplyTagsHelpTextAdd')} />
-            <FormInputHelpText text={translate('ApplyTagsHelpTextRemove')} />
-            <FormInputHelpText text={translate('ApplyTagsHelpTextReplace')} />
-
-            <FormInput
+            <FormInputGroup
               type={inputTypes.SELECT}
               name="applyTags"
               value={applyTags}
               values={applyTagsOptions}
+              helpTexts={[
+                translate('ApplyTagsHelpTextHowToApplyDownloadClients'),
+                translate('ApplyTagsHelpTextAdd'),
+                translate('ApplyTagsHelpTextRemove'),
+                translate('ApplyTagsHelpTextReplace'),
+              ]}
               onChange={onApplyTagsChange}
             />
-          </FormRow>
+          </FormGroup>
 
-          <FormRow>
+          <FormGroup>
             <FormLabel>{translate('Result')}</FormLabel>
 
             <div className={styles.result}>
@@ -171,7 +182,7 @@ function TagsModalContent(props: TagsModalContentProps) {
                   );
                 })}
             </div>
-          </FormRow>
+          </FormGroup>
         </Form>
       </ModalBody>
 

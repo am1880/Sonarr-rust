@@ -1,5 +1,5 @@
 import React from 'react';
-import styles from './DescriptionList.module.css';
+import styles from './DescriptionList.css';
 
 interface DescriptionListProps {
   className?: string;

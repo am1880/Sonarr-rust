@@ -4,15 +4,12 @@ import usePrevious from 'Helpers/Hooks/usePrevious';
 import { sizes } from 'Helpers/Props';
 import translate from 'Utilities/String/translate';
 import InteractiveImportSelectFolderModalContent from './Folder/InteractiveImportSelectFolderModalContent';
-import InteractiveImportModalContent, {
-  InteractiveImportModalContentProps,
-} from './Interactive/InteractiveImportModalContent';
+import InteractiveImportModalContent from './Interactive/InteractiveImportModalContent';
 
-interface InteractiveImportModalProps
-  extends Omit<InteractiveImportModalContentProps, 'modalTitle'> {
+interface InteractiveImportModalProps {
   isOpen: boolean;
   folder?: string;
-  downloadIds?: string[];
+  downloadId?: string;
   modalTitle?: string;
   onModalClose(): void;
 }
@@ -21,7 +18,7 @@ function InteractiveImportModal(props: InteractiveImportModalProps) {
   const {
     isOpen,
     folder,
-    downloadIds,
+    downloadId,
     modalTitle = translate('ManualImport'),
     onModalClose,
     ...otherProps
@@ -54,11 +51,11 @@ function InteractiveImportModal(props: InteractiveImportModalProps) {
       closeOnBackgroundClick={false}
       onModalClose={onModalClose}
     >
-      {folderPath || downloadIds ? (
+      {folderPath || downloadId ? (
         <InteractiveImportModalContent
           {...otherProps}
           folder={folderPath}
-          downloadIds={downloadIds}
+          downloadId={downloadId}
           modalTitle={modalTitle}
           onModalClose={onModalClose}
         />

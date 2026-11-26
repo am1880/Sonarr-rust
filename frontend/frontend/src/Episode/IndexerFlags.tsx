@@ -1,14 +1,15 @@
 import React from 'react';
-import useIndexerFlags from 'Settings/Indexers/useIndexerFlags';
+import { useSelector } from 'react-redux';
+import createIndexerFlagsSelector from 'Store/Selectors/createIndexerFlagsSelector';
 
 interface IndexerFlagsProps {
   indexerFlags: number;
 }
 
 function IndexerFlags({ indexerFlags = 0 }: IndexerFlagsProps) {
-  const { data: allIndexerFlags } = useIndexerFlags();
+  const allIndexerFlags = useSelector(createIndexerFlagsSelector);
 
-  const flags = allIndexerFlags.filter(
+  const flags = allIndexerFlags.items.filter(
     // eslint-disable-next-line no-bitwise
     (item) => (indexerFlags & item.id) === item.id
   );

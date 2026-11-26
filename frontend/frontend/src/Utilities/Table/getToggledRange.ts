@@ -1,9 +1,9 @@
-import { Id, SelectStoreModel } from 'App/Select/useSelectStore';
+import ModelBase from 'App/ModelBase';
 
-function getToggledRange<T extends SelectStoreModel<Id>>(
+function getToggledRange<T extends ModelBase>(
   items: T[],
-  id: number | string,
-  lastToggled: number | string
+  id: number,
+  lastToggled: number
 ) {
   const lastToggledIndex = items.findIndex((item) => item.id === lastToggled);
   const changedIndex = items.findIndex((item) => item.id === id);

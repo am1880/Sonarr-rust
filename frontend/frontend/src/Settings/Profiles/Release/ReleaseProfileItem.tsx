@@ -1,27 +1,23 @@
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback } from 'react';
+import { useDispatch } from 'react-redux';
+import { Tag } from 'App/State/TagsAppState';
+import Card from 'Components/Card';
 import Label from 'Components/Label';
 import MiddleTruncate from 'Components/MiddleTruncate';
 import ConfirmModal from 'Components/Modal/ConfirmModal';
-import SettingsCard from 'Components/SettingsCard/SettingsCard';
-import settingsCardStyles from 'Components/SettingsCard/SettingsCard.module.css';
-import SettingsCardAction from 'Components/SettingsCard/SettingsCardAction';
-import SettingsCardStatus from 'Components/SettingsCard/SettingsCardStatus';
 import TagList from 'Components/TagList';
 import useModalOpenState from 'Helpers/Hooks/useModalOpenState';
-import { icons, kinds } from 'Helpers/Props';
-import { IndexerModel } from 'Settings/Indexers/useIndexers';
-import { Tag } from 'Tags/useTags';
+import { kinds } from 'Helpers/Props';
+import { deleteReleaseProfile } from 'Store/Actions/Settings/releaseProfiles';
+import Indexer from 'typings/Indexer';
+import ReleaseProfile from 'typings/Settings/ReleaseProfile';
 import translate from 'Utilities/String/translate';
 import EditReleaseProfileModal from './EditReleaseProfileModal';
-import {
-  ReleaseProfileModel,
-  useDeleteReleaseProfile,
-} from './useReleaseProfiles';
-import styles from './ReleaseProfileItem.module.css';
+import styles from './ReleaseProfileItem.css';
 
-interface ReleaseProfileProps extends ReleaseProfileModel {
-  tagList: ReadonlyArray<Tag>;
-  indexerList: ReadonlyArray<IndexerModel>;
+interface ReleaseProfileProps extends ReleaseProfile {
+  tagList: Tag[];
+  indexerList: Indexer[];
 }
 
 function ReleaseProfileItem(props: ReleaseProfileProps) {
@@ -31,118 +27,104 @@ function ReleaseProfileItem(props: ReleaseProfileProps) {
     enabled = true,
     required = [],
     ignored = [],
-    indexerIds = [],
     tags,
-    excludedTags,
+    indexerId = 0,
     tagList,
     indexerList,
   } = props;
 
-  const { deleteReleaseProfile, isDeleting } = useDeleteReleaseProfile(id);
+  const dispatch = useDispatch();
 
-  const [isEditModalOpen, setEditModalOpen, setEditModalClosed] =
-    useModalOpenState(false);
+  const [
+    isEditReleaseProfileModalOpen,
+    setEditReleaseProfileModalOpen,
+    setEditReleaseProfileModalClosed,
+  ] = useModalOpenState(false);
 
-  const [isDeleteModalOpen, setDeleteModalOpen, setDeleteModalClosed] =
-    useModalOpenState(false);
+  const [
+    isDeleteReleaseProfileModalOpen,
+    setDeleteReleaseProfileModalOpen,
+    setDeleteReleaseProfileModalClosed,
+  ] = useModalOpenState(false);
 
-  const handleConfirmDelete = useCallback(() => {
-    deleteReleaseProfile();
-  }, [deleteReleaseProfile]);
+  const handleDeletePress = useCallback(() => {
+    dispatch(deleteReleaseProfile({ id }));
+  }, [id, dispatch]);
 
-  const indexers = useMemo(
-    () => indexerList.filter((i) => indexerIds.includes(i.id)),
-    [indexerList, indexerIds]
-  );
-
-  const statusSegments = [translate(enabled ? 'Enabled' : 'Disabled')];
+  const indexer =
+    indexerId !== 0 && indexerList.find((i) => i.id === indexerId);
 
   return (
-    <SettingsCard
-      name={name || translate('Unnamed')}
-      isUnnamed={!name}
-      aria-label={translate('EditReleaseProfileName', { name: name ?? id })}
-      actions={
-        <SettingsCardAction
-          title={translate('DeleteReleaseProfile')}
-          aria-label={translate('DeleteReleaseProfile')}
-          name={icons.DELETE}
-          onPress={setDeleteModalOpen}
-        />
-      }
-      onPress={setEditModalOpen}
+    <Card
+      className={styles.releaseProfile}
+      overlayContent={true}
+      onPress={setEditReleaseProfileModalOpen}
     >
-      <SettingsCardStatus
-        dot={enabled ? 'active' : 'muted'}
-        segments={statusSegments}
-      />
+      {name ? <div className={styles.name}>{name}</div> : null}
 
-      <div className={styles.chips}>
+      <div>
         {required.map((item) => {
-          if (!item) return null;
+          if (!item) {
+            return null;
+          }
 
           return (
-            <Label
-              key={item}
-              className={settingsCardStyles.truncatedLabel}
-              kind={kinds.SUCCESS}
-            >
-              <MiddleTruncate text={item} />
-            </Label>
-          );
-        })}
-
-        {ignored.map((item) => {
-          if (!item) return null;
-
-          return (
-            <Label
-              key={item}
-              className={settingsCardStyles.truncatedLabel}
-              kind={kinds.DANGER}
-            >
+            <Label key={item} className={styles.label} kind={kinds.SUCCESS}>
               <MiddleTruncate text={item} />
             </Label>
           );
         })}
       </div>
 
-      {tags.length ? <TagList tags={tags} tagList={tagList} /> : null}
+      <div>
+        {ignored.map((item) => {
+          if (!item) {
+            return null;
+          }
 
-      {excludedTags.length ? (
-        <TagList tags={excludedTags} tagList={tagList} kind={kinds.DANGER} />
-      ) : null}
-
-      {indexers.length ? (
-        <div className={settingsCardStyles.labels}>
-          {indexers.map((indexer) => (
-            <Label key={indexer.id} kind={kinds.INFO} outline={true}>
-              {indexer.name}
+          return (
+            <Label key={item} className={styles.label} kind={kinds.DANGER}>
+              <MiddleTruncate text={item} />
             </Label>
-          ))}
-        </div>
-      ) : null}
+          );
+        })}
+      </div>
+
+      <TagList tags={tags} tagList={tagList} />
+
+      <div>
+        {enabled ? null : (
+          <Label kind={kinds.DISABLED} outline={true}>
+            {translate('Disabled')}
+          </Label>
+        )}
+
+        {indexer ? (
+          <Label kind={kinds.INFO} outline={true}>
+            {indexer.name}
+          </Label>
+        ) : null}
+      </div>
 
       <EditReleaseProfileModal
         id={id}
-        isOpen={isEditModalOpen}
-        onModalClose={setEditModalClosed}
-        onDeleteReleaseProfilePress={setDeleteModalOpen}
+        isOpen={isEditReleaseProfileModalOpen}
+        onModalClose={setEditReleaseProfileModalClosed}
+        onDeleteReleaseProfilePress={setDeleteReleaseProfileModalOpen}
       />
 
       <ConfirmModal
-        isOpen={isDeleteModalOpen}
+        isOpen={isDeleteReleaseProfileModalOpen}
         kind={kinds.DANGER}
         title={translate('DeleteReleaseProfile')}
         message={translate('DeleteReleaseProfileMessageText', {
           name: name ?? id,
         })}
         confirmLabel={translate('Delete')}
-        isSpinning={isDeleting}
-        onConfirm={handleConfirmDelete}
-        onCancel={setDeleteModalClosed}
+        onConfirm={handleDeletePress}
+        onCancel={setDeleteReleaseProfileModalClosed}
       />
-    </SettingsCard>
+    </Card>
   );
 }
 

@@ -3,35 +3,42 @@ import { CommandBody } from 'Commands/Command';
 function isSameCommand(
   commandA: Partial<CommandBody>,
   commandB: Partial<CommandBody>
-): boolean {
-  if (commandA.name?.toLowerCase() !== commandB.name?.toLowerCase()) {
+) {
+  if (
+    commandA.name?.toLocaleLowerCase() !== commandB.name?.toLocaleLowerCase()
+  ) {
     return false;
   }
 
   for (const key in commandB) {
     if (key !== 'name') {
-      const valueB = commandB[key as keyof CommandBody];
-      const valueA = commandA[key as keyof CommandBody];
+      const value = commandB[key];
 
-      if (Array.isArray(valueB)) {
-        if (!Array.isArray(valueA)) {
-          return false;
+      if (Array.isArray(value)) {
+        const sortedB = [...value].sort((a, b) => a - b);
+        const commandAProp = commandA[key];
+        const sortedA = Array.isArray(commandAProp)
+          ? [...commandAProp].sort((a, b) => a - b)
+          : [];
+
+        if (sortedA === sortedB) {
+          return true;
         }
 
-        // Sort both arrays for comparison
-        const sortedB = [...(valueB as number[])].sort((a, b) => a - b);
-        const sortedA = [...(valueA as number[])].sort((a, b) => a - b);
+        if (sortedA == null || sortedB == null) {
+          return false;
+        }
 
         if (sortedA.length !== sortedB.length) {
           return false;
         }
 
-        for (let i = 0; i < sortedB.length; i++) {
+        for (let i = 0; i < sortedB.length; ++i) {
           if (sortedB[i] !== sortedA[i]) {
             return false;
           }
         }
-      } else if (valueB !== valueA) {
+      } else if (value !== commandA[key]) {
         return false;
       }
     }

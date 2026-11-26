@@ -1,20 +1,32 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import AppState from 'App/State/AppState';
+import { ReleaseProfilesAppState } from 'App/State/SettingsAppState';
+import Card from 'Components/Card';
+import FieldSet from 'Components/FieldSet';
+import Icon from 'Components/Icon';
 import PageSectionContent from 'Components/Page/PageSectionContent';
-import AddCard from 'Components/SettingsCard/AddCard';
-import settingsCardStyles from 'Components/SettingsCard/SettingsCard.module.css';
 import useModalOpenState from 'Helpers/Hooks/useModalOpenState';
-import { useIndexersData } from 'Settings/Indexers/useIndexers';
-import { useTagList } from 'Tags/useTags';
+import { icons } from 'Helpers/Props';
+import { fetchIndexers } from 'Store/Actions/Settings/indexers';
+import { fetchReleaseProfiles } from 'Store/Actions/Settings/releaseProfiles';
+import createClientSideCollectionSelector from 'Store/Selectors/createClientSideCollectionSelector';
+import createTagsSelector from 'Store/Selectors/createTagsSelector';
 import translate from 'Utilities/String/translate';
 import EditReleaseProfileModal from './EditReleaseProfileModal';
 import ReleaseProfileItem from './ReleaseProfileItem';
-import { useReleaseProfiles } from './useReleaseProfiles';
+import styles from './ReleaseProfiles.css';
 
 function ReleaseProfiles() {
-  const { data, isFetching, isFetched, error } = useReleaseProfiles();
+  const { items, isFetching, isPopulated, error }: ReleaseProfilesAppState =
+    useSelector(createClientSideCollectionSelector('settings.releaseProfiles'));
 
-  const tagList = useTagList();
-  const indexerList = useIndexersData();
+  const tagList = useSelector(createTagsSelector());
+  const indexerList = useSelector(
+    (state: AppState) => state.settings.indexers.items
+  );
+
+  const dispatch = useDispatch();
 
   const [
     isAddReleaseProfileModalOpen,
@@ -22,36 +34,47 @@ function ReleaseProfiles() {
     setAddReleaseProfileModalClosed,
   ] = useModalOpenState(false);
 
+  useEffect(() => {
+    dispatch(fetchReleaseProfiles());
+    dispatch(fetchIndexers());
+  }, [dispatch]);
+
   return (
-    <PageSectionContent
-      errorMessage={translate('ReleaseProfilesLoadError')}
-      isFetching={isFetching}
-      isPopulated={isFetched}
-      error={error}
-    >
-      <div className={settingsCardStyles.grid}>
-        {data.map((item) => {
-          return (
-            <ReleaseProfileItem
-              key={item.id}
-              tagList={tagList}
-              indexerList={indexerList}
-              {...item}
-            />
-          );
-        })}
+    <FieldSet legend={translate('ReleaseProfiles')}>
+      <PageSectionContent
+        errorMessage={translate('ReleaseProfilesLoadError')}
+        isFetching={isFetching}
+        isPopulated={isPopulated}
+        error={error}
+      >
+        <div className={styles.releaseProfiles}>
+          <Card
+            className={styles.addReleaseProfile}
+            onPress={setAddReleaseProfileModalOpen}
+          >
+            <div className={styles.center}>
+              <Icon name={icons.ADD} size={45} />
+            </div>
+          </Card>
 
-        <AddCard
-          label={translate('AddReleaseProfile')}
-          onPress={setAddReleaseProfileModalOpen}
+          {items.map((item) => {
+            return (
+              <ReleaseProfileItem
+                key={item.id}
+                tagList={tagList}
+                indexerList={indexerList}
+                {...item}
+              />
+            );
+          })}
+        </div>
+
+        <EditReleaseProfileModal
+          isOpen={isAddReleaseProfileModalOpen}
+          onModalClose={setAddReleaseProfileModalClosed}
         />
-      </div>
-
-      <EditReleaseProfileModal
-        isOpen={isAddReleaseProfileModalOpen}
-        onModalClose={setAddReleaseProfileModalClosed}
-      />
-    </PageSectionContent>
+      </PageSectionContent>
+    </FieldSet>
   );
 }
 

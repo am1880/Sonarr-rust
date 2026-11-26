@@ -1,6 +1,6 @@
 import translate from 'Utilities/String/translate';
 
-function formatRuntime(runtime: number | undefined) {
+function formatRuntime(runtime: number) {
   if (!runtime) {
     return '';
   }

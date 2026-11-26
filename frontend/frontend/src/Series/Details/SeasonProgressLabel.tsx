@@ -1,8 +1,10 @@
 import React from 'react';
-import { useQueueDetailsForSeries } from 'Activity/Queue/Details/QueueDetailsProvider';
+import { useSelector } from 'react-redux';
 import Label from 'Components/Label';
-import { icons, kinds, sizes } from 'Helpers/Props';
-import { Kind } from 'Helpers/Props/kinds';
+import { kinds, sizes } from 'Helpers/Props';
+import createSeriesQueueItemsDetailsSelector, {
+  SeriesQueueDetails,
+} from 'Series/Index/createSeriesQueueDetailsSelector';
 
 function getEpisodeCountKind(
   monitored: boolean,
@@ -22,30 +24,10 @@ function getEpisodeCountKind(
     return kinds.WARNING;
   }
 
-  if (episodeCount === 0) {
-    return kinds.DEFAULT;
-  }
-
   return kinds.DANGER;
 }
 
-function getEpisodeCountIcon(kind: Kind) {
-  switch (kind) {
-    case kinds.PURPLE:
-      return icons.DOWNLOADING;
-    case kinds.SUCCESS:
-      return icons.CHECK;
-    case kinds.WARNING:
-      return icons.UNMONITORED;
-    case kinds.DEFAULT:
-      return icons.NOT_AIRED;
-    default:
-      return icons.MISSING;
-  }
-}
-
 interface SeasonProgressLabelProps {
-  className: string;
   seriesId: number;
   seasonNumber: number;
   monitored: boolean;
@@ -54,33 +36,30 @@ interface SeasonProgressLabelProps {
 }
 
 function SeasonProgressLabel({
-  className,
   seriesId,
   seasonNumber,
   monitored,
   episodeCount,
   episodeFileCount,
 }: SeasonProgressLabelProps) {
-  const queueDetails = useQueueDetailsForSeries(seriesId, seasonNumber);
+  const queueDetails: SeriesQueueDetails = useSelector(
+    createSeriesQueueItemsDetailsSelector(seriesId, seasonNumber)
+  );
 
   const newDownloads = queueDetails.count - queueDetails.episodesWithFiles;
   const text = newDownloads
     ? `${episodeFileCount} + ${newDownloads} / ${episodeCount}`
     : `${episodeFileCount} / ${episodeCount}`;
 
-  const kind = getEpisodeCountKind(
-    monitored,
-    episodeFileCount,
-    episodeCount,
-    queueDetails.count > 0
-  );
-
   return (
     <Label
-      className={className}
-      kind={kind}
+      kind={getEpisodeCountKind(
+        monitored,
+        episodeFileCount,
+        episodeCount,
+        queueDetails.count > 0
+      )}
       size={sizes.LARGE}
-      icon={getEpisodeCountIcon(kind)}
     >
       <span>{text}</span>
     </Label>

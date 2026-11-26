@@ -9,7 +9,7 @@ import {
   HistoryEventType,
 } from 'typings/History';
 import translate from 'Utilities/String/translate';
-import styles from './HistoryEventTypeCell.module.css';
+import styles from './HistoryEventTypeCell.css';
 
 function getIconName(eventType: HistoryEventType, data: HistoryData) {
   switch (eventType) {
@@ -81,7 +81,7 @@ function HistoryEventTypeCell({ eventType, data }: HistoryEventTypeCellProps) {
 
   return (
     <TableRowCell className={styles.cell} title={tooltip}>
-      <Icon name={iconName} kind={iconKind} size={16} />
+      <Icon name={iconName} kind={iconKind} />
     </TableRowCell>
   );
 }

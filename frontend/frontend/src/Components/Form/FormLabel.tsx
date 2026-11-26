@@ -1,36 +1,38 @@
 import classNames from 'classnames';
 import React, { ReactNode } from 'react';
-import { useFormRow } from './FormRowContext';
-import styles from './FormLabel.module.css';
+import { Size } from 'Helpers/Props/sizes';
+import styles from './FormLabel.css';
 
 interface FormLabelProps {
   children: ReactNode;
   className?: string;
   errorClassName?: string;
+  size?: Extract<Size, keyof typeof styles>;
   name?: string;
   hasError?: boolean;
   isAdvanced?: boolean;
 }
 
 function FormLabel(props: FormLabelProps) {
-  const formRow = useFormRow();
   const {
     children,
     className = styles.label,
     errorClassName = styles.hasError,
+    size = 'large',
     name,
     hasError,
-    isAdvanced = formRow?.isAdvanced ?? false,
+    isAdvanced = false,
   } = props;
 
   return (
     <label
       className={classNames(
         className,
+        styles[size],
         hasError && errorClassName,
         isAdvanced && styles.isAdvanced
       )}
-      htmlFor={formRow?.id ?? name}
+      htmlFor={name}
     >
       {children}
     </label>

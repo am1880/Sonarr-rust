@@ -1,12 +1,11 @@
 import React from 'react';
+import { ParseModel } from 'App/State/ParseAppState';
 import FieldSet from 'Components/FieldSet';
 import EpisodeFormats from 'Episode/EpisodeFormats';
 import SeriesTitleLink from 'Series/SeriesTitleLink';
-import padNumber from 'Utilities/Number/padNumber';
 import translate from 'Utilities/String/translate';
-import { ParseModel } from './ParseModel';
 import ParseResultItem from './ParseResultItem';
-import styles from './ParseResult.module.css';
+import styles from './ParseResult.css';
 
 interface ParseResultProps {
   item: ParseModel;
@@ -29,7 +28,7 @@ function ParseResult(props: ParseResultProps) {
     seriesTitleInfo,
     releaseGroup,
     releaseHash,
-    seasonNumbers = [],
+    seasonNumber,
     episodeNumbers,
     absoluteEpisodeNumbers,
     special,
@@ -82,18 +81,11 @@ function ParseResult(props: ParseResultProps) {
         <div className={styles.container}>
           <div className={styles.column}>
             <ParseResultItem
-              title={
-                seasonNumbers.length > 1
-                  ? translate('SeasonNumbers')
-                  : translate('SeasonNumber')
-              }
+              title={translate('SeasonNumber')}
               data={
-                seasonNumbers.length === 0 ||
-                (seasonNumbers.length === 1 &&
-                  seasonNumbers[0] === 0 &&
-                  absoluteEpisodeNumbers.length)
+                seasonNumber === 0 && absoluteEpisodeNumbers.length
                   ? '-'
-                  : seasonNumbers.join(', ')
+                  : seasonNumber
               }
             />
 
@@ -197,7 +189,6 @@ function ParseResult(props: ParseResultProps) {
           data={
             series ? (
               <SeriesTitleLink
-                seriesId={series.id}
                 titleSlug={series.titleSlug}
                 title={series.title}
               />
@@ -209,11 +200,7 @@ function ParseResult(props: ParseResultProps) {
 
         <ParseResultItem
           title={translate('MatchedToSeason')}
-          data={
-            episodes.length
-              ? [...new Set(episodes.map((e) => e.seasonNumber))].join(', ')
-              : '-'
-          }
+          data={episodes.length ? episodes[0].seasonNumber : '-'}
         />
 
         <ParseResultItem
@@ -224,7 +211,7 @@ function ParseResult(props: ParseResultProps) {
                 {episodes.map((e) => {
                   return (
                     <div key={e.id}>
-                      {e.seasonNumber}x{padNumber(e.episodeNumber, 2)}
+                      {e.episodeNumber}
                       {series?.seriesType === 'anime' && e.absoluteEpisodeNumber
                         ? ` (${e.absoluteEpisodeNumber})`
                         : ''}{' '}

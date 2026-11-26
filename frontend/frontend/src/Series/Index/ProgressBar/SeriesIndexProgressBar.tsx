@@ -1,11 +1,14 @@
-import React, { useMemo } from 'react';
-import { useQueueDetailsForSeries } from 'Activity/Queue/Details/QueueDetailsProvider';
+import React from 'react';
+import { useSelector } from 'react-redux';
 import ProgressBar from 'Components/ProgressBar';
 import { sizes } from 'Helpers/Props';
+import createSeriesQueueItemsDetailsSelector, {
+  SeriesQueueDetails,
+} from 'Series/Index/createSeriesQueueDetailsSelector';
 import { SeriesStatus } from 'Series/Series';
 import getProgressBarKind from 'Utilities/Series/getProgressBarKind';
 import translate from 'Utilities/String/translate';
-import styles from './SeriesIndexProgressBar.module.css';
+import styles from './SeriesIndexProgressBar.css';
 
 interface SeriesIndexProgressBarProps {
   seriesId: number;
@@ -34,19 +37,9 @@ function SeriesIndexProgressBar(props: SeriesIndexProgressBarProps) {
     isStandalone,
   } = props;
 
-  const queueDetails = useQueueDetailsForSeries(seriesId, seasonNumber);
-
-  const containerClassName = useMemo(() => {
-    if (isStandalone) {
-      return undefined;
-    }
-
-    if (detailedProgressBar) {
-      return styles.progressDetailed;
-    }
-
-    return styles.progress;
-  }, [isStandalone, detailedProgressBar]);
+  const queueDetails: SeriesQueueDetails = useSelector(
+    createSeriesQueueItemsDetailsSelector(seriesId, seasonNumber)
+  );
 
   const newDownloads = queueDetails.count - queueDetails.episodesWithFiles;
   const progress = episodeCount ? (episodeFileCount / episodeCount) * 100 : 100;
@@ -56,10 +49,8 @@ function SeriesIndexProgressBar(props: SeriesIndexProgressBarProps) {
 
   return (
     <ProgressBar
-      className={
-        detailedProgressBar ? styles.progressBarDetailed : styles.progressBar
-      }
-      containerClassName={containerClassName}
+      className={styles.progressBar}
+      containerClassName={isStandalone ? undefined : styles.progress}
       progress={progress}
       kind={getProgressBarKind(
         status,

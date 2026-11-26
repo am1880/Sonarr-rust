@@ -1,5 +1,7 @@
-import React, { useCallback, useState } from 'react';
-import { SelectProvider, useSelect } from 'App/Select/SelectContext';
+import React, { useCallback, useMemo, useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { DownloadClientAppState } from 'App/State/SettingsAppState';
+import Alert from 'Components/Alert';
 import Button from 'Components/Link/Button';
 import SpinnerButton from 'Components/Link/SpinnerButton';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
@@ -8,39 +10,35 @@ import ModalBody from 'Components/Modal/ModalBody';
 import ModalContent from 'Components/Modal/ModalContent';
 import ModalFooter from 'Components/Modal/ModalFooter';
 import ModalHeader from 'Components/Modal/ModalHeader';
-import Column from 'Components/Table/Column';
 import Table from 'Components/Table/Table';
 import TableBody from 'Components/Table/TableBody';
+import useSelectState from 'Helpers/Hooks/useSelectState';
 import { kinds } from 'Helpers/Props';
+import { SortDirection } from 'Helpers/Props/sortDirections';
 import {
-  DownloadClientModel,
-  useBulkDeleteDownloadClients,
-  useBulkEditDownloadClients,
-  useDownloadClientsData,
-  useSortedDownloadClients,
-} from 'Settings/DownloadClients/DownloadClients/useDownloadClients';
-import {
+  bulkDeleteDownloadClients,
+  bulkEditDownloadClients,
   setManageDownloadClientsSort,
-  useManageDownloadClientsOptions,
-} from 'Settings/DownloadClients/useManageDownloadClientsOptionsStore';
-import { CheckInputChanged } from 'typings/inputs';
+} from 'Store/Actions/settingsActions';
+import createClientSideCollectionSelector from 'Store/Selectors/createClientSideCollectionSelector';
+import { SelectStateInputProps } from 'typings/props';
 import getErrorMessage from 'Utilities/Object/getErrorMessage';
 import translate from 'Utilities/String/translate';
+import getSelectedIds from 'Utilities/Table/getSelectedIds';
 import ManageDownloadClientsEditModal from './Edit/ManageDownloadClientsEditModal';
 import ManageDownloadClientsModalRow from './ManageDownloadClientsModalRow';
 import TagsModal from './Tags/TagsModal';
-import styles from './ManageDownloadClientsModalContent.module.css';
+import styles from './ManageDownloadClientsModalContent.css';
 
-const COLUMNS: Column[] = [
+// TODO: This feels janky to do, but not sure of a better way currently
+type OnSelectedChangeCallback = React.ComponentProps<
+  typeof ManageDownloadClientsModalRow
+>['onSelectedChange'];
+
+const COLUMNS = [
   {
     name: 'name',
     label: () => translate('Name'),
-    isSortable: true,
-    isVisible: true,
-  },
-  {
-    name: 'protocol',
-    label: () => translate('Protocol'),
     isSortable: true,
     isVisible: true,
   },
@@ -76,7 +74,7 @@ const COLUMNS: Column[] = [
   },
   {
     name: 'tags',
-    label: () => translate('Tags'),
+    label: 'Tags',
     isSortable: true,
     isVisible: true,
   },
@@ -84,113 +82,135 @@ const COLUMNS: Column[] = [
 
 interface ManageDownloadClientsModalContentProps {
   onModalClose(): void;
+  sortKey?: string;
+  sortDirection?: SortDirection;
 }
 
-function ManageDownloadClientsModalContentInner({
-  onModalClose,
-}: ManageDownloadClientsModalContentProps) {
-  const { sortKey, sortDirection } = useManageDownloadClientsOptions();
-  const { data, isFetching, isFetched, error } = useSortedDownloadClients(
-    sortKey,
-    sortDirection
-  );
+function ManageDownloadClientsModalContent(
+  props: ManageDownloadClientsModalContentProps
+) {
+  const { onModalClose } = props;
 
-  const { isDeleting, bulkDeleteDownloadClients } =
-    useBulkDeleteDownloadClients();
-  const { isSaving, bulkEditDownloadClients } = useBulkEditDownloadClients();
+  const {
+    isFetching,
+    isPopulated,
+    isDeleting,
+    isSaving,
+    error,
+    items,
+    sortKey,
+    sortDirection,
+  }: DownloadClientAppState = useSelector(
+    createClientSideCollectionSelector('settings.downloadClients')
+  );
+  const dispatch = useDispatch();
 
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isTagsModalOpen, setIsTagsModalOpen] = useState(false);
   const [isSavingTags, setIsSavingTags] = useState(false);
 
-  const {
-    allSelected,
-    allUnselected,
-    anySelected,
-    selectedCount,
-    getSelectedIds,
-    selectAll,
-    unselectAll,
-    useSelectedIds,
-  } = useSelect<DownloadClientModel>();
+  const [selectState, setSelectState] = useSelectState();
 
-  const selectedIds = useSelectedIds();
+  const { allSelected, allUnselected, selectedState } = selectState;
 
-  const onSortPress = useCallback((value: string) => {
-    setManageDownloadClientsSort({ sortKey: value });
-  }, []);
+  const selectedIds: number[] = useMemo(() => {
+    return getSelectedIds(selectedState);
+  }, [selectedState]);
+
+  const selectedCount = selectedIds.length;
+
+  const onSortPress = useCallback(
+    (value: string) => {
+      dispatch(setManageDownloadClientsSort({ sortKey: value }));
+    },
+    [dispatch]
+  );
 
   const onDeletePress = useCallback(() => {
     setIsDeleteModalOpen(true);
-  }, []);
+  }, [setIsDeleteModalOpen]);
 
   const onDeleteModalClose = useCallback(() => {
     setIsDeleteModalOpen(false);
-  }, []);
+  }, [setIsDeleteModalOpen]);
 
   const onEditPress = useCallback(() => {
     setIsEditModalOpen(true);
-  }, []);
+  }, [setIsEditModalOpen]);
 
   const onEditModalClose = useCallback(() => {
     setIsEditModalOpen(false);
-  }, []);
+  }, [setIsEditModalOpen]);
 
   const onConfirmDelete = useCallback(() => {
-    bulkDeleteDownloadClients({ ids: getSelectedIds() });
+    dispatch(bulkDeleteDownloadClients({ ids: selectedIds }));
     setIsDeleteModalOpen(false);
-  }, [bulkDeleteDownloadClients, getSelectedIds]);
+  }, [selectedIds, dispatch]);
 
   const onSavePress = useCallback(
     (payload: object) => {
       setIsEditModalOpen(false);
 
-      bulkEditDownloadClients({
-        ids: getSelectedIds(),
-        ...payload,
-      });
+      dispatch(
+        bulkEditDownloadClients({
+          ids: selectedIds,
+          ...payload,
+        })
+      );
     },
-    [getSelectedIds, bulkEditDownloadClients]
+    [selectedIds, dispatch]
   );
 
   const onTagsPress = useCallback(() => {
     setIsTagsModalOpen(true);
-  }, []);
+  }, [setIsTagsModalOpen]);
 
   const onTagsModalClose = useCallback(() => {
     setIsTagsModalOpen(false);
-  }, []);
+  }, [setIsTagsModalOpen]);
 
   const onApplyTagsPress = useCallback(
     (tags: number[], applyTags: string) => {
       setIsSavingTags(true);
       setIsTagsModalOpen(false);
 
-      bulkEditDownloadClients({
-        ids: getSelectedIds(),
-        tags,
-        applyTags,
-      });
+      dispatch(
+        bulkEditDownloadClients({
+          ids: selectedIds,
+          tags,
+          applyTags,
+        })
+      );
     },
-    [getSelectedIds, bulkEditDownloadClients]
+    [selectedIds, dispatch]
   );
 
   const onSelectAllChange = useCallback(
-    ({ value }: CheckInputChanged) => {
-      if (value) {
-        selectAll();
-      } else {
-        unselectAll();
-      }
+    ({ value }: SelectStateInputProps) => {
+      setSelectState({ type: value ? 'selectAll' : 'unselectAll', items });
     },
-    [selectAll, unselectAll]
+    [items, setSelectState]
+  );
+
+  const onSelectedChange = useCallback<OnSelectedChangeCallback>(
+    ({ id, value, shiftKey = false }) => {
+      setSelectState({
+        type: 'toggleSelected',
+        items,
+        id,
+        isSelected: value,
+        shiftKey,
+      });
+    },
+    [items, setSelectState]
   );
 
   const errorMessage = getErrorMessage(
     error,
     'Unable to load download clients.'
   );
+  const anySelected = selectedCount > 0;
 
   return (
     <ModalContent onModalClose={onModalClose}>
@@ -200,13 +220,11 @@ function ManageDownloadClientsModalContentInner({
 
         {error ? <div>{errorMessage}</div> : null}
 
-        {isFetched && !error && !data.length ? (
-          <p className={styles.filteredMessage}>
-            {translate('NoDownloadClientsFound')}
-          </p>
+        {isPopulated && !error && !items.length ? (
+          <Alert kind={kinds.INFO}>{translate('NoDownloadClientsFound')}</Alert>
         ) : null}
 
-        {isFetched && !!data.length && !isFetching ? (
+        {isPopulated && !!items.length && !isFetching && !isFetching ? (
           <Table
             columns={COLUMNS}
             horizontalScroll={true}
@@ -219,12 +237,14 @@ function ManageDownloadClientsModalContentInner({
             onSortPress={onSortPress}
           >
             <TableBody>
-              {data.map((item) => {
+              {items.map((item) => {
                 return (
                   <ManageDownloadClientsModalRow
                     key={item.id}
+                    isSelected={selectedState[item.id]}
                     {...item}
                     columns={COLUMNS}
+                    onSelectedChange={onSelectedChange}
                   />
                 );
               })}
@@ -283,25 +303,13 @@ function ManageDownloadClientsModalContentInner({
         kind={kinds.DANGER}
         title={translate('DeleteSelectedDownloadClients')}
         message={translate('DeleteSelectedDownloadClientsMessageText', {
-          count: selectedCount,
+          count: selectedIds.length,
         })}
         confirmLabel={translate('Delete')}
         onConfirm={onConfirmDelete}
         onCancel={onDeleteModalClose}
       />
     </ModalContent>
-  );
-}
-
-function ManageDownloadClientsModalContent(
-  props: ManageDownloadClientsModalContentProps
-) {
-  const items = useDownloadClientsData();
-
-  return (
-    <SelectProvider items={items}>
-      <ManageDownloadClientsModalContentInner {...props} />
-    </SelectProvider>
   );
 }
 

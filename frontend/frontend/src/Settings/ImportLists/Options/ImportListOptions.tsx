@@ -1,154 +1,148 @@
 import React, { useCallback, useEffect } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { createSelector } from 'reselect';
+import AppState from 'App/State/AppState';
 import Alert from 'Components/Alert';
 import FieldSet from 'Components/FieldSet';
 import Form from 'Components/Form/Form';
-import FormInput from 'Components/Form/FormInput';
-import FormInputHelpText from 'Components/Form/FormInputHelpText';
+import FormGroup from 'Components/Form/FormGroup';
+import FormInputGroup from 'Components/Form/FormInputGroup';
 import FormLabel from 'Components/Form/FormLabel';
-import FormRow from 'Components/Form/FormRow';
-import { EnhancedSelectInputValue } from 'Components/Form/Select/EnhancedSelectInput';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import { inputTypes, kinds } from 'Helpers/Props';
-import { useShowAdvancedSettings } from 'Settings/advancedSettingsStore';
-import { InputChanged } from 'typings/inputs';
+import { clearPendingChanges } from 'Store/Actions/baseActions';
 import {
-  OnChildStateChange,
-  SetChildSave,
-} from 'typings/Settings/SettingsState';
+  fetchImportListOptions,
+  saveImportListOptions,
+  setImportListOptionsValue,
+} from 'Store/Actions/settingsActions';
+import createSettingsSectionSelector from 'Store/Selectors/createSettingsSectionSelector';
 import translate from 'Utilities/String/translate';
-import { useManageImportListSettings } from './useImportListSettings';
 
-const cleanLibraryLevelOptions: EnhancedSelectInputValue<string>[] = [
-  {
-    key: 'disabled',
-    get value() {
-      return translate('Disabled');
-    },
-  },
-  {
-    key: 'logOnly',
-    get value() {
-      return translate('LogOnly');
-    },
-  },
-  {
-    key: 'keepAndUnmonitor',
-    get value() {
-      return translate('KeepAndUnmonitorSeries');
-    },
-  },
-  {
-    key: 'keepAndTag',
-    get value() {
-      return translate('KeepAndTagSeries');
-    },
-  },
+const SECTION = 'importListOptions';
+const cleanLibraryLevelOptions = [
+  { key: 'disabled', value: () => translate('Disabled') },
+  { key: 'logOnly', value: () => translate('LogOnly') },
+  { key: 'keepAndUnmonitor', value: () => translate('KeepAndUnmonitorSeries') },
+  { key: 'keepAndTag', value: () => translate('KeepAndTagSeries') },
 ];
 
-interface ImportListOptionsProps {
-  setChildSave: SetChildSave;
-  onChildStateChange: OnChildStateChange;
+function createImportListOptionsSelector() {
+  return createSelector(
+    (state: AppState) => state.settings.advancedSettings,
+    createSettingsSectionSelector(SECTION),
+    (advancedSettings, sectionSettings) => {
+      return {
+        advancedSettings,
+        save: sectionSettings.isSaving,
+        ...sectionSettings,
+      };
+    }
+  );
 }
 
-function ImportListOptions({
-  setChildSave,
-  onChildStateChange,
-}: ImportListOptionsProps) {
-  const showAdvancedSettings = useShowAdvancedSettings();
+interface ImportListOptionsPageProps {
+  setChildSave(saveCallback: () => void): void;
+  onChildStateChange(payload: unknown): void;
+}
+
+function ImportListOptions(props: ImportListOptionsPageProps) {
+  const { setChildSave, onChildStateChange } = props;
 
   const {
-    isFetching,
-    isFetched,
     isSaving,
+    hasPendingChanges,
+    advancedSettings,
+    isFetching,
     error,
     settings,
     hasSettings,
-    hasPendingChanges,
-    saveSettings,
-    updateSetting,
-  } = useManageImportListSettings();
+  } = useSelector(createImportListOptionsSelector());
 
-  const handleInputChange = useCallback(
-    ({ name, value }: InputChanged) => {
-      // @ts-expect-error - InputChanged name/value are not typed as keyof ImportListSettingsModel
-      updateSetting(name, value);
+  const { listSyncLevel, listSyncTag } = settings;
+
+  const dispatch = useDispatch();
+
+  const onInputChange = useCallback(
+    ({ name, value }: { name: string; value: unknown }) => {
+      // @ts-expect-error 'setImportListOptionsValue' isn't typed yet
+      dispatch(setImportListOptionsValue({ name, value }));
     },
-    [updateSetting]
+    [dispatch]
   );
 
-  const handleTagChange = useCallback(
-    ({ value }: { name: string; value: number[] }) => {
-      const id = value.length === 0 ? 0 : value[value.length - 1];
-      updateSetting('listSyncTag', id);
+  const onTagChange = useCallback(
+    ({ name, value }: { name: string; value: number[] }) => {
+      const id = value.length === 0 ? 0 : value.pop();
+      // @ts-expect-error 'setImportListOptionsValue' isn't typed yet
+      dispatch(setImportListOptionsValue({ name, value: id }));
     },
-    [updateSetting]
+    [dispatch]
   );
 
   useEffect(() => {
-    setChildSave(saveSettings);
-  }, [saveSettings, setChildSave]);
+    dispatch(fetchImportListOptions());
+    setChildSave(() => dispatch(saveImportListOptions()));
+
+    return () => {
+      dispatch(clearPendingChanges({ section: SECTION }));
+    };
+  }, [dispatch, setChildSave]);
 
   useEffect(() => {
     onChildStateChange({
       isSaving,
       hasPendingChanges,
     });
-  }, [hasPendingChanges, isSaving, onChildStateChange]);
+  }, [onChildStateChange, isSaving, hasPendingChanges]);
 
-  if (!showAdvancedSettings) {
-    return null;
-  }
+  const translatedLevelOptions = cleanLibraryLevelOptions.map(
+    ({ key, value }) => {
+      return {
+        key,
+        value: value(),
+      };
+    }
+  );
 
-  return (
-    <FieldSet
-      legend={translate('Options')}
-      caption={translate('ImportListOptionsCaption')}
-    >
+  return advancedSettings ? (
+    <FieldSet legend={translate('Options')}>
       {isFetching ? <LoadingIndicator /> : null}
 
       {!isFetching && error ? (
         <Alert kind={kinds.DANGER}>{translate('ListOptionsLoadError')}</Alert>
       ) : null}
 
-      {hasSettings && isFetched && !error ? (
+      {hasSettings && !isFetching && !error ? (
         <Form>
-          <FormRow advancedSettings={showAdvancedSettings} isAdvanced={true}>
+          <FormGroup advancedSettings={advancedSettings} isAdvanced={true}>
             <FormLabel>{translate('CleanLibraryLevel')}</FormLabel>
-
-            <FormInputHelpText text={translate('ListSyncLevelHelpText')} />
-
-            <FormInput
+            <FormInputGroup
               type={inputTypes.SELECT}
               name="listSyncLevel"
-              values={cleanLibraryLevelOptions}
-              onChange={handleInputChange}
-              {...settings.listSyncLevel}
+              values={translatedLevelOptions}
+              helpText={translate('ListSyncLevelHelpText')}
+              onChange={onInputChange}
+              {...listSyncLevel}
             />
-          </FormRow>
-
-          {settings.listSyncLevel.value === 'keepAndTag' ? (
-            <FormRow advancedSettings={showAdvancedSettings} isAdvanced={true}>
+          </FormGroup>
+          {listSyncLevel.value === 'keepAndTag' ? (
+            <FormGroup advancedSettings={advancedSettings} isAdvanced={true}>
               <FormLabel>{translate('ListSyncTag')}</FormLabel>
-
-              <FormInputHelpText text={translate('ListSyncTagHelpText')} />
-
-              <FormInput
-                {...settings.listSyncTag}
-                type={inputTypes.SERIES_TAG}
+              <FormInputGroup
+                {...listSyncTag}
+                type={inputTypes.TAG}
                 name="listSyncTag"
-                value={
-                  settings.listSyncTag.value === 0
-                    ? []
-                    : [settings.listSyncTag.value]
-                }
-                onChange={handleTagChange}
+                value={listSyncTag.value === 0 ? [] : [listSyncTag.value]}
+                helpText={translate('ListSyncTagHelpText')}
+                onChange={onTagChange}
               />
-            </FormRow>
+            </FormGroup>
           ) : null}
         </Form>
       ) : null}
     </FieldSet>
-  );
+  ) : null;
 }
 
 export default ImportListOptions;

@@ -1,18 +1,22 @@
 import classNames from 'classnames';
 import React, { useCallback, useEffect } from 'react';
 import ReCAPTCHA from 'react-google-recaptcha';
+import { useDispatch, useSelector } from 'react-redux';
+import AppState from 'App/State/AppState';
 import Icon from 'Components/Icon';
 import usePrevious from 'Helpers/Hooks/usePrevious';
 import { icons } from 'Helpers/Props';
+import {
+  getCaptchaCookie,
+  refreshCaptcha,
+  resetCaptcha,
+} from 'Store/Actions/captchaActions';
 import { InputChanged } from 'typings/inputs';
-import translate from 'Utilities/String/translate';
 import FormInputButton from './FormInputButton';
 import TextInput from './TextInput';
-import useCaptcha from './useCaptcha';
-import styles from './CaptchaInput.module.css';
+import styles from './CaptchaInput.css';
 
-export interface CaptchaInputProps {
-  id?: string;
+interface CaptchaInputProps {
   className?: string;
   name: string;
   value?: string;
@@ -20,11 +24,13 @@ export interface CaptchaInputProps {
   providerData: object;
   hasError?: boolean;
   hasWarning?: boolean;
+  refreshing: boolean;
+  siteKey?: string;
+  secretToken?: string;
   onChange: (change: InputChanged<string>) => unknown;
 }
 
 function CaptchaInput({
-  id,
   className = styles.input,
   name,
   value = '',
@@ -32,41 +38,39 @@ function CaptchaInput({
   providerData,
   hasError,
   hasWarning,
+  refreshing,
+  siteKey,
+  secretToken,
   onChange,
 }: CaptchaInputProps) {
-  const {
-    token,
-    refreshing,
-    siteKey,
-    secretToken,
-    refresh,
-    getCaptchaCookie,
-    reset,
-  } = useCaptcha();
+  const { token } = useSelector((state: AppState) => state.captcha);
+  const dispatch = useDispatch();
   const previousToken = usePrevious(token);
 
   const handleCaptchaChange = useCallback(
-    (captchaResponse: string | null) => {
+    (token: string | null) => {
       // If the captcha has expired `captchaResponse` will be null.
       // In the event it's null don't try to get the captchaCookie.
       // TODO: Should we clear the cookie? or reset the captcha?
 
-      if (!captchaResponse) {
+      if (!token) {
         return;
       }
 
-      getCaptchaCookie({
-        provider,
-        providerData,
-        captchaResponse,
-      });
+      dispatch(
+        getCaptchaCookie({
+          provider,
+          providerData,
+          captchaResponse: token,
+        })
+      );
     },
-    [provider, providerData, getCaptchaCookie]
+    [provider, providerData, dispatch]
   );
 
   const handleRefreshPress = useCallback(() => {
-    refresh({ provider, providerData });
-  }, [provider, providerData, refresh]);
+    dispatch(refreshCaptcha({ provider, providerData }));
+  }, [provider, providerData, dispatch]);
 
   useEffect(() => {
     if (token && token !== previousToken) {
@@ -75,14 +79,13 @@ function CaptchaInput({
   }, [name, token, previousToken, onChange]);
 
   useEffect(() => {
-    reset();
-  }, [reset]);
+    dispatch(resetCaptcha());
+  }, [dispatch]);
 
   return (
     <div>
       <div className={styles.captchaInputWrapper}>
         <TextInput
-          id={id}
           className={classNames(
             className,
             styles.hasButton,
@@ -94,11 +97,7 @@ function CaptchaInput({
           onChange={onChange}
         />
 
-        <FormInputButton
-          title={translate('RefreshCaptcha')}
-          aria-label={translate('RefreshCaptcha')}
-          onPress={handleRefreshPress}
-        >
+        <FormInputButton onPress={handleRefreshPress}>
           <Icon name={icons.REFRESH} isSpinning={refreshing} />
         </FormInputButton>
       </div>

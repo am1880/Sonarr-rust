@@ -1,21 +1,21 @@
 import React from 'react';
 import Modal from 'Components/Modal/Modal';
-import EditSeriesModalContent, {
-  EditSeriesModalContentProps,
-} from './EditSeriesModalContent';
+import EditSeriesModalContent from './EditSeriesModalContent';
 
-interface EditSeriesModalProps extends EditSeriesModalContentProps {
+interface EditSeriesModalProps {
   isOpen: boolean;
+  seriesIds: number[];
+  onSavePress(payload: object): void;
+  onModalClose(): void;
 }
 
-function EditSeriesModal({
-  isOpen,
-  onSavePress,
-  onModalClose,
-}: EditSeriesModalProps) {
+function EditSeriesModal(props: EditSeriesModalProps) {
+  const { isOpen, seriesIds, onSavePress, onModalClose } = props;
+
   return (
     <Modal isOpen={isOpen} onModalClose={onModalClose}>
       <EditSeriesModalContent
+        seriesIds={seriesIds}
         onSavePress={onSavePress}
         onModalClose={onModalClose}
       />

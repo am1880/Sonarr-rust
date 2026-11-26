@@ -2265,8 +2265,11 @@ name = "sonarr-core"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
  "chrono",
  "fancy-regex",
+ "getrandom 0.2.17",
+ "hmac",
  "insta",
  "pretty_assertions",
  "regex",
@@ -2274,6 +2277,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "sha2",
  "sonarr-db",
  "sonarr-download",
  "sonarr-indexers",
@@ -2286,6 +2290,7 @@ dependencies = [
  "tokio",
  "tracing",
  "unicode-normalization",
+ "uuid",
  "wiremock",
 ]
 

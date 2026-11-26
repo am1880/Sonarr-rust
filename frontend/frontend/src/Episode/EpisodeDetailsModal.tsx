@@ -1,17 +1,18 @@
 import React, { useCallback, useState } from 'react';
 import Modal from 'Components/Modal/Modal';
 import EpisodeDetailsTab from 'Episode/EpisodeDetailsTab';
-import { EpisodeEntity } from 'Episode/useEpisode';
+import { EpisodeEntities } from 'Episode/useEpisode';
 import { sizes } from 'Helpers/Props';
 import EpisodeDetailsModalContent from './EpisodeDetailsModalContent';
 
 interface EpisodeDetailsModalProps {
   isOpen: boolean;
   episodeId: number;
-  episodeEntity: EpisodeEntity;
+  episodeEntity: EpisodeEntities;
   seriesId: number;
   episodeTitle: string;
   isSaving?: boolean;
+  showOpenSeriesButton?: boolean;
   selectedTab?: EpisodeDetailsTab;
   startInteractiveSearch?: boolean;
   onModalClose(): void;

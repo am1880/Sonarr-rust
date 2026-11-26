@@ -8,7 +8,7 @@ import translate from 'Utilities/String/translate';
 interface SeriesIndexViewMenuProps {
   view: string;
   isDisabled: boolean;
-  onViewSelect(value: string): void;
+  onViewSelect(value: string): unknown;
 }
 
 function SeriesIndexViewMenu(props: SeriesIndexViewMenuProps) {

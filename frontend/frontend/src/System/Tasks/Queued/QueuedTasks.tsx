@@ -1,14 +1,15 @@
-import React from 'react';
-import { useCommands } from 'Commands/useCommands';
+import React, { useEffect } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import AppState from 'App/State/AppState';
 import FieldSet from 'Components/FieldSet';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
-import Column from 'Components/Table/Column';
 import Table from 'Components/Table/Table';
 import TableBody from 'Components/Table/TableBody';
+import { fetchCommands } from 'Store/Actions/commandActions';
 import translate from 'Utilities/String/translate';
 import QueuedTaskRow from './QueuedTaskRow';
 
-const columns: Column[] = [
+const columns = [
   {
     name: 'trigger',
     label: '',
@@ -41,39 +42,33 @@ const columns: Column[] = [
   },
   {
     name: 'actions',
-    label: '',
     isVisible: true,
   },
 ];
 
 export default function QueuedTasks() {
-  const { data: commands, isLoading, isError } = useCommands();
+  const dispatch = useDispatch();
+  const { isFetching, isPopulated, items } = useSelector(
+    (state: AppState) => state.commands
+  );
 
-  if (isLoading) {
-    return (
-      <FieldSet legend={translate('Queue')}>
-        <LoadingIndicator />
-      </FieldSet>
-    );
-  }
-
-  if (isError) {
-    return (
-      <FieldSet legend={translate('Queue')}>
-        <div>Error loading commands</div>
-      </FieldSet>
-    );
-  }
+  useEffect(() => {
+    dispatch(fetchCommands());
+  }, [dispatch]);
 
   return (
     <FieldSet legend={translate('Queue')}>
-      <Table columns={columns}>
-        <TableBody>
-          {commands.map((item) => {
-            return <QueuedTaskRow key={item.id} {...item} />;
-          })}
-        </TableBody>
-      </Table>
+      {isFetching && !isPopulated && <LoadingIndicator />}
+
+      {isPopulated && (
+        <Table columns={columns}>
+          <TableBody>
+            {items.map((item) => {
+              return <QueuedTaskRow key={item.id} {...item} />;
+            })}
+          </TableBody>
+        </Table>
+      )}
     </FieldSet>
   );
 }

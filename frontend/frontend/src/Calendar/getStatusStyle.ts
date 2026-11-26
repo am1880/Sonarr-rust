@@ -1,11 +1,11 @@
-import moment, { Moment } from 'moment-timezone';
+import moment from 'moment';
 import { CalendarStatus } from 'typings/Calendar';
 
 function getStatusStyle(
   hasFile: boolean,
   downloading: boolean,
-  startTime: Moment | undefined,
-  endTime: Moment | undefined,
+  startTime: moment.Moment,
+  endTime: moment.Moment,
   isMonitored: boolean
 ): CalendarStatus {
   const currentTime = moment();
@@ -20,10 +20,6 @@ function getStatusStyle(
 
   if (!isMonitored) {
     return 'unmonitored';
-  }
-
-  if (!startTime || !endTime) {
-    return 'unaired';
   }
 
   if (currentTime.isAfter(startTime) && currentTime.isBefore(endTime)) {

@@ -7,9 +7,8 @@ import {
 import { InputChanged } from 'typings/inputs';
 import AutoSuggestInput from './AutoSuggestInput';
 
-export interface AutoCompleteInputProps {
+interface AutoCompleteInputProps {
   name: string;
-  readOnly?: boolean;
   value?: string;
   values: string[];
   onChange: (change: InputChanged<string>) => unknown;

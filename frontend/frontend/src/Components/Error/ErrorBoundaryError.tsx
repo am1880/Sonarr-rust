@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import StackTrace from 'stacktrace-js';
 import translate from 'Utilities/String/translate';
-import styles from './ErrorBoundaryError.module.css';
+import styles from './ErrorBoundaryError.css';
 
-export interface ErrorBoundaryErrorProps {
+interface ErrorBoundaryErrorProps {
   className: string;
   messageClassName: string;
   detailsClassName: string;
@@ -44,7 +44,6 @@ function ErrorBoundaryError(props: ErrorBoundaryErrorProps) {
 
       <div className={styles.imageContainer}>
         <img
-          alt=""
           className={styles.image}
           src={`${window.Sonarr.urlBase}/Content/Images/error.png`}
         />

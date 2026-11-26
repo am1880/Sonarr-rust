@@ -1,8 +1,7 @@
 import React, { useCallback, useState } from 'react';
-import FormInput from 'Components/Form/FormInput';
+import FormGroup from 'Components/Form/FormGroup';
+import FormInputGroup from 'Components/Form/FormInputGroup';
 import FormLabel from 'Components/Form/FormLabel';
-import FormRow from 'Components/Form/FormRow';
-import { EnhancedSelectInputValue } from 'Components/Form/Select/EnhancedSelectInput';
 import Button from 'Components/Link/Button';
 import ModalBody from 'Components/Modal/ModalBody';
 import ModalContent from 'Components/Modal/ModalContent';
@@ -10,7 +9,7 @@ import ModalFooter from 'Components/Modal/ModalFooter';
 import ModalHeader from 'Components/Modal/ModalHeader';
 import { inputTypes } from 'Helpers/Props';
 import translate from 'Utilities/String/translate';
-import styles from './ManageCustomFormatsEditModalContent.module.css';
+import styles from './ManageCustomFormatsEditModalContent.css';
 
 interface SavePayload {
   includeCustomFormatWhenRenaming?: boolean;
@@ -24,7 +23,7 @@ interface ManageCustomFormatsEditModalContentProps {
 
 const NO_CHANGE = 'noChange';
 
-const enableOptions: EnhancedSelectInputValue<string>[] = [
+const enableOptions = [
   {
     key: NO_CHANGE,
     get value() {
@@ -93,17 +92,17 @@ function ManageCustomFormatsEditModalContent(
       <ModalHeader>{translate('EditSelectedCustomFormats')}</ModalHeader>
 
       <ModalBody>
-        <FormRow>
+        <FormGroup>
           <FormLabel>{translate('IncludeCustomFormatWhenRenaming')}</FormLabel>
 
-          <FormInput
+          <FormInputGroup
             type={inputTypes.SELECT}
             name="includeCustomFormatWhenRenaming"
             value={includeCustomFormatWhenRenaming}
             values={enableOptions}
             onChange={onInputChange}
           />
-        </FormRow>
+        </FormGroup>
       </ModalBody>
 
       <ModalFooter className={styles.modalFooter}>
@@ -113,7 +112,7 @@ function ManageCustomFormatsEditModalContent(
           })}
         </div>
 
-        <div className={styles.buttons}>
+        <div>
           <Button onPress={onModalClose}>{translate('Cancel')}</Button>
 
           <Button onPress={save}>{translate('ApplyChanges')}</Button>

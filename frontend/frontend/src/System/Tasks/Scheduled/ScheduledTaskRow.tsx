@@ -1,17 +1,20 @@
-import moment from 'moment-timezone';
+import moment from 'moment';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useCommand, useExecuteCommand } from 'Commands/useCommands';
+import { useDispatch, useSelector } from 'react-redux';
 import SpinnerIconButton from 'Components/Link/SpinnerIconButton';
 import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import TableRow from 'Components/Table/TableRow';
+import usePrevious from 'Helpers/Hooks/usePrevious';
 import { icons } from 'Helpers/Props';
-import { useUiSettingsValues } from 'Settings/UI/useUiSettings';
+import { executeCommand } from 'Store/Actions/commandActions';
+import { fetchTask } from 'Store/Actions/systemActions';
+import createCommandSelector from 'Store/Selectors/createCommandSelector';
+import createUISettingsSelector from 'Store/Selectors/createUISettingsSelector';
 import { isCommandExecuting } from 'Utilities/Command';
 import formatDate from 'Utilities/Date/formatDate';
 import formatDateTime from 'Utilities/Date/formatDateTime';
 import formatTimeSpan from 'Utilities/Date/formatTimeSpan';
-import translate from 'Utilities/String/translate';
-import styles from './ScheduledTaskRow.module.css';
+import styles from './ScheduledTaskRow.css';
 
 interface ScheduledTaskRowProps {
   id: number;
@@ -24,24 +27,29 @@ interface ScheduledTaskRowProps {
   nextExecution: string;
 }
 
-function ScheduledTaskRow({
-  taskName,
-  name,
-  interval,
-  lastExecution,
-  lastStartTime,
-  lastDuration,
-  nextExecution,
-}: ScheduledTaskRowProps) {
-  const executeCommand = useExecuteCommand();
+function ScheduledTaskRow(props: ScheduledTaskRowProps) {
+  const {
+    id,
+    taskName,
+    name,
+    interval,
+    lastExecution,
+    lastStartTime,
+    lastDuration,
+    nextExecution,
+  } = props;
+
+  const dispatch = useDispatch();
+
   const { showRelativeDates, longDateFormat, shortDateFormat, timeFormat } =
-    useUiSettingsValues();
-  const command = useCommand(taskName);
+    useSelector(createUISettingsSelector());
+  const command = useSelector(createCommandSelector(taskName));
+
   const [time, setTime] = useState(Date.now());
 
-  const runLabel = translate('RunTaskWithName', { name });
   const isQueued = !!(command && command.status === 'queued');
   const isExecuting = isCommandExecuting(command);
+  const wasExecuting = usePrevious(isExecuting);
   const isDisabled = interval === 0;
   const executeNow = !isDisabled && moment().isAfter(nextExecution);
   const hasNextExecutionTime = !isDisabled && !executeNow;
@@ -51,7 +59,7 @@ function ScheduledTaskRow({
     return moment
       .duration(interval, 'minutes')
       .humanize()
-      .replace(/^an?(?=\s)/, '1');
+      .replace(/an?(?=\s)/, '1');
   }, [interval]);
 
   const { lastExecutionTime, nextExecutionTime } = useMemo(() => {
@@ -80,12 +88,23 @@ function ScheduledTaskRow({
   ]);
 
   const handleExecutePress = useCallback(() => {
-    executeCommand({ name: taskName });
-  }, [taskName, executeCommand]);
+    dispatch(
+      executeCommand({
+        name: taskName,
+      })
+    );
+  }, [taskName, dispatch]);
+
+  useEffect(() => {
+    if (!isExecuting && wasExecuting) {
+      setTimeout(() => {
+        dispatch(fetchTask({ id }));
+      }, 1000);
+    }
+  }, [id, isExecuting, wasExecuting, dispatch]);
 
   useEffect(() => {
     const interval = setInterval(() => setTime(Date.now()), 1000);
-
     return () => {
       clearInterval(interval);
     };
@@ -140,8 +159,6 @@ function ScheduledTaskRow({
         <SpinnerIconButton
           name={icons.REFRESH}
           spinningName={icons.REFRESH}
-          title={runLabel}
-          aria-label={runLabel}
           isSpinning={isExecuting}
           onPress={handleExecutePress}
         />

@@ -1,7 +1,11 @@
+export enum RejectionType {
+  Permanent = 'permanent',
+  Temporary = 'temporary',
+}
+
 interface Rejection {
-  message: string;
   reason: string;
-  type: 'permanent' | 'temporary';
+  type: RejectionType;
 }
 
 export default Rejection;

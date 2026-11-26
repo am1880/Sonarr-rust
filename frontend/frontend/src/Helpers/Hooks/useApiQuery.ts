@@ -1,49 +1,56 @@
-import { UndefinedInitialDataOptions, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
-import fetchJson, {
-  ApiError,
-  FetchJsonOptions,
-} from 'Utilities/Fetch/fetchJson';
-import getQueryPath from 'Utilities/Fetch/getQueryPath';
-import getQueryString, { QueryParams } from 'Utilities/Fetch/getQueryString';
 
-export interface QueryOptions<T> extends FetchJsonOptions<unknown> {
-  queryParams?: QueryParams;
-  queryOptions?:
-    | Omit<
-        UndefinedInitialDataOptions<Readonly<T>, ApiError>,
-        'queryKey' | 'queryFn'
-      >
-    | undefined;
+interface QueryOptions {
+  url: string;
+  headers?: HeadersInit;
 }
 
-const useApiQuery = <T>(options: QueryOptions<T>) => {
-  const { queryKey, requestOptions } = useMemo(() => {
-    const { path: path, queryOptions, queryParams, ...otherOptions } = options;
+const absUrlRegex = /^(https?:)?\/\//i;
+const apiRoot = window.Sonarr.apiRoot;
+
+function isAbsolute(url: string) {
+  return absUrlRegex.test(url);
+}
+
+function getUrl(url: string) {
+  return apiRoot + url;
+}
+
+function useApiQuery<T>(options: QueryOptions) {
+  const { url, headers } = options;
+
+  const final = useMemo(() => {
+    if (isAbsolute(url)) {
+      return {
+        url,
+        headers,
+      };
+    }
 
     return {
-      queryKey: queryParams ? [path, queryParams] : [path],
-      requestOptions: {
-        ...otherOptions,
-        path: getQueryPath(path) + getQueryString(queryParams),
-        headers: {
-          ...options.headers,
-          'X-Api-Key': window.Sonarr.apiKey,
-          'X-Sonarr-Client': 'Sonarr',
-        },
+      url: getUrl(url),
+      headers: {
+        ...headers,
+        'X-Api-Key': window.Sonarr.apiKey,
       },
     };
-  }, [options]);
+  }, [url, headers]);
 
-  return {
-    queryKey,
-    ...useQuery({
-      ...options.queryOptions,
-      queryKey,
-      queryFn: async ({ signal }) =>
-        fetchJson<Readonly<T>, unknown>({ ...requestOptions, signal }),
-    }),
-  };
-};
+  return useQuery({
+    queryKey: [final.url],
+    queryFn: async () => {
+      const result = await fetch(final.url, {
+        headers: final.headers,
+      });
+
+      if (!result.ok) {
+        throw new Error('Failed to fetch');
+      }
+
+      return result.json() as T;
+    },
+  });
+}
 
 export default useApiQuery;

@@ -1,22 +1,20 @@
 import React from 'react';
 import Modal from 'Components/Modal/Modal';
-import DeleteSeriesModalContent, {
-  DeleteSeriesModalContentProps,
-} from './DeleteSeriesModalContent';
+import DeleteSeriesModalContent from './DeleteSeriesModalContent';
 
-interface DeleteSeriesModalProps extends DeleteSeriesModalContentProps {
+interface DeleteSeriesModalProps {
   isOpen: boolean;
+  seriesIds: number[];
+  onModalClose(): void;
 }
 
-function DeleteSeriesModal({
-  isOpen,
-  onDeletePress,
-  onModalClose,
-}: DeleteSeriesModalProps) {
+function DeleteSeriesModal(props: DeleteSeriesModalProps) {
+  const { isOpen, seriesIds, onModalClose } = props;
+
   return (
     <Modal isOpen={isOpen} onModalClose={onModalClose}>
       <DeleteSeriesModalContent
-        onDeletePress={onDeletePress}
+        seriesIds={seriesIds}
         onModalClose={onModalClose}
       />
     </Modal>

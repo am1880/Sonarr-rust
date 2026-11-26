@@ -1,18 +1,18 @@
-import React, { SyntheticEvent } from 'react';
-import { IconName } from 'Components/Icon';
+import { IconDefinition } from '@fortawesome/fontawesome-common-types';
+import React from 'react';
 import MenuItem from 'Components/Menu/MenuItem';
 import SpinnerIcon from 'Components/SpinnerIcon';
-import styles from './PageToolbarOverflowMenuItem.module.css';
+import styles from './PageToolbarOverflowMenuItem.css';
 
 interface PageToolbarOverflowMenuItemProps {
-  iconName: IconName;
-  spinningName?: IconName;
+  iconName: IconDefinition;
+  spinningName?: IconDefinition;
   isDisabled?: boolean;
   isSpinning?: boolean;
   showIndicator?: boolean;
   label: string;
   text?: string;
-  onPress?: (event: SyntheticEvent<Element, Event>) => void;
+  onPress: () => void;
 }
 
 function PageToolbarOverflowMenuItem(props: PageToolbarOverflowMenuItemProps) {

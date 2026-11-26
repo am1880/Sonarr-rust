@@ -1,9 +1,36 @@
-import React, { useCallback, useMemo } from 'react';
-import useIndexerFlags from 'Settings/Indexers/useIndexerFlags';
+import React, { useCallback } from 'react';
+import { useSelector } from 'react-redux';
+import { createSelector } from 'reselect';
+import AppState from 'App/State/AppState';
 import { EnhancedSelectInputChanged } from 'typings/inputs';
 import EnhancedSelectInput from './EnhancedSelectInput';
 
-export interface IndexerFlagsSelectInputProps {
+const selectIndexerFlagsValues = (selectedFlags: number) =>
+  createSelector(
+    (state: AppState) => state.settings.indexerFlags,
+    (indexerFlags) => {
+      const value = indexerFlags.items.reduce((acc: number[], { id }) => {
+        // eslint-disable-next-line no-bitwise
+        if ((selectedFlags & id) === id) {
+          acc.push(id);
+        }
+
+        return acc;
+      }, []);
+
+      const values = indexerFlags.items.map(({ id, name }) => ({
+        key: id,
+        value: name,
+      }));
+
+      return {
+        value,
+        values,
+      };
+    }
+  );
+
+interface IndexerFlagsSelectInputProps {
   name: string;
   indexerFlags: number;
   onChange(payload: EnhancedSelectInputChanged<number>): void;
@@ -15,29 +42,7 @@ function IndexerFlagsSelectInput({
   onChange,
   ...otherProps
 }: IndexerFlagsSelectInputProps) {
-  const { data: allIndexerFlags } = useIndexerFlags();
-
-  const value = useMemo(
-    () =>
-      allIndexerFlags.reduce((acc: number[], { id }) => {
-        // eslint-disable-next-line no-bitwise
-        if ((indexerFlags & id) === id) {
-          acc.push(id);
-        }
-
-        return acc;
-      }, []),
-    [allIndexerFlags, indexerFlags]
-  );
-
-  const values = useMemo(
-    () =>
-      allIndexerFlags.map(({ id, name }) => ({
-        key: id,
-        value: name,
-      })),
-    [allIndexerFlags]
-  );
+  const { value, values } = useSelector(selectIndexerFlagsValues(indexerFlags));
 
   const handleChange = useCallback(
     (change: EnhancedSelectInputChanged<number[]>) => {

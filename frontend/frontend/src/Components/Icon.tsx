@@ -1,52 +1,54 @@
+import {
+  FontAwesomeIcon,
+  FontAwesomeIconProps,
+} from '@fortawesome/react-fontawesome';
 import classNames from 'classnames';
-import { LucideIcon, LucideProps } from 'lucide-react';
-import React from 'react';
+import React, { ComponentProps } from 'react';
 import { kinds } from 'Helpers/Props';
 import { Kind } from 'Helpers/Props/kinds';
-import styles from './Icon.module.css';
+import styles from './Icon.css';
 
-export type IconName = LucideIcon;
-export type IconKind = Extract<Kind, keyof typeof styles>;
-
-export interface IconProps {
-  titleWrapperClassName?: string;
-  className?: string;
-  name: IconName;
-  kind?: IconKind;
+export interface IconProps
+  extends Omit<
+    FontAwesomeIconProps,
+    'icon' | 'spin' | 'name' | 'title' | 'size'
+  > {
+  containerClassName?: ComponentProps<'span'>['className'];
+  name: FontAwesomeIconProps['icon'];
+  kind?: Extract<Kind, keyof typeof styles>;
   size?: number;
+  isSpinning?: FontAwesomeIconProps['spin'];
   title?: string | (() => string) | null;
-  isSpinning?: boolean;
-  filled?: boolean;
 }
 
 export default function Icon({
-  titleWrapperClassName,
+  containerClassName,
   className,
-  name: IconComponent,
+  name,
   kind = kinds.DEFAULT,
   size = 14,
   title,
   isSpinning = false,
-  filled = false,
+  fixedWidth = false,
+  ...otherProps
 }: IconProps) {
-  const iconProps: LucideProps = {
-    className: classNames(
-      styles.icon,
-      className,
-      styles[kind],
-      isSpinning && styles.spinning
-    ),
-    size,
-    strokeWidth: 2,
-    fill: filled ? 'currentColor' : 'none',
-  };
-
-  const icon = <IconComponent {...iconProps} />;
+  const icon = (
+    <FontAwesomeIcon
+      className={classNames(className, styles[kind])}
+      icon={name}
+      spin={isSpinning}
+      fixedWidth={fixedWidth}
+      style={{
+        fontSize: `${size}px`,
+      }}
+      {...otherProps}
+    />
+  );
 
   if (title) {
     return (
       <span
-        className={titleWrapperClassName}
+        className={containerClassName}
         title={typeof title === 'function' ? title() : title}
       >
         {icon}

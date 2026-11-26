@@ -1,25 +1,24 @@
 import classNames from 'classnames';
-import moment from 'moment-timezone';
+import moment from 'moment';
 import React, { useCallback, useState } from 'react';
-import { useQueueItemForEpisode } from 'Activity/Queue/Details/QueueDetailsProvider';
-import { useCalendarOptions } from 'Calendar/calendarOptionsStore';
+import { useSelector } from 'react-redux';
+import AppState from 'App/State/AppState';
 import getStatusStyle from 'Calendar/getStatusStyle';
 import Icon from 'Components/Icon';
 import Link from 'Components/Link/Link';
 import EpisodeDetailsModal from 'Episode/EpisodeDetailsModal';
 import episodeEntities from 'Episode/episodeEntities';
 import getFinaleTypeName from 'Episode/getFinaleTypeName';
-import { useEpisodeFile } from 'EpisodeFile/EpisodeFileProvider';
+import useEpisodeFile from 'EpisodeFile/useEpisodeFile';
 import { icons, kinds } from 'Helpers/Props';
-import { useSingleSeries } from 'Series/useSeries';
-import { useUiSettingsValues } from 'Settings/UI/useUiSettings';
-import formatDateTime from 'Utilities/Date/formatDateTime';
+import useSeries from 'Series/useSeries';
+import { createQueueItemSelectorForHook } from 'Store/Selectors/createQueueItemSelector';
+import createUISettingsSelector from 'Store/Selectors/createUISettingsSelector';
 import formatTime from 'Utilities/Date/formatTime';
 import padNumber from 'Utilities/Number/padNumber';
 import translate from 'Utilities/String/translate';
 import CalendarEventQueueDetails from './CalendarEventQueueDetails';
-import getCalendarStatusLabel from './getCalendarStatusLabel';
-import styles from './CalendarEvent.module.css';
+import styles from './CalendarEvent.css';
 
 interface CalendarEventProps {
   id: number;
@@ -57,11 +56,13 @@ function CalendarEvent(props: CalendarEventProps) {
     onEventModalOpenToggle,
   } = props;
 
-  const series = useSingleSeries(seriesId);
+  const series = useSeries(seriesId);
   const episodeFile = useEpisodeFile(episodeFileId);
-  const queueItem = useQueueItemForEpisode(id);
+  const queueItem = useSelector(createQueueItemSelectorForHook(id));
 
-  const { longDateFormat, timeFormat } = useUiSettingsValues();
+  const { timeFormat, enableColorImpairedMode } = useSelector(
+    createUISettingsSelector()
+  );
 
   const {
     showEpisodeInformation,
@@ -69,7 +70,7 @@ function CalendarEvent(props: CalendarEventProps) {
     showSpecialIcon,
     showCutoffUnmetIcon,
     fullColorEvents,
-  } = useCalendarOptions();
+  } = useSelector((state: AppState) => state.calendar.options);
 
   const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
 
@@ -100,27 +101,17 @@ function CalendarEvent(props: CalendarEventProps) {
   );
   const missingAbsoluteNumber =
     series.seriesType === 'anime' && seasonNumber > 0 && !absoluteEpisodeNumber;
-  const eventLabel = translate('CalendarOpenEpisodeDetails', {
-    series: series.title,
-    episode: `${seasonNumber}x${padNumber(episodeNumber, 2)}`,
-    title,
-    airDate: formatDateTime(airDateUtc, longDateFormat, timeFormat),
-    status: getCalendarStatusLabel(statusStyle),
-  });
 
   return (
     <div
       className={classNames(
         styles.event,
         styles[statusStyle],
+        enableColorImpairedMode && 'colorImpaired',
         fullColorEvents && 'fullColor'
       )}
     >
-      <Link
-        className={styles.underlay}
-        aria-label={eventLabel}
-        onPress={handlePress}
-      />
+      <Link className={styles.underlay} onPress={handlePress} />
 
       <div className={styles.overlay}>
         <div className={styles.info}>
@@ -136,7 +127,6 @@ function CalendarEvent(props: CalendarEventProps) {
               <Icon
                 className={styles.statusIcon}
                 name={icons.WARNING}
-                kind={kinds.WARNING}
                 title={translate('EpisodeMissingAbsoluteNumber')}
               />
             ) : null}
@@ -145,7 +135,6 @@ function CalendarEvent(props: CalendarEventProps) {
               <Icon
                 className={styles.statusIcon}
                 name={icons.WARNING}
-                kind={kinds.WARNING}
                 title={translate('SceneNumberNotVerified')}
               />
             ) : null}
@@ -169,7 +158,7 @@ function CalendarEvent(props: CalendarEventProps) {
             episodeFile.qualityCutoffNotMet ? (
               <Icon
                 className={styles.statusIcon}
-                name={icons.CUTOFF_NOT_MET}
+                name={icons.EPISODE_FILE}
                 kind={kinds.WARNING}
                 title={translate('QualityCutoffNotMet')}
               />
@@ -204,7 +193,7 @@ function CalendarEvent(props: CalendarEventProps) {
             {showSpecialIcon && (episodeNumber === 0 || seasonNumber === 0) ? (
               <Icon
                 className={styles.statusIcon}
-                name={icons.SPECIAL}
+                name={icons.INFO}
                 kind={kinds.PINK}
                 title={translate('Special')}
               />
@@ -241,6 +230,7 @@ function CalendarEvent(props: CalendarEventProps) {
         episodeEntity={episodeEntities.CALENDAR}
         seriesId={series.id}
         episodeTitle={title}
+        showOpenSeriesButton={true}
         onModalClose={handleDetailsModalClose}
       />
     </div>

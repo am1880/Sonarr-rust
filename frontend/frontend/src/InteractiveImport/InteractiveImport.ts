@@ -4,7 +4,7 @@ import ReleaseType from 'InteractiveImport/ReleaseType';
 import Language from 'Language/Language';
 import { QualityModel } from 'Quality/Quality';
 import Series from 'Series/Series';
-import { CustomFormat } from 'Settings/CustomFormats/CustomFormats/useCustomFormats';
+import CustomFormat from 'typings/CustomFormat';
 import Rejection from 'typings/Rejection';
 
 export interface InteractiveImportCommandOptions {
@@ -39,7 +39,6 @@ interface InteractiveImport extends ModelBase {
   releaseType: ReleaseType;
   rejections: Rejection[];
   episodeFileId?: number;
-  downloadId?: string;
 }
 
 export default InteractiveImport;

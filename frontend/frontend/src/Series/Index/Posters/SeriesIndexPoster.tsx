@@ -1,28 +1,28 @@
 import classNames from 'classnames';
 import React, { useCallback, useState } from 'react';
-import CommandNames from 'Commands/CommandNames';
-import { useExecuteCommand } from 'Commands/useCommands';
+import { useDispatch, useSelector } from 'react-redux';
+import { REFRESH_SERIES, SERIES_SEARCH } from 'Commands/commandNames';
+import Label from 'Components/Label';
+import IconButton from 'Components/Link/IconButton';
 import Link from 'Components/Link/Link';
+import SpinnerIconButton from 'Components/Link/SpinnerIconButton';
+import TagListConnector from 'Components/TagListConnector';
+import { icons } from 'Helpers/Props';
 import DeleteSeriesModal from 'Series/Delete/DeleteSeriesModal';
 import EditSeriesModal from 'Series/Edit/EditSeriesModal';
 import SeriesIndexProgressBar from 'Series/Index/ProgressBar/SeriesIndexProgressBar';
 import SeriesIndexPosterSelect from 'Series/Index/Select/SeriesIndexPosterSelect';
-import SeriesIndexActions from 'Series/Index/SeriesIndexActions';
-import SeriesIndexTags from 'Series/Index/SeriesIndexTags';
-import { SeriesStatus, Statistics } from 'Series/Series';
-import {
-  ShowStatusMode,
-  useSeriesPosterOptions,
-} from 'Series/seriesOptionsStore';
+import { Statistics } from 'Series/Series';
 import SeriesPoster from 'Series/SeriesPoster';
-import { useUiSettingsValues } from 'Settings/UI/useUiSettings';
+import { executeCommand } from 'Store/Actions/commandActions';
+import createUISettingsSelector from 'Store/Selectors/createUISettingsSelector';
 import formatDateTime from 'Utilities/Date/formatDateTime';
 import getRelativeDate from 'Utilities/Date/getRelativeDate';
-import getSeriesPath from 'Utilities/Series/getSeriesPath';
 import translate from 'Utilities/String/translate';
-import useSeriesIndexItem from '../useSeriesIndexItem';
+import createSeriesIndexItemSelector from '../createSeriesIndexItemSelector';
+import selectPosterOptions from './selectPosterOptions';
 import SeriesIndexPosterInfo from './SeriesIndexPosterInfo';
-import styles from './SeriesIndexPoster.module.css';
+import styles from './SeriesIndexPoster.css';
 
 interface SeriesIndexPosterProps {
   seriesId: number;
@@ -32,31 +32,11 @@ interface SeriesIndexPosterProps {
   posterHeight: number;
 }
 
-function getStatusBadge(status: SeriesStatus, showStatuses: ShowStatusMode[]) {
-  if (status === 'deleted' && showStatuses.includes('deleted')) {
-    return { label: translate('Deleted'), statusClass: styles.deleted };
-  }
-
-  if (status === 'continuing' && showStatuses.includes('continuing')) {
-    return { label: translate('Continuing'), statusClass: styles.continuing };
-  }
-
-  if (status === 'upcoming' && showStatuses.includes('upcoming')) {
-    return { label: translate('Upcoming'), statusClass: styles.upcoming };
-  }
-
-  if (status === 'ended' && showStatuses.includes('ended')) {
-    return { label: translate('Ended'), statusClass: styles.ended };
-  }
-
-  return null;
-}
-
 function SeriesIndexPoster(props: SeriesIndexPosterProps) {
   const { seriesId, sortKey, isSelectMode, posterWidth, posterHeight } = props;
 
   const { series, qualityProfile, isRefreshingSeries, isSearchingSeries } =
-    useSeriesIndexItem(seriesId);
+    useSelector(createSeriesIndexItemSelector(props.seriesId));
 
   const {
     detailedProgressBar,
@@ -65,30 +45,57 @@ function SeriesIndexPoster(props: SeriesIndexPosterProps) {
     showQualityProfile,
     showTags,
     showSearchAction,
-    showStatuses,
-  } = useSeriesPosterOptions();
+  } = useSelector(selectPosterOptions);
 
   const { showRelativeDates, shortDateFormat, longDateFormat, timeFormat } =
-    useUiSettingsValues();
+    useSelector(createUISettingsSelector());
 
-  const executeCommand = useExecuteCommand();
+  const {
+    title,
+    monitored,
+    status,
+    path,
+    titleSlug,
+    originalLanguage,
+    network,
+    nextAiring,
+    previousAiring,
+    added,
+    statistics = {} as Statistics,
+    images,
+    tags,
+  } = series;
+
+  const {
+    seasonCount = 0,
+    episodeCount = 0,
+    episodeFileCount = 0,
+    totalEpisodeCount = 0,
+    sizeOnDisk = 0,
+  } = statistics;
+
+  const dispatch = useDispatch();
   const [hasPosterError, setHasPosterError] = useState(false);
   const [isEditSeriesModalOpen, setIsEditSeriesModalOpen] = useState(false);
   const [isDeleteSeriesModalOpen, setIsDeleteSeriesModalOpen] = useState(false);
 
   const onRefreshPress = useCallback(() => {
-    executeCommand({
-      name: CommandNames.RefreshSeries,
-      seriesIds: [seriesId],
-    });
-  }, [seriesId, executeCommand]);
+    dispatch(
+      executeCommand({
+        name: REFRESH_SERIES,
+        seriesId,
+      })
+    );
+  }, [seriesId, dispatch]);
 
   const onSearchPress = useCallback(() => {
-    executeCommand({
-      name: CommandNames.SeriesSearch,
-      seriesId,
-    });
-  }, [seriesId, executeCommand]);
+    dispatch(
+      executeCommand({
+        name: SERIES_SEARCH,
+        seriesId,
+      })
+    );
+  }, [seriesId, dispatch]);
 
   const onPosterLoadError = useCallback(() => {
     setHasPosterError(true);
@@ -115,77 +122,57 @@ function SeriesIndexPoster(props: SeriesIndexPosterProps) {
     setIsDeleteSeriesModalOpen(false);
   }, [setIsDeleteSeriesModalOpen]);
 
-  if (!series) {
-    return null;
-  }
-
-  const {
-    title,
-    monitored,
-    status,
-    path,
-    titleSlug,
-    originalCountry,
-    originalLanguage,
-    network,
-    nextAiring,
-    previousAiring,
-    added,
-    statistics = {} as Statistics,
-    images,
-    ratings,
-    tags,
-  } = series;
-
-  const {
-    seasonCount = 0,
-    episodeCount = 0,
-    episodeFileCount = 0,
-    totalEpisodeCount = 0,
-    sizeOnDisk = 0,
-  } = statistics;
-
-  const link = getSeriesPath({ id: seriesId, titleSlug });
+  const link = `/series/${titleSlug}`;
 
   const elementStyle = {
     width: `${posterWidth}px`,
     height: `${posterHeight}px`,
   };
 
-  const statusBadge = getStatusBadge(status, showStatuses);
-
-  const monitoredLabel = monitored
-    ? translate('Monitored')
-    : translate('Unmonitored');
-
   return (
     <div className={styles.content}>
       <div className={styles.posterContainer} title={title}>
-        {isSelectMode ? (
-          <SeriesIndexPosterSelect seriesId={seriesId} titleSlug={titleSlug} />
+        {isSelectMode ? <SeriesIndexPosterSelect seriesId={seriesId} /> : null}
+
+        <Label className={styles.controls}>
+          <SpinnerIconButton
+            className={styles.action}
+            name={icons.REFRESH}
+            title={translate('RefreshSeries')}
+            isSpinning={isRefreshingSeries}
+            onPress={onRefreshPress}
+          />
+
+          {showSearchAction ? (
+            <SpinnerIconButton
+              className={styles.action}
+              name={icons.SEARCH}
+              title={translate('SearchForMonitoredEpisodes')}
+              isSpinning={isSearchingSeries}
+              onPress={onSearchPress}
+            />
+          ) : null}
+
+          <IconButton
+            className={styles.action}
+            name={icons.EDIT}
+            title={translate('EditSeries')}
+            onPress={onEditSeriesPress}
+          />
+        </Label>
+
+        {status === 'ended' ? (
+          <div
+            className={classNames(styles.status, styles.ended)}
+            title={translate('Ended')}
+          />
         ) : null}
 
-        <div className={styles.controls}>
-          <SeriesIndexActions
-            title={title}
-            className={styles.action}
-            showSearchAction={showSearchAction}
-            isRefreshingSeries={isRefreshingSeries}
-            isSearchingSeries={isSearchingSeries}
-            tabIndex={-1}
-            onRefreshPress={onRefreshPress}
-            onSearchPress={onSearchPress}
-            onEditSeriesPress={onEditSeriesPress}
-          />
-        </div>
-
-        {statusBadge ? (
+        {status === 'deleted' ? (
           <div
-            className={classNames(styles.status, statusBadge.statusClass)}
-            title={statusBadge.label}
-          >
-            <span className={styles.statusLabel}>{statusBadge.label}</span>
-          </div>
+            className={classNames(styles.status, styles.deleted)}
+            title={translate('Deleted')}
+          />
         ) : null}
 
         <Link className={styles.link} style={elementStyle} to={link}>
@@ -195,7 +182,6 @@ function SeriesIndexPoster(props: SeriesIndexPosterProps) {
             size={250}
             lazy={false}
             overflow={true}
-            title={title}
             onError={onPosterLoadError}
             onLoad={onPosterLoad}
           />
@@ -224,16 +210,15 @@ function SeriesIndexPoster(props: SeriesIndexPosterProps) {
         </div>
       ) : null}
 
-      {showMonitored || (showQualityProfile && !!qualityProfile?.name) ? (
-        <div className={styles.meta}>
-          {showMonitored ? monitoredLabel : null}
+      {showMonitored ? (
+        <div className={styles.title}>
+          {monitored ? translate('Monitored') : translate('Unmonitored')}
+        </div>
+      ) : null}
 
-          {showMonitored && showQualityProfile && !!qualityProfile?.name ? (
-            <span className={styles.metaSep}> · </span>
-          ) : null}
-          {showQualityProfile && !!qualityProfile?.name
-            ? qualityProfile.name
-            : null}
+      {showQualityProfile && !!qualityProfile?.name ? (
+        <div className={styles.title} title={translate('QualityProfile')}>
+          {qualityProfile.name}
         </div>
       ) : null}
 
@@ -258,12 +243,13 @@ function SeriesIndexPoster(props: SeriesIndexPosterProps) {
 
       {showTags && tags.length ? (
         <div className={styles.tags}>
-          <SeriesIndexTags tags={tags} />
+          <div className={styles.tagsList}>
+            <TagListConnector tags={tags} />
+          </div>
         </div>
       ) : null}
 
       <SeriesIndexPosterInfo
-        originalCountry={originalCountry}
         originalLanguage={originalLanguage}
         network={network}
         previousAiring={previousAiring}
@@ -280,7 +266,6 @@ function SeriesIndexPoster(props: SeriesIndexPosterProps) {
         timeFormat={timeFormat}
         tags={tags}
         showTags={showTags}
-        ratings={ratings}
       />
 
       <EditSeriesModal

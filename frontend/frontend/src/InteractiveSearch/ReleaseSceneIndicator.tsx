@@ -6,23 +6,21 @@ import DescriptionListItem from 'Components/DescriptionList/DescriptionListItem'
 import Icon from 'Components/Icon';
 import Popover from 'Components/Tooltip/Popover';
 import { icons, tooltipPositions } from 'Helpers/Props';
-import formatSeasonNumbers from 'Season/formatSeasonNumbers';
 import translate from 'Utilities/String/translate';
-import styles from './ReleaseSceneIndicator.module.css';
+import styles from './ReleaseSceneIndicator.css';
 
 function formatReleaseNumber(
-  seasonNumbers: number[],
+  seasonNumber: number | undefined,
   episodeNumbers: number[] | undefined,
   absoluteEpisodeNumbers: number[] | undefined
 ) {
   if (episodeNumbers && episodeNumbers.length) {
     if (episodeNumbers.length > 1) {
-      return `${seasonNumbers[0]}x${episodeNumbers[0]}-${
+      return `${seasonNumber}x${episodeNumbers[0]}-${
         episodeNumbers[episodeNumbers.length - 1]
       }`;
     }
-
-    return `${seasonNumbers[0]}x${episodeNumbers[0]}`;
+    return `${seasonNumber}x${episodeNumbers[0]}`;
   }
 
   if (absoluteEpisodeNumbers && absoluteEpisodeNumbers.length) {
@@ -31,16 +29,11 @@ function formatReleaseNumber(
         absoluteEpisodeNumbers[absoluteEpisodeNumbers.length - 1]
       }`;
     }
-
     return absoluteEpisodeNumbers[0];
   }
 
-  if (seasonNumbers.length > 1) {
-    return formatSeasonNumbers(seasonNumbers);
-  }
-
-  if (seasonNumbers.length === 1) {
-    return translate('SeasonNumberToken', { seasonNumber: seasonNumbers[0] });
+  if (seasonNumber !== undefined) {
+    return translate('SeasonNumberToken', { seasonNumber });
   }
 
   return null;
@@ -48,10 +41,10 @@ function formatReleaseNumber(
 
 interface ReleaseSceneIndicatorProps {
   className: string;
-  seasonNumbers: number[];
+  seasonNumber?: number;
   episodeNumbers?: number[];
   absoluteEpisodeNumbers?: number[];
-  sceneSeasonNumbers: number[];
+  sceneSeasonNumber?: number;
   sceneEpisodeNumbers?: number[];
   sceneAbsoluteEpisodeNumbers?: number[];
   sceneMapping?: {
@@ -66,10 +59,10 @@ interface ReleaseSceneIndicatorProps {
 function ReleaseSceneIndicator(props: ReleaseSceneIndicatorProps) {
   const {
     className,
-    seasonNumbers,
+    seasonNumber,
     episodeNumbers,
     absoluteEpisodeNumbers,
-    sceneSeasonNumbers,
+    sceneSeasonNumber,
     sceneEpisodeNumbers,
     sceneAbsoluteEpisodeNumbers,
     sceneMapping = {},
@@ -83,7 +76,8 @@ function ReleaseSceneIndicator(props: ReleaseSceneIndicatorProps) {
     return null;
   }
 
-  let mappingDifferent = !_.isEqual(sceneSeasonNumbers, seasonNumbers);
+  let mappingDifferent =
+    sceneSeasonNumber !== undefined && seasonNumber !== sceneSeasonNumber;
 
   if (sceneEpisodeNumbers !== undefined) {
     mappingDifferent =
@@ -99,12 +93,12 @@ function ReleaseSceneIndicator(props: ReleaseSceneIndicatorProps) {
   }
 
   const releaseNumber = formatReleaseNumber(
-    sceneSeasonNumbers,
+    sceneSeasonNumber,
     sceneEpisodeNumbers,
     sceneAbsoluteEpisodeNumbers
   );
   const mappedNumber = formatReleaseNumber(
-    seasonNumbers,
+    seasonNumber,
     episodeNumbers,
     absoluteEpisodeNumbers
   );
@@ -131,7 +125,6 @@ function ReleaseSceneIndicator(props: ReleaseSceneIndicatorProps) {
         {translate('ReleaseSceneIndicatorUnknownMessage')}
       </div>
     );
-
     if (sceneOrigin === 'unknown') {
       messages.push(
         <div key="origin">
@@ -153,7 +146,6 @@ function ReleaseSceneIndicator(props: ReleaseSceneIndicatorProps) {
     if (!isMixed && !isUnknown) {
       level = styles.levelNotRequested;
     }
-
     if (mappedNumber) {
       messages.push(
         <div key="not-requested">

@@ -1,26 +1,27 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { useSelect } from 'App/Select/SelectContext';
-import CommandNames from 'Commands/CommandNames';
-import { useCommandExecuting } from 'Commands/useCommands';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { createSelector } from 'reselect';
+import { useSelect } from 'App/SelectContext';
+import AppState from 'App/State/AppState';
+import { RENAME_SERIES } from 'Commands/commandNames';
 import SpinnerButton from 'Components/Link/SpinnerButton';
 import PageContentFooter from 'Components/Page/PageContentFooter';
 import usePrevious from 'Helpers/Hooks/usePrevious';
 import { kinds } from 'Helpers/Props';
-import Series from 'Series/Series';
+import { fetchRootFolders } from 'Store/Actions/rootFolderActions';
 import {
-  useBulkDeleteSeries,
-  useSaveSeriesEditor,
-  useUpdateSeriesMonitor,
-} from 'Series/useSeries';
+  saveSeriesEditor,
+  updateSeriesMonitor,
+} from 'Store/Actions/seriesActions';
+import createCommandExecutingSelector from 'Store/Selectors/createCommandExecutingSelector';
 import translate from 'Utilities/String/translate';
+import getSelectedIds from 'Utilities/Table/getSelectedIds';
 import DeleteSeriesModal from './Delete/DeleteSeriesModal';
-import { DeleteSeriesPayload } from './Delete/DeleteSeriesModalContent';
-import DeleteSeriesFilesModal from './Delete/Files/DeleteSeriesFilesModal';
 import EditSeriesModal from './Edit/EditSeriesModal';
 import OrganizeSeriesModal from './Organize/OrganizeSeriesModal';
 import ChangeMonitoringModal from './SeasonPass/ChangeMonitoringModal';
 import TagsModal from './Tags/TagsModal';
-import styles from './SeriesIndexSelectFooter.module.css';
+import styles from './SeriesIndexSelectFooter.css';
 
 interface SavePayload {
   monitored?: boolean;
@@ -31,34 +32,47 @@ interface SavePayload {
   moveFiles?: boolean;
 }
 
+const seriesEditorSelector = createSelector(
+  (state: AppState) => state.series,
+  (series) => {
+    const { isSaving, isDeleting, deleteError } = series;
+
+    return {
+      isSaving,
+      isDeleting,
+      deleteError,
+    };
+  }
+);
+
 function SeriesIndexSelectFooter() {
-  const { saveSeriesEditor, isSavingSeriesEditor } = useSaveSeriesEditor();
-  const { updateSeriesMonitor, isUpdatingSeriesMonitor } =
-    useUpdateSeriesMonitor();
-  const { bulkDeleteSeries, isBulkDeleting, bulkDeleteError } =
-    useBulkDeleteSeries();
-  const isDeleteFilesCommandExecuting = useCommandExecuting(
-    CommandNames.DeleteSeriesFiles
+  const { isSaving, isDeleting, deleteError } =
+    useSelector(seriesEditorSelector);
+
+  const isOrganizingSeries = useSelector(
+    createCommandExecutingSelector(RENAME_SERIES)
   );
 
-  const isOrganizingSeries = useCommandExecuting(CommandNames.RenameSeries);
-
-  const isSaving = isSavingSeriesEditor || isUpdatingSeriesMonitor;
-  const isDeleting = isBulkDeleting;
-  const deleteError = bulkDeleteError;
+  const dispatch = useDispatch();
 
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isOrganizeModalOpen, setIsOrganizeModalOpen] = useState(false);
   const [isTagsModalOpen, setIsTagsModalOpen] = useState(false);
   const [isMonitoringModalOpen, setIsMonitoringModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-  const [isDeleteFilesModalOpen, setIsDeleteFilesModalOpen] = useState(false);
   const [isSavingSeries, setIsSavingSeries] = useState(false);
   const [isSavingTags, setIsSavingTags] = useState(false);
   const [isSavingMonitoring, setIsSavingMonitoring] = useState(false);
   const previousIsDeleting = usePrevious(isDeleting);
-  const { selectedCount, unselectAll, useSelectedIds } = useSelect<Series>();
-  const seriesIds = useSelectedIds();
+
+  const [selectState, selectDispatch] = useSelect();
+  const { selectedState } = selectState;
+
+  const seriesIds = useMemo(() => {
+    return getSelectedIds(selectedState);
+  }, [selectedState]);
+
+  const selectedCount = seriesIds.length;
 
   const onEditPress = useCallback(() => {
     setIsEditModalOpen(true);
@@ -73,12 +87,14 @@ function SeriesIndexSelectFooter() {
       setIsSavingSeries(true);
       setIsEditModalOpen(false);
 
-      saveSeriesEditor({
-        ...payload,
-        seriesIds,
-      });
+      dispatch(
+        saveSeriesEditor({
+          ...payload,
+          seriesIds,
+        })
+      );
     },
-    [seriesIds, saveSeriesEditor]
+    [seriesIds, dispatch]
   );
 
   const onOrganizePress = useCallback(() => {
@@ -102,13 +118,15 @@ function SeriesIndexSelectFooter() {
       setIsSavingTags(true);
       setIsTagsModalOpen(false);
 
-      saveSeriesEditor({
-        seriesIds,
-        tags,
-        applyTags,
-      });
+      dispatch(
+        saveSeriesEditor({
+          seriesIds,
+          tags,
+          applyTags,
+        })
+      );
     },
-    [seriesIds, saveSeriesEditor]
+    [seriesIds, dispatch]
   );
 
   const onMonitoringPress = useCallback(() => {
@@ -124,12 +142,14 @@ function SeriesIndexSelectFooter() {
       setIsSavingMonitoring(true);
       setIsMonitoringModalOpen(false);
 
-      updateSeriesMonitor({
-        series: seriesIds.map((id) => ({ id })),
-        monitoringOptions: { monitor },
-      });
+      dispatch(
+        updateSeriesMonitor({
+          seriesIds,
+          monitor,
+        })
+      );
     },
-    [seriesIds, updateSeriesMonitor]
+    [seriesIds, dispatch]
   );
 
   const onDeletePress = useCallback(() => {
@@ -138,26 +158,6 @@ function SeriesIndexSelectFooter() {
 
   const onDeleteModalClose = useCallback(() => {
     setIsDeleteModalOpen(false);
-  }, []);
-
-  const onDeleteSeriesPress = useCallback(
-    (payload: DeleteSeriesPayload) => {
-      setIsDeleteModalOpen(false);
-
-      bulkDeleteSeries({
-        ...payload,
-        seriesIds,
-      });
-    },
-    [seriesIds, bulkDeleteSeries]
-  );
-
-  const onDeleteFilesPress = useCallback(() => {
-    setIsDeleteFilesModalOpen(true);
-  }, []);
-
-  const onDeleteFilesModalClose = useCallback(() => {
-    setIsDeleteFilesModalOpen(false);
   }, []);
 
   useEffect(() => {
@@ -170,9 +170,13 @@ function SeriesIndexSelectFooter() {
 
   useEffect(() => {
     if (previousIsDeleting && !isDeleting && !deleteError) {
-      unselectAll();
+      selectDispatch({ type: 'unselectAll' });
     }
-  }, [previousIsDeleting, isDeleting, deleteError, unselectAll]);
+  }, [previousIsDeleting, isDeleting, deleteError, selectDispatch]);
+
+  useEffect(() => {
+    dispatch(fetchRootFolders());
+  }, [dispatch]);
 
   const anySelected = selectedCount > 0;
 
@@ -223,15 +227,6 @@ function SeriesIndexSelectFooter() {
           >
             {translate('Delete')}
           </SpinnerButton>
-
-          <SpinnerButton
-            kind={kinds.DANGER}
-            isSpinning={isDeleteFilesCommandExecuting}
-            isDisabled={!anySelected || isDeleteFilesCommandExecuting}
-            onPress={onDeleteFilesPress}
-          >
-            {translate('DeleteFiles')}
-          </SpinnerButton>
         </div>
       </div>
 
@@ -241,36 +236,35 @@ function SeriesIndexSelectFooter() {
 
       <EditSeriesModal
         isOpen={isEditModalOpen}
+        seriesIds={seriesIds}
         onSavePress={onSavePress}
         onModalClose={onEditModalClose}
       />
 
       <TagsModal
         isOpen={isTagsModalOpen}
+        seriesIds={seriesIds}
         onApplyTagsPress={onApplyTagsPress}
         onModalClose={onTagsModalClose}
       />
 
       <ChangeMonitoringModal
         isOpen={isMonitoringModalOpen}
+        seriesIds={seriesIds}
         onSavePress={onMonitoringSavePress}
         onModalClose={onMonitoringClose}
       />
 
       <OrganizeSeriesModal
         isOpen={isOrganizeModalOpen}
+        seriesIds={seriesIds}
         onModalClose={onOrganizeModalClose}
       />
 
       <DeleteSeriesModal
         isOpen={isDeleteModalOpen}
-        onDeletePress={onDeleteSeriesPress}
+        seriesIds={seriesIds}
         onModalClose={onDeleteModalClose}
-      />
-
-      <DeleteSeriesFilesModal
-        isOpen={isDeleteFilesModalOpen}
-        onModalClose={onDeleteFilesModalClose}
       />
     </PageContentFooter>
   );

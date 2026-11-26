@@ -1,23 +1,20 @@
 import React, { useCallback } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
 import Form from 'Components/Form/Form';
-import FormInput from 'Components/Form/FormInput';
-import FormInputHelpText from 'Components/Form/FormInputHelpText';
+import FormGroup from 'Components/Form/FormGroup';
+import FormInputGroup from 'Components/Form/FormInputGroup';
 import FormLabel from 'Components/Form/FormLabel';
-import FormRow from 'Components/Form/FormRow';
-import { EnhancedSelectInputValue } from 'Components/Form/Select/EnhancedSelectInput';
 import Button from 'Components/Link/Button';
 import ModalBody from 'Components/Modal/ModalBody';
 import ModalContent from 'Components/Modal/ModalContent';
 import ModalFooter from 'Components/Modal/ModalFooter';
 import ModalHeader from 'Components/Modal/ModalHeader';
 import { inputTypes } from 'Helpers/Props';
-import {
-  setSeriesPosterOptions,
-  useSeriesPosterOptions,
-} from 'Series/seriesOptionsStore';
+import selectPosterOptions from 'Series/Index/Posters/selectPosterOptions';
+import { setSeriesPosterOption } from 'Store/Actions/seriesIndexActions';
 import translate from 'Utilities/String/translate';
 
-const posterSizeOptions: EnhancedSelectInputValue<string>[] = [
+const posterSizeOptions = [
   {
     key: 'small',
     get value() {
@@ -38,40 +35,17 @@ const posterSizeOptions: EnhancedSelectInputValue<string>[] = [
   },
 ];
 
-const showStatusOptions: EnhancedSelectInputValue<string>[] = [
-  {
-    key: 'deleted',
-    get value() {
-      return translate('Deleted');
-    },
-  },
-  {
-    key: 'continuing',
-    get value() {
-      return translate('Continuing');
-    },
-  },
-  {
-    key: 'upcoming',
-    get value() {
-      return translate('Upcoming');
-    },
-  },
-  {
-    key: 'ended',
-    get value() {
-      return translate('Ended');
-    },
-  },
-];
-
 interface SeriesIndexPosterOptionsModalContentProps {
   onModalClose(...args: unknown[]): unknown;
 }
 
-function SeriesIndexPosterOptionsModalContent({
-  onModalClose,
-}: SeriesIndexPosterOptionsModalContentProps) {
+function SeriesIndexPosterOptionsModalContent(
+  props: SeriesIndexPosterOptionsModalContentProps
+) {
+  const { onModalClose } = props;
+
+  const posterOptions = useSelector(selectPosterOptions);
+
   const {
     detailedProgressBar,
     size,
@@ -80,114 +54,109 @@ function SeriesIndexPosterOptionsModalContent({
     showQualityProfile,
     showTags,
     showSearchAction,
-    showStatuses,
-  } = useSeriesPosterOptions();
+  } = posterOptions;
+
+  const dispatch = useDispatch();
 
   const onPosterOptionChange = useCallback(
     ({ name, value }: { name: string; value: unknown }) => {
-      setSeriesPosterOptions({ [name]: value });
+      dispatch(setSeriesPosterOption({ [name]: value }));
     },
-    []
+    [dispatch]
   );
 
   return (
     <ModalContent onModalClose={onModalClose}>
       <ModalHeader>{translate('PosterOptions')}</ModalHeader>
+
       <ModalBody>
         <Form>
-          <FormRow>
+          <FormGroup>
             <FormLabel>{translate('PosterSize')}</FormLabel>
 
-            <FormInput
+            <FormInputGroup
               type={inputTypes.SELECT}
               name="size"
               value={size}
               values={posterSizeOptions}
               onChange={onPosterOptionChange}
             />
-          </FormRow>
+          </FormGroup>
 
-          <FormRow>
+          <FormGroup>
             <FormLabel>{translate('DetailedProgressBar')}</FormLabel>
-            <FormInputHelpText
-              text={translate('DetailedProgressBarHelpText')}
-            />
-            <FormInput
+
+            <FormInputGroup
               type={inputTypes.CHECK}
               name="detailedProgressBar"
               value={detailedProgressBar}
+              helpText={translate('DetailedProgressBarHelpText')}
               onChange={onPosterOptionChange}
             />
-          </FormRow>
+          </FormGroup>
 
-          <FormRow>
+          <FormGroup>
             <FormLabel>{translate('ShowTitle')}</FormLabel>
-            <FormInputHelpText text={translate('ShowSeriesTitleHelpText')} />
-            <FormInput
+
+            <FormInputGroup
               type={inputTypes.CHECK}
               name="showTitle"
               value={showTitle}
+              helpText={translate('ShowSeriesTitleHelpText')}
               onChange={onPosterOptionChange}
             />
-          </FormRow>
+          </FormGroup>
 
-          <FormRow>
+          <FormGroup>
             <FormLabel>{translate('ShowMonitored')}</FormLabel>
-            <FormInputHelpText text={translate('ShowMonitoredHelpText')} />
-            <FormInput
+
+            <FormInputGroup
               type={inputTypes.CHECK}
               name="showMonitored"
               value={showMonitored}
+              helpText={translate('ShowMonitoredHelpText')}
               onChange={onPosterOptionChange}
             />
-          </FormRow>
+          </FormGroup>
 
-          <FormRow>
+          <FormGroup>
             <FormLabel>{translate('ShowQualityProfile')}</FormLabel>
-            <FormInputHelpText text={translate('ShowQualityProfileHelpText')} />
-            <FormInput
+
+            <FormInputGroup
               type={inputTypes.CHECK}
               name="showQualityProfile"
               value={showQualityProfile}
+              helpText={translate('ShowQualityProfileHelpText')}
               onChange={onPosterOptionChange}
             />
-          </FormRow>
+          </FormGroup>
 
-          <FormRow>
+          <FormGroup>
             <FormLabel>{translate('ShowTags')}</FormLabel>
-            <FormInputHelpText text={translate('ShowTagsHelpText')} />
-            <FormInput
+
+            <FormInputGroup
               type={inputTypes.CHECK}
               name="showTags"
               value={showTags}
+              helpText={translate('ShowTagsHelpText')}
               onChange={onPosterOptionChange}
             />
-          </FormRow>
+          </FormGroup>
 
-          <FormRow>
+          <FormGroup>
             <FormLabel>{translate('ShowSearch')}</FormLabel>
-            <FormInputHelpText text={translate('ShowSearchHelpText')} />
-            <FormInput
+
+            <FormInputGroup
               type={inputTypes.CHECK}
               name="showSearchAction"
               value={showSearchAction}
+              helpText={translate('ShowSearchHelpText')}
               onChange={onPosterOptionChange}
             />
-          </FormRow>
-
-          <FormRow>
-            <FormLabel>{translate('ShowStatuses')}</FormLabel>
-            <FormInputHelpText text={translate('ShowStatusesHelpText')} />
-            <FormInput
-              type={inputTypes.SELECT}
-              name="showStatuses"
-              value={showStatuses}
-              values={showStatusOptions}
-              onChange={onPosterOptionChange}
-            />
-          </FormRow>
+          </FormGroup>
         </Form>
       </ModalBody>
+
       <ModalFooter>
         <Button onPress={onModalClose}>{translate('Close')}</Button>
       </ModalFooter>

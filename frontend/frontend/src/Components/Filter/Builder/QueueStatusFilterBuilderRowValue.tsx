@@ -1,8 +1,7 @@
 import React from 'react';
 import translate from 'Utilities/String/translate';
-import FilterBuilderRowValue, {
-  FilterBuilderRowValueProps,
-} from './FilterBuilderRowValue';
+import FilterBuilderRowValue from './FilterBuilderRowValue';
+import FilterBuilderRowValueProps from './FilterBuilderRowValueProps';
 
 const statusTagList = [
   {
@@ -61,14 +60,7 @@ const statusTagList = [
   },
 ];
 
-type QueueStatusFilterBuilderRowValueProps<T> = Omit<
-  FilterBuilderRowValueProps<T, string, string>,
-  'tagList'
->;
-
-function QueueStatusFilterBuilderRowValue<T>(
-  props: QueueStatusFilterBuilderRowValueProps<T>
-) {
+function QueueStatusFilterBuilderRowValue(props: FilterBuilderRowValueProps) {
   return <FilterBuilderRowValue {...props} tagList={statusTagList} />;
 }
 

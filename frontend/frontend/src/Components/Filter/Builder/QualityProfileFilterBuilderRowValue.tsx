@@ -1,19 +1,24 @@
 import React from 'react';
-import { useQualityProfilesData } from 'Settings/Profiles/Quality/useQualityProfiles';
+import { useSelector } from 'react-redux';
+import { createSelector } from 'reselect';
+import AppState from 'App/State/AppState';
+import FilterBuilderRowValueProps from 'Components/Filter/Builder/FilterBuilderRowValueProps';
 import sortByProp from 'Utilities/Array/sortByProp';
-import FilterBuilderRowValue, {
-  FilterBuilderRowValueProps,
-} from './FilterBuilderRowValue';
+import FilterBuilderRowValue from './FilterBuilderRowValue';
 
-type QualityProfileFilterBuilderRowValueProps<T> = Omit<
-  FilterBuilderRowValueProps<T, number, string>,
-  'tagList'
->;
+function createQualityProfilesSelector() {
+  return createSelector(
+    (state: AppState) => state.settings.qualityProfiles.items,
+    (qualityProfiles) => {
+      return qualityProfiles;
+    }
+  );
+}
 
-function QualityProfileFilterBuilderRowValue<T>(
-  props: QualityProfileFilterBuilderRowValueProps<T>
+function QualityProfileFilterBuilderRowValue(
+  props: FilterBuilderRowValueProps
 ) {
-  const qualityProfiles = useQualityProfilesData();
+  const qualityProfiles = useSelector(createQualityProfilesSelector());
 
   const tagList = qualityProfiles
     .map(({ id, name }) => ({ id, name }))

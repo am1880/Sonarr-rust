@@ -59,9 +59,9 @@ function filterAlternateTitles(
         : alternateTitle.sceneSeasonNumber;
       // Select scene or tvdb on the episode
       const mappedSeasonNumber =
-        alternateTitle.sceneOrigin !== 'tvdb' && sceneSeasonNumber !== undefined
-          ? sceneSeasonNumber
-          : seasonNumber;
+        alternateTitle.sceneOrigin === 'tvdb'
+          ? seasonNumber
+          : sceneSeasonNumber;
 
       if (
         mappedSeasonNumber !== undefined &&

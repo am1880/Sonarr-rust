@@ -1,33 +1,27 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import {
-  CalendarOptions,
-  setCalendarOption,
-  useCalendarOptions,
-} from 'Calendar/calendarOptionsStore';
+import { useDispatch, useSelector } from 'react-redux';
+import AppState from 'App/State/AppState';
 import FieldSet from 'Components/FieldSet';
 import Form from 'Components/Form/Form';
-import FormInput from 'Components/Form/FormInput';
-import FormInputHelpText from 'Components/Form/FormInputHelpText';
+import FormGroup from 'Components/Form/FormGroup';
+import FormInputGroup from 'Components/Form/FormInputGroup';
 import FormLabel from 'Components/Form/FormLabel';
-import FormRow from 'Components/Form/FormRow';
 import Button from 'Components/Link/Button';
 import ModalBody from 'Components/Modal/ModalBody';
 import ModalContent from 'Components/Modal/ModalContent';
 import ModalFooter from 'Components/Modal/ModalFooter';
 import ModalHeader from 'Components/Modal/ModalHeader';
-import { OptionChanged } from 'Helpers/Hooks/useOptionsStore';
 import { inputTypes } from 'Helpers/Props';
 import {
   firstDayOfWeekOptions,
   timeFormatOptions,
   weekColumnOptions,
 } from 'Settings/UI/UISettings';
-import {
-  UiSettingsModel,
-  useSaveUiSettings,
-  useUiSettingsValues,
-} from 'Settings/UI/useUiSettings';
+import { setCalendarOption } from 'Store/Actions/calendarActions';
+import { saveUISettings } from 'Store/Actions/settingsActions';
+import createUISettingsSelector from 'Store/Selectors/createUISettingsSelector';
 import { InputChanged } from 'typings/inputs';
+import UiSettings from 'typings/Settings/UiSettings';
 import translate from 'Utilities/String/translate';
 
 interface CalendarOptionsModalContentProps {
@@ -37,20 +31,20 @@ interface CalendarOptionsModalContentProps {
 function CalendarOptionsModalContent({
   onModalClose,
 }: CalendarOptionsModalContentProps) {
+  const dispatch = useDispatch();
+
   const {
     collapseMultipleEpisodes,
-    showCoverArt,
     showEpisodeInformation,
     showFinaleIcon,
     showSpecialIcon,
     showCutoffUnmetIcon,
     fullColorEvents,
-  } = useCalendarOptions();
+  } = useSelector((state: AppState) => state.calendar.options);
 
-  const uiSettings = useUiSettingsValues();
-  const saveUiSettings = useSaveUiSettings();
+  const uiSettings = useSelector(createUISettingsSelector());
 
-  const [state, setState] = useState<Partial<UiSettingsModel>>({
+  const [state, setState] = useState<Partial<UiSettings>>({
     firstDayOfWeek: uiSettings.firstDayOfWeek,
     calendarWeekColumnHeader: uiSettings.calendarWeekColumnHeader,
     timeFormat: uiSettings.timeFormat,
@@ -65,19 +59,19 @@ function CalendarOptionsModalContent({
   } = state;
 
   const handleOptionInputChange = useCallback(
-    ({ name, value }: OptionChanged<CalendarOptions>) => {
-      setCalendarOption(name, value);
+    ({ name, value }: InputChanged) => {
+      dispatch(setCalendarOption({ [name]: value }));
     },
-    []
+    [dispatch]
   );
 
   const handleGlobalInputChange = useCallback(
     ({ name, value }: InputChanged) => {
       setState((prevState) => ({ ...prevState, [name]: value }));
 
-      saveUiSettings({ [name]: value });
+      dispatch(saveUISettings({ [name]: value }));
     },
-    [saveUiSettings]
+    [dispatch]
   );
 
   useEffect(() => {
@@ -96,157 +90,130 @@ function CalendarOptionsModalContent({
       <ModalBody>
         <FieldSet legend={translate('Local')}>
           <Form>
-            <FormRow>
+            <FormGroup>
               <FormLabel>{translate('CollapseMultipleEpisodes')}</FormLabel>
 
-              <FormInputHelpText
-                text={translate('CollapseMultipleEpisodesHelpText')}
-              />
-              <FormInput
+              <FormInputGroup
                 type={inputTypes.CHECK}
                 name="collapseMultipleEpisodes"
                 value={collapseMultipleEpisodes}
-                // @ts-expect-error - The typing for inputs needs more work
+                helpText={translate('CollapseMultipleEpisodesHelpText')}
                 onChange={handleOptionInputChange}
               />
-            </FormRow>
+            </FormGroup>
 
-            <FormRow>
-              <FormLabel>{translate('ShowCoverArt')}</FormLabel>
-
-              <FormInputHelpText text={translate('ShowCoverArtHelpText')} />
-              <FormInput
-                type={inputTypes.CHECK}
-                name="showCoverArt"
-                value={showCoverArt}
-                // @ts-expect-error - The typing for inputs needs more work
-                onChange={handleOptionInputChange}
-              />
-            </FormRow>
-
-            <FormRow>
+            <FormGroup>
               <FormLabel>{translate('ShowEpisodeInformation')}</FormLabel>
 
-              <FormInputHelpText
-                text={translate('ShowEpisodeInformationHelpText')}
-              />
-              <FormInput
+              <FormInputGroup
                 type={inputTypes.CHECK}
                 name="showEpisodeInformation"
                 value={showEpisodeInformation}
-                // @ts-expect-error - The typing for inputs needs more work
+                helpText={translate('ShowEpisodeInformationHelpText')}
                 onChange={handleOptionInputChange}
               />
-            </FormRow>
+            </FormGroup>
 
-            <FormRow>
+            <FormGroup>
               <FormLabel>{translate('IconForFinales')}</FormLabel>
 
-              <FormInputHelpText text={translate('IconForFinalesHelpText')} />
-              <FormInput
+              <FormInputGroup
                 type={inputTypes.CHECK}
                 name="showFinaleIcon"
                 value={showFinaleIcon}
-                // @ts-expect-error - The typing for inputs needs more work
+                helpText={translate('IconForFinalesHelpText')}
                 onChange={handleOptionInputChange}
               />
-            </FormRow>
+            </FormGroup>
 
-            <FormRow>
+            <FormGroup>
               <FormLabel>{translate('IconForSpecials')}</FormLabel>
 
-              <FormInputHelpText text={translate('IconForSpecialsHelpText')} />
-              <FormInput
+              <FormInputGroup
                 type={inputTypes.CHECK}
                 name="showSpecialIcon"
                 value={showSpecialIcon}
-                // @ts-expect-error - The typing for inputs needs more work
+                helpText={translate('IconForSpecialsHelpText')}
                 onChange={handleOptionInputChange}
               />
-            </FormRow>
+            </FormGroup>
 
-            <FormRow>
+            <FormGroup>
               <FormLabel>{translate('IconForCutoffUnmet')}</FormLabel>
 
-              <FormInputHelpText
-                text={translate('IconForCutoffUnmetHelpText')}
-              />
-              <FormInput
+              <FormInputGroup
                 type={inputTypes.CHECK}
                 name="showCutoffUnmetIcon"
                 value={showCutoffUnmetIcon}
-                // @ts-expect-error - The typing for inputs needs more work
+                helpText={translate('IconForCutoffUnmetHelpText')}
                 onChange={handleOptionInputChange}
               />
-            </FormRow>
+            </FormGroup>
 
-            <FormRow>
+            <FormGroup>
               <FormLabel>{translate('FullColorEvents')}</FormLabel>
 
-              <FormInputHelpText text={translate('FullColorEventsHelpText')} />
-              <FormInput
+              <FormInputGroup
                 type={inputTypes.CHECK}
                 name="fullColorEvents"
                 value={fullColorEvents}
-                // @ts-expect-error - The typing for inputs needs more work
+                helpText={translate('FullColorEventsHelpText')}
                 onChange={handleOptionInputChange}
               />
-            </FormRow>
+            </FormGroup>
           </Form>
         </FieldSet>
 
         <FieldSet legend={translate('Global')}>
           <Form>
-            <FormRow>
+            <FormGroup>
               <FormLabel>{translate('FirstDayOfWeek')}</FormLabel>
 
-              <FormInput
+              <FormInputGroup
                 type={inputTypes.SELECT}
                 name="firstDayOfWeek"
                 values={firstDayOfWeekOptions}
                 value={firstDayOfWeek}
                 onChange={handleGlobalInputChange}
               />
-            </FormRow>
+            </FormGroup>
 
-            <FormRow>
+            <FormGroup>
               <FormLabel>{translate('WeekColumnHeader')}</FormLabel>
 
-              <FormInputHelpText text={translate('WeekColumnHeaderHelpText')} />
-              <FormInput
+              <FormInputGroup
                 type={inputTypes.SELECT}
                 name="calendarWeekColumnHeader"
                 values={weekColumnOptions}
                 value={calendarWeekColumnHeader}
+                helpText={translate('WeekColumnHeaderHelpText')}
                 onChange={handleGlobalInputChange}
               />
-            </FormRow>
+            </FormGroup>
 
-            <FormRow>
+            <FormGroup>
               <FormLabel>{translate('TimeFormat')}</FormLabel>
 
-              <FormInput
+              <FormInputGroup
                 type={inputTypes.SELECT}
                 name="timeFormat"
                 values={timeFormatOptions}
                 value={timeFormat}
                 onChange={handleGlobalInputChange}
               />
-            </FormRow>
+            </FormGroup>
 
-            <FormRow>
+            <FormGroup>
               <FormLabel>{translate('EnableColorImpairedMode')}</FormLabel>
 
-              <FormInputHelpText
-                text={translate('EnableColorImpairedModeHelpText')}
-              />
-              <FormInput
+              <FormInputGroup
                 type={inputTypes.CHECK}
                 name="enableColorImpairedMode"
                 value={enableColorImpairedMode}
+                helpText={translate('EnableColorImpairedModeHelpText')}
                 onChange={handleGlobalInputChange}
               />
-            </FormRow>
+            </FormGroup>
           </Form>
         </FieldSet>
       </ModalBody>

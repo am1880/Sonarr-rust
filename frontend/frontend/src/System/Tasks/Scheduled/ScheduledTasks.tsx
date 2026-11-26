@@ -1,11 +1,13 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import AppState from 'App/State/AppState';
 import FieldSet from 'Components/FieldSet';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import Column from 'Components/Table/Column';
 import Table from 'Components/Table/Table';
 import TableBody from 'Components/Table/TableBody';
+import { fetchTasks } from 'Store/Actions/systemActions';
 import translate from 'Utilities/String/translate';
-import useTasks from '../useTasks';
 import ScheduledTaskRow from './ScheduledTaskRow';
 
 const columns: Column[] = [
@@ -42,31 +44,28 @@ const columns: Column[] = [
 ];
 
 function ScheduledTasks() {
-  const { data: tasks, isLoading, error } = useTasks();
+  const dispatch = useDispatch();
+  const { isFetching, isPopulated, items } = useSelector(
+    (state: AppState) => state.system.tasks
+  );
 
-  if (error) {
-    return (
-      <FieldSet legend={translate('Scheduled')}>
-        <div>Error loading tasks: {error.message}</div>
-      </FieldSet>
-    );
-  }
+  useEffect(() => {
+    dispatch(fetchTasks());
+  }, [dispatch]);
 
   return (
     <FieldSet legend={translate('Scheduled')}>
-      {isLoading && <LoadingIndicator />}
+      {isFetching && !isPopulated && <LoadingIndicator />}
 
-      {tasks.length > 0 && (
+      {isPopulated && (
         <Table columns={columns}>
           <TableBody>
-            {tasks.map((task) => {
-              return <ScheduledTaskRow key={task.id} {...task} />;
+            {items.map((item) => {
+              return <ScheduledTaskRow key={item.id} {...item} />;
             })}
           </TableBody>
         </Table>
       )}
-
-      {!isLoading && tasks.length === 0 && <div>No scheduled tasks found.</div>}
     </FieldSet>
   );
 }

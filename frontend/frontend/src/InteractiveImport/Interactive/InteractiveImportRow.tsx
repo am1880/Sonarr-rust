@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useSelect } from 'App/Select/SelectContext';
+import { useDispatch } from 'react-redux';
 import Icon from 'Components/Icon';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import TableRowCell from 'Components/Table/Cells/TableRowCell';
@@ -18,7 +18,6 @@ import { icons, kinds, tooltipPositions } from 'Helpers/Props';
 import SelectEpisodeModal from 'InteractiveImport/Episode/SelectEpisodeModal';
 import { SelectedEpisode } from 'InteractiveImport/Episode/SelectEpisodeModalContent';
 import SelectIndexerFlagsModal from 'InteractiveImport/IndexerFlags/SelectIndexerFlagsModal';
-import InteractiveImport from 'InteractiveImport/InteractiveImport';
 import SelectLanguageModal from 'InteractiveImport/Language/SelectLanguageModal';
 import SelectQualityModal from 'InteractiveImport/Quality/SelectQualityModal';
 import SelectReleaseGroupModal from 'InteractiveImport/ReleaseGroup/SelectReleaseGroupModal';
@@ -26,18 +25,21 @@ import ReleaseType from 'InteractiveImport/ReleaseType';
 import SelectReleaseTypeModal from 'InteractiveImport/ReleaseType/SelectReleaseTypeModal';
 import SelectSeasonModal from 'InteractiveImport/Season/SelectSeasonModal';
 import SelectSeriesModal from 'InteractiveImport/Series/SelectSeriesModal';
-import { useUpdateInteractiveImportItem } from 'InteractiveImport/useInteractiveImport';
 import Language from 'Language/Language';
 import { QualityModel } from 'Quality/Quality';
 import Series from 'Series/Series';
-import { CustomFormat } from 'Settings/CustomFormats/CustomFormats/useCustomFormats';
+import {
+  reprocessInteractiveImportItems,
+  updateInteractiveImportItem,
+} from 'Store/Actions/interactiveImportActions';
+import CustomFormat from 'typings/CustomFormat';
 import { SelectStateInputProps } from 'typings/props';
 import Rejection from 'typings/Rejection';
 import formatBytes from 'Utilities/Number/formatBytes';
 import formatCustomFormatScore from 'Utilities/Number/formatCustomFormatScore';
 import translate from 'Utilities/String/translate';
 import InteractiveImportRowCellPlaceholder from './InteractiveImportRowCellPlaceholder';
-import styles from './InteractiveImportRow.module.css';
+import styles from './InteractiveImportRow.css';
 
 type SelectType =
   | 'series'
@@ -72,8 +74,8 @@ interface InteractiveImportRowProps {
   columns: Column[];
   episodeFileId?: number;
   isReprocessing?: boolean;
+  isSelected?: boolean;
   modalTitle: string;
-  onReprocessItems: (ids: number[]) => void;
   onSelectedChange(result: SelectedChangeProps): void;
   onValidRowChange(id: number, isValid: boolean): void;
 }
@@ -96,17 +98,15 @@ function InteractiveImportRow(props: InteractiveImportRowProps) {
     indexerFlags,
     rejections,
     isReprocessing,
+    isSelected,
     modalTitle,
     episodeFileId,
     columns,
-    onReprocessItems,
     onSelectedChange,
     onValidRowChange,
   } = props;
 
-  const { useIsSelected } = useSelect<InteractiveImport>();
-  const isSelected = useIsSelected(id);
-  const { updateInteractiveImportItem } = useUpdateInteractiveImportItem();
+  const dispatch = useDispatch();
 
   const isSeriesColumnVisible = useMemo(
     () => columns.find((c) => c.name === 'series')?.isVisible ?? false,
@@ -169,8 +169,8 @@ function InteractiveImportRow(props: InteractiveImportRowProps) {
     onValidRowChange,
   ]);
 
-  const handleSelectedChange = useCallback(
-    (result: SelectStateInputProps) => {
+  const onSelectedChangeWrapper = useCallback(
+    (result: SelectedChangeProps) => {
       onSelectedChange({
         ...result,
         hasEpisodeFileId: !!episodeFileId,
@@ -200,23 +200,21 @@ function InteractiveImportRow(props: InteractiveImportRowProps) {
 
   const onSeriesSelect = useCallback(
     (series: Series) => {
-      updateInteractiveImportItem(id, {
-        series,
-        seasonNumber: undefined,
-        episodes: [],
-      });
+      dispatch(
+        updateInteractiveImportItem({
+          id,
+          series,
+          seasonNumber: undefined,
+          episodes: [],
+        })
+      );
 
-      onReprocessItems([id]);
+      dispatch(reprocessInteractiveImportItems({ ids: [id] }));
+
       setSelectModalOpen(null);
       selectRowAfterChange();
     },
-    [
-      id,
-      updateInteractiveImportItem,
-      onReprocessItems,
-      setSelectModalOpen,
-      selectRowAfterChange,
-    ]
+    [id, dispatch, setSelectModalOpen, selectRowAfterChange]
   );
 
   const onSelectSeasonPress = useCallback(() => {
@@ -225,22 +223,20 @@ function InteractiveImportRow(props: InteractiveImportRowProps) {
 
   const onSeasonSelect = useCallback(
     (seasonNumber: number) => {
-      updateInteractiveImportItem(id, {
-        seasonNumber,
-        episodes: [],
-      });
+      dispatch(
+        updateInteractiveImportItem({
+          id,
+          seasonNumber,
+          episodes: [],
+        })
+      );
 
-      onReprocessItems([id]);
+      dispatch(reprocessInteractiveImportItems({ ids: [id] }));
+
       setSelectModalOpen(null);
       selectRowAfterChange();
     },
-    [
-      id,
-      updateInteractiveImportItem,
-      onReprocessItems,
-      setSelectModalOpen,
-      selectRowAfterChange,
-    ]
+    [id, dispatch, setSelectModalOpen, selectRowAfterChange]
   );
 
   const onSelectEpisodePress = useCallback(() => {
@@ -249,20 +245,19 @@ function InteractiveImportRow(props: InteractiveImportRowProps) {
 
   const onEpisodesSelect = useCallback(
     (selectedEpisodes: SelectedEpisode[]) => {
-      const episodes = selectedEpisodes[0].episodes;
-      updateInteractiveImportItem(id, { episodes });
-      onReprocessItems([id]);
+      dispatch(
+        updateInteractiveImportItem({
+          id,
+          episodes: selectedEpisodes[0].episodes,
+        })
+      );
+
+      dispatch(reprocessInteractiveImportItems({ ids: [id] }));
 
       setSelectModalOpen(null);
       selectRowAfterChange();
     },
-    [
-      id,
-      updateInteractiveImportItem,
-      onReprocessItems,
-      setSelectModalOpen,
-      selectRowAfterChange,
-    ]
+    [id, dispatch, setSelectModalOpen, selectRowAfterChange]
   );
 
   const onSelectReleaseGroupPress = useCallback(() => {
@@ -271,19 +266,19 @@ function InteractiveImportRow(props: InteractiveImportRowProps) {
 
   const onReleaseGroupSelect = useCallback(
     (releaseGroup: string) => {
-      updateInteractiveImportItem(id, { releaseGroup });
-      onReprocessItems([id]);
+      dispatch(
+        updateInteractiveImportItem({
+          id,
+          releaseGroup,
+        })
+      );
+
+      dispatch(reprocessInteractiveImportItems({ ids: [id] }));
 
       setSelectModalOpen(null);
       selectRowAfterChange();
     },
-    [
-      id,
-      updateInteractiveImportItem,
-      onReprocessItems,
-      setSelectModalOpen,
-      selectRowAfterChange,
-    ]
+    [id, dispatch, setSelectModalOpen, selectRowAfterChange]
   );
 
   const onSelectQualityPress = useCallback(() => {
@@ -292,19 +287,19 @@ function InteractiveImportRow(props: InteractiveImportRowProps) {
 
   const onQualitySelect = useCallback(
     (quality: QualityModel) => {
-      updateInteractiveImportItem(id, { quality });
-      onReprocessItems([id]);
+      dispatch(
+        updateInteractiveImportItem({
+          id,
+          quality,
+        })
+      );
+
+      dispatch(reprocessInteractiveImportItems({ ids: [id] }));
 
       setSelectModalOpen(null);
       selectRowAfterChange();
     },
-    [
-      id,
-      updateInteractiveImportItem,
-      onReprocessItems,
-      setSelectModalOpen,
-      selectRowAfterChange,
-    ]
+    [id, dispatch, setSelectModalOpen, selectRowAfterChange]
   );
 
   const onSelectLanguagePress = useCallback(() => {
@@ -313,19 +308,19 @@ function InteractiveImportRow(props: InteractiveImportRowProps) {
 
   const onLanguagesSelect = useCallback(
     (languages: Language[]) => {
-      updateInteractiveImportItem(id, { languages });
-      onReprocessItems([id]);
+      dispatch(
+        updateInteractiveImportItem({
+          id,
+          languages,
+        })
+      );
+
+      dispatch(reprocessInteractiveImportItems({ ids: [id] }));
 
       setSelectModalOpen(null);
       selectRowAfterChange();
     },
-    [
-      id,
-      updateInteractiveImportItem,
-      onReprocessItems,
-      setSelectModalOpen,
-      selectRowAfterChange,
-    ]
+    [id, dispatch, setSelectModalOpen, selectRowAfterChange]
   );
 
   const onSelectReleaseTypePress = useCallback(() => {
@@ -334,19 +329,19 @@ function InteractiveImportRow(props: InteractiveImportRowProps) {
 
   const onReleaseTypeSelect = useCallback(
     (releaseType: ReleaseType) => {
-      updateInteractiveImportItem(id, { releaseType });
-      onReprocessItems([id]);
+      dispatch(
+        updateInteractiveImportItem({
+          id,
+          releaseType,
+        })
+      );
+
+      dispatch(reprocessInteractiveImportItems({ ids: [id] }));
 
       setSelectModalOpen(null);
       selectRowAfterChange();
     },
-    [
-      id,
-      updateInteractiveImportItem,
-      onReprocessItems,
-      setSelectModalOpen,
-      selectRowAfterChange,
-    ]
+    [id, dispatch, setSelectModalOpen, selectRowAfterChange]
   );
 
   const onSelectIndexerFlagsPress = useCallback(() => {
@@ -355,19 +350,19 @@ function InteractiveImportRow(props: InteractiveImportRowProps) {
 
   const onIndexerFlagsSelect = useCallback(
     (indexerFlags: number) => {
-      updateInteractiveImportItem(id, { indexerFlags });
-      onReprocessItems([id]);
+      dispatch(
+        updateInteractiveImportItem({
+          id,
+          indexerFlags,
+        })
+      );
+
+      dispatch(reprocessInteractiveImportItems({ ids: [id] }));
 
       setSelectModalOpen(null);
       selectRowAfterChange();
     },
-    [
-      id,
-      updateInteractiveImportItem,
-      onReprocessItems,
-      setSelectModalOpen,
-      selectRowAfterChange,
-    ]
+    [id, dispatch, setSelectModalOpen, selectRowAfterChange]
   );
 
   const seriesTitle = series ? series.title : '';
@@ -403,7 +398,7 @@ function InteractiveImportRow(props: InteractiveImportRowProps) {
       <TableSelectCell
         id={id}
         isSelected={isSelected}
-        onSelectedChange={handleSelectedChange}
+        onSelectedChange={onSelectedChangeWrapper}
       />
 
       <TableRowCell className={styles.relativePath} title={relativePath}>
@@ -532,7 +527,6 @@ function InteractiveImportRow(props: InteractiveImportRowProps) {
               {indexerFlags ? (
                 <Popover
                   anchor={<Icon name={icons.FLAG} />}
-                  isAnchorFocusable={false}
                   title={translate('IndexerFlags')}
                   body={<IndexerFlags indexerFlags={indexerFlags} />}
                   position={tooltipPositions.LEFT}
@@ -551,7 +545,7 @@ function InteractiveImportRow(props: InteractiveImportRowProps) {
             body={
               <ul>
                 {rejections.map((rejection, index) => {
-                  return <li key={index}>{rejection.message}</li>;
+                  return <li key={index}>{rejection.reason}</li>;
                 })}
               </ul>
             }
@@ -581,7 +575,7 @@ function InteractiveImportRow(props: InteractiveImportRowProps) {
         selectedIds={[id]}
         seriesId={series?.id}
         isAnime={isAnime}
-        seasonNumbers={seasonNumber == null ? undefined : [seasonNumber]}
+        seasonNumber={seasonNumber}
         selectedDetails={relativePath}
         modalTitle={modalTitle}
         onEpisodesSelect={onEpisodesSelect}

@@ -1,23 +1,29 @@
 import React from 'react';
-import { useCalendarOptions } from 'Calendar/calendarOptionsStore';
+import { useSelector } from 'react-redux';
+import AppState from 'App/State/AppState';
 import { icons, kinds } from 'Helpers/Props';
+import createUISettingsSelector from 'Store/Selectors/createUISettingsSelector';
 import translate from 'Utilities/String/translate';
+import LegendIconItem from './LegendIconItem';
 import LegendItem from './LegendItem';
-import styles from './Legend.module.css';
+import styles from './Legend.css';
 
 function Legend() {
+  const view = useSelector((state: AppState) => state.calendar.view);
   const {
     showFinaleIcon,
     showSpecialIcon,
     showCutoffUnmetIcon,
     fullColorEvents,
-  } = useCalendarOptions();
+  } = useSelector((state: AppState) => state.calendar.options);
+  const { enableColorImpairedMode } = useSelector(createUISettingsSelector());
 
   const iconsToShow = [];
+  const isAgendaView = view === 'agenda';
 
   if (showFinaleIcon) {
     iconsToShow.push(
-      <LegendItem
+      <LegendIconItem
         name={translate('SeasonFinale')}
         icon={icons.FINALE_SEASON}
         kind={kinds.WARNING}
@@ -27,7 +33,7 @@ function Legend() {
     );
 
     iconsToShow.push(
-      <LegendItem
+      <LegendIconItem
         name={translate('SeriesFinale')}
         icon={icons.FINALE_SERIES}
         kind={kinds.DANGER}
@@ -39,9 +45,9 @@ function Legend() {
 
   if (showSpecialIcon) {
     iconsToShow.push(
-      <LegendItem
+      <LegendIconItem
         name={translate('Special')}
-        icon={icons.SPECIAL}
+        icon={icons.INFO}
         kind={kinds.PINK}
         fullColorEvents={fullColorEvents}
         tooltip={translate('SpecialEpisode')}
@@ -51,9 +57,9 @@ function Legend() {
 
   if (showCutoffUnmetIcon) {
     iconsToShow.push(
-      <LegendItem
+      <LegendIconItem
         name={translate('CutoffNotMet')}
-        icon={icons.CUTOFF_NOT_MET}
+        icon={icons.EPISODE_FILE}
         kind={kinds.WARNING}
         fullColorEvents={fullColorEvents}
         tooltip={translate('QualityCutoffNotMet')}
@@ -67,13 +73,17 @@ function Legend() {
         <LegendItem
           status="unaired"
           tooltip={translate('CalendarLegendEpisodeUnairedTooltip')}
+          isAgendaView={isAgendaView}
           fullColorEvents={fullColorEvents}
+          colorImpairedMode={enableColorImpairedMode}
         />
 
         <LegendItem
           status="unmonitored"
           tooltip={translate('CalendarLegendEpisodeUnmonitoredTooltip')}
+          isAgendaView={isAgendaView}
           fullColorEvents={fullColorEvents}
+          colorImpairedMode={enableColorImpairedMode}
         />
       </div>
 
@@ -82,13 +92,17 @@ function Legend() {
           status="onAir"
           name="On Air"
           tooltip={translate('CalendarLegendEpisodeOnAirTooltip')}
+          isAgendaView={isAgendaView}
           fullColorEvents={fullColorEvents}
+          colorImpairedMode={enableColorImpairedMode}
         />
 
         <LegendItem
           status="missing"
           tooltip={translate('CalendarLegendEpisodeMissingTooltip')}
+          isAgendaView={isAgendaView}
           fullColorEvents={fullColorEvents}
+          colorImpairedMode={enableColorImpairedMode}
         />
       </div>
 
@@ -96,18 +110,22 @@ function Legend() {
         <LegendItem
           status="downloading"
           tooltip={translate('CalendarLegendEpisodeDownloadingTooltip')}
+          isAgendaView={isAgendaView}
           fullColorEvents={fullColorEvents}
+          colorImpairedMode={enableColorImpairedMode}
         />
 
         <LegendItem
           status="downloaded"
           tooltip={translate('CalendarLegendEpisodeDownloadedTooltip')}
+          isAgendaView={isAgendaView}
           fullColorEvents={fullColorEvents}
+          colorImpairedMode={enableColorImpairedMode}
         />
       </div>
 
       <div>
-        <LegendItem
+        <LegendIconItem
           name={translate('Premiere')}
           icon={icons.PREMIERE}
           kind={kinds.INFO}

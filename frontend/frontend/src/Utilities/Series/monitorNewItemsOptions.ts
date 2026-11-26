@@ -1,7 +1,6 @@
-import { EnhancedSelectInputValue } from 'Components/Form/Select/EnhancedSelectInput';
 import translate from 'Utilities/String/translate';
 
-const monitorNewItemsOptions: EnhancedSelectInputValue<string>[] = [
+const monitorNewItemsOptions = [
   {
     key: 'all',
     get value() {

@@ -1,4 +1,4 @@
-import formatUnit from 'Utilities/Number/formatUnit';
+import translate from 'Utilities/String/translate';
 
 function formatAge(
   age: string | number,
@@ -7,17 +7,27 @@ function formatAge(
 ) {
   const ageRounded = Math.round(Number(age));
   const ageHoursFloat = parseFloat(String(ageHours));
-  const ageMinutesFloat = parseFloat(String(ageMinutes));
+  const ageMinutesFloat = ageMinutes && parseFloat(String(ageMinutes));
 
   if (ageRounded < 2 && ageHoursFloat) {
-    if (ageHoursFloat < 2 && ageMinutesFloat) {
-      return formatUnit(ageMinutesFloat, 'minute');
+    if (ageHoursFloat < 2 && !!ageMinutesFloat) {
+      return `${ageMinutesFloat.toFixed(0)} ${
+        ageHoursFloat === 1
+          ? translate('FormatAgeMinute')
+          : translate('FormatAgeMinutes')
+      }`;
     }
 
-    return formatUnit(ageHoursFloat, 'hour', { maximumFractionDigits: 1 });
+    return `${ageHoursFloat.toFixed(1)} ${
+      ageHoursFloat === 1
+        ? translate('FormatAgeHour')
+        : translate('FormatAgeHours')
+    }`;
   }
 
-  return formatUnit(ageRounded, 'day');
+  return `${ageRounded} ${
+    ageRounded === 1 ? translate('FormatAgeDay') : translate('FormatAgeDays')
+  }`;
 }
 
 export default formatAge;

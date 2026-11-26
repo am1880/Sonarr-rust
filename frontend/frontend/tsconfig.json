@@ -6,7 +6,7 @@
       "baseUrl": "src",
       "jsx": "react",
       "module": "esnext",
-      "moduleResolution": "bundler",
+      "moduleResolution": "node",
       "allowSyntheticDefaultImports": true,
       "forceConsistentCasingInFileNames": true,
       "noEmit": true,
@@ -27,8 +27,8 @@
   },
   "include": [
       "./src/**/*",
-      "./.eslintrc.cjs",
-      "../vite.config.ts",
+      "./.eslintrc.js",
+      "./build/webpack.config.js",
       "./typings/*.ts",
   ],
   "exclude": [

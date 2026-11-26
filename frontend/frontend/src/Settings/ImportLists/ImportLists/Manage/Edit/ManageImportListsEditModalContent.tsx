@@ -1,29 +1,20 @@
 import React, { useCallback, useState } from 'react';
-import FormInput from 'Components/Form/FormInput';
-import FormInputHelpText from 'Components/Form/FormInputHelpText';
+import FormGroup from 'Components/Form/FormGroup';
+import FormInputGroup from 'Components/Form/FormInputGroup';
 import FormLabel from 'Components/Form/FormLabel';
-import FormRow from 'Components/Form/FormRow';
-import { EnhancedSelectInputValue } from 'Components/Form/Select/EnhancedSelectInput';
 import Button from 'Components/Link/Button';
 import ModalBody from 'Components/Modal/ModalBody';
 import ModalContent from 'Components/Modal/ModalContent';
 import ModalFooter from 'Components/Modal/ModalFooter';
 import ModalHeader from 'Components/Modal/ModalHeader';
-import ModalSection from 'Components/ModalSection';
 import { inputTypes } from 'Helpers/Props';
-import Language from 'Language/Language';
-import tagExistingOptions from 'Settings/ImportLists/ImportLists/tagExistingOptions';
-import { TagExisting } from 'Settings/ImportLists/ImportLists/useImportLists';
-import { InputChanged } from 'typings/inputs';
 import translate from 'Utilities/String/translate';
-import styles from './ManageImportListsEditModalContent.module.css';
+import styles from './ManageImportListsEditModalContent.css';
 
 interface SavePayload {
   enableAutomaticAdd?: boolean;
   qualityProfileId?: number;
   rootFolderPath?: string;
-  language?: Language;
-  tagExisting?: TagExisting;
 }
 
 interface ManageImportListsEditModalContentProps {
@@ -34,18 +25,7 @@ interface ManageImportListsEditModalContentProps {
 
 const NO_CHANGE = 'noChange';
 
-const tagExistingWithNoChangeOptions: EnhancedSelectInputValue<string>[] = [
-  {
-    key: NO_CHANGE,
-    get value() {
-      return translate('NoChange');
-    },
-    isDisabled: true,
-  },
-  ...tagExistingOptions,
-];
-
-const autoAddOptions: EnhancedSelectInputValue<string>[] = [
+const autoAddOptions = [
   {
     key: NO_CHANGE,
     get value() {
@@ -77,10 +57,6 @@ function ManageImportListsEditModalContent(
     NO_CHANGE
   );
   const [rootFolderPath, setRootFolderPath] = useState(NO_CHANGE);
-  const [language, setLanguage] = useState<string | Language>(NO_CHANGE);
-  const [tagExisting, setTagExisting] = useState<
-    TagExisting | typeof NO_CHANGE
-  >(NO_CHANGE);
 
   const save = useCallback(() => {
     let hasChanges = false;
@@ -101,16 +77,6 @@ function ManageImportListsEditModalContent(
       payload.rootFolderPath = rootFolderPath;
     }
 
-    if (language !== NO_CHANGE) {
-      hasChanges = true;
-      payload.language = language as Language;
-    }
-
-    if (tagExisting !== NO_CHANGE) {
-      hasChanges = true;
-      payload.tagExisting = tagExisting;
-    }
-
     if (hasChanges) {
       onSavePress(payload);
     }
@@ -120,108 +86,74 @@ function ManageImportListsEditModalContent(
     enableAutomaticAdd,
     qualityProfileId,
     rootFolderPath,
-    language,
-    tagExisting,
     onSavePress,
     onModalClose,
   ]);
 
-  const onInputChange = useCallback(({ name, value }: InputChanged) => {
-    switch (name) {
-      case 'enableAutomaticAdd':
-        setEnableAutomaticAdd(value as string);
-        break;
-      case 'qualityProfileId':
-        setQualityProfileId(value as number);
-        break;
-      case 'rootFolderPath':
-        setRootFolderPath(value as string);
-        break;
-      case 'language':
-        setLanguage(value as Language);
-        break;
-      case 'tagExisting':
-        setTagExisting(value as TagExisting);
-        break;
-      default:
-        console.warn(`EditImportListModalContent Unknown Input: '${name}'`);
-    }
-  }, []);
+  const onInputChange = useCallback(
+    ({ name, value }: { name: string; value: string }) => {
+      switch (name) {
+        case 'enableAutomaticAdd':
+          setEnableAutomaticAdd(value);
+          break;
+        case 'qualityProfileId':
+          setQualityProfileId(value);
+          break;
+        case 'rootFolderPath':
+          setRootFolderPath(value);
+          break;
+        default:
+          console.warn(`EditImportListModalContent Unknown Input: '${name}'`);
+      }
+    },
+    []
+  );
 
   const selectedCount = importListIds.length;
 
   return (
     <ModalContent onModalClose={onModalClose}>
       <ModalHeader>{translate('EditSelectedImportLists')}</ModalHeader>
+
       <ModalBody>
-        <FormRow>
+        <FormGroup>
           <FormLabel>{translate('AutomaticAdd')}</FormLabel>
 
-          <FormInput
+          <FormInputGroup
             type={inputTypes.SELECT}
             name="enableAutomaticAdd"
             value={enableAutomaticAdd}
             values={autoAddOptions}
             onChange={onInputChange}
           />
-        </FormRow>
+        </FormGroup>
 
-        <ModalSection
-          title={translate('ManageImportListsEditModalContentLibrarySection')}
-        >
-          <FormRow>
-            <FormLabel>{translate('QualityProfile')}</FormLabel>
+        <FormGroup>
+          <FormLabel>{translate('QualityProfile')}</FormLabel>
 
-            <FormInput
-              type={inputTypes.QUALITY_PROFILE_SELECT}
-              name="qualityProfileId"
-              value={qualityProfileId}
-              includeNoChange={true}
-              includeNoChangeDisabled={false}
-              onChange={onInputChange}
-            />
-          </FormRow>
+          <FormInputGroup
+            type={inputTypes.QUALITY_PROFILE_SELECT}
+            name="qualityProfileId"
+            value={qualityProfileId}
+            includeNoChange={true}
+            includeNoChangeDisabled={false}
+            onChange={onInputChange}
+          />
+        </FormGroup>
 
-          <FormRow>
-            <FormLabel>{translate('RootFolder')}</FormLabel>
+        <FormGroup>
+          <FormLabel>{translate('RootFolder')}</FormLabel>
 
-            <FormInput
-              type={inputTypes.ROOT_FOLDER_SELECT}
-              name="rootFolderPath"
-              value={rootFolderPath}
-              includeNoChange={true}
-              includeNoChangeDisabled={false}
-              selectedValueOptions={{ includeFreeSpace: false }}
-              onChange={onInputChange}
-            />
-          </FormRow>
-
-          <FormRow>
-            <FormLabel>{translate('Language')}</FormLabel>
-
-            <FormInputHelpText text={translate('ListLanguageHelpText')} />
-            <FormInput
-              type={inputTypes.LANGUAGE_SELECT}
-              name="language"
-              value={language}
-              includeAny={false}
-              includeNoChange={true}
-              includeNoChangeDisabled={false}
-              onChange={onInputChange}
-            />
-          </FormRow>
-
-          <FormRow>
-            <FormLabel>{translate('TagExisting')}</FormLabel>
-            <FormInput
-              type={inputTypes.SELECT}
-              name="tagExisting"
-              value={tagExisting}
-              values={tagExistingWithNoChangeOptions}
-              onChange={onInputChange}
-            />
-          </FormRow>
-        </ModalSection>
+          <FormInputGroup
+            type={inputTypes.ROOT_FOLDER_SELECT}
+            name="rootFolderPath"
+            value={rootFolderPath}
+            includeNoChange={true}
+            includeNoChangeDisabled={false}
+            selectedValueOptions={{ includeFreeSpace: false }}
+            onChange={onInputChange}
+          />
+        </FormGroup>
       </ModalBody>
 
       <ModalFooter className={styles.modalFooter}>
@@ -231,7 +163,7 @@ function ManageImportListsEditModalContent(
           })}
         </div>
 
-        <div className={styles.buttons}>
+        <div>
           <Button onPress={onModalClose}>{translate('Cancel')}</Button>
 
           <Button onPress={save}>{translate('ApplyChanges')}</Button>

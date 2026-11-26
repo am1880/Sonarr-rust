@@ -1,33 +1,22 @@
 import moment from 'moment';
-import React, { Fragment } from 'react';
-import useCalendar from 'Calendar/useCalendar';
-import { useUiSettingsValues } from 'Settings/UI/useUiSettings';
+import React from 'react';
+import { useSelector } from 'react-redux';
+import AppState from 'App/State/AppState';
 import AgendaEvent from './AgendaEvent';
-import styles from './Agenda.module.css';
+import styles from './Agenda.css';
 
 function Agenda() {
-  const { data } = useCalendar();
-  const { longDateFormat } = useUiSettingsValues();
+  const { items } = useSelector((state: AppState) => state.calendar);
 
   return (
     <div className={styles.agenda}>
-      {data.map((item, index) => {
-        const date = moment(item.airDateUtc);
-        const previousDate =
-          index > 0 ? moment(data[index - 1].airDateUtc) : null;
-        const showHeader = !previousDate || !date.isSame(previousDate, 'day');
+      {items.map((item, index) => {
+        const momentDate = moment(item.airDateUtc);
+        const showDate =
+          index === 0 ||
+          !moment(items[index - 1].airDateUtc).isSame(momentDate, 'day');
 
-        return (
-          <Fragment key={item.id}>
-            {showHeader ? (
-              <div className={styles.dayHeader}>
-                {date.format(longDateFormat)}
-              </div>
-            ) : null}
-
-            <AgendaEvent {...item} />
-          </Fragment>
-        );
+        return <AgendaEvent key={item.id} showDate={showDate} {...item} />;
       })}
     </div>
   );

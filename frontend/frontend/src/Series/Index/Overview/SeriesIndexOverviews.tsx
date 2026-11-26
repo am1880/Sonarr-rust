@@ -1,20 +1,25 @@
 import { throttle } from 'lodash';
 import React, { RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { useSelector } from 'react-redux';
 import { FixedSizeList as List, ListChildComponentProps } from 'react-window';
 import useMeasure from 'Helpers/Hooks/useMeasure';
 import Series from 'Series/Series';
-import { useSeriesOverviewOptions } from 'Series/seriesOptionsStore';
 import dimensions from 'Styles/Variables/dimensions';
 import getIndexOfFirstCharacter from 'Utilities/Array/getIndexOfFirstCharacter';
-import { ROW_BORDER, ROW_VERTICAL_PADDING } from './overviewLayout';
+import selectOverviewOptions from './selectOverviewOptions';
 import SeriesIndexOverview from './SeriesIndexOverview';
 
-const progressBarHeight = dimensions.progressBarSmallHeight;
-const detailedProgressBarHeight = dimensions.progressBarMediumHeight;
-const bodyPadding = dimensions.pageContentBodyPadding;
-const bodyPaddingSmallScreen = dimensions.pageContentBodyPaddingSmallScreen;
-
-const POSTER_PROGRESS_GAP = 6;
+// Poster container dimensions
+const columnPadding = parseInt(dimensions.seriesIndexColumnPadding);
+const columnPaddingSmallScreen = parseInt(
+  dimensions.seriesIndexColumnPaddingSmallScreen
+);
+const progressBarHeight = parseInt(dimensions.progressBarSmallHeight);
+const detailedProgressBarHeight = parseInt(dimensions.progressBarMediumHeight);
+const bodyPadding = parseInt(dimensions.pageContentBodyPadding);
+const bodyPaddingSmallScreen = parseInt(
+  dimensions.pageContentBodyPaddingSmallScreen
+);
 
 interface RowItemData {
   items: Series[];
@@ -23,6 +28,7 @@ interface RowItemData {
   posterHeight: number;
   rowHeight: number;
   isSelectMode: boolean;
+  isSmallScreen: boolean;
 }
 
 interface SeriesIndexOverviewsProps {
@@ -66,23 +72,25 @@ function SeriesIndexOverviews(props: SeriesIndexOverviewsProps) {
     isSmallScreen,
   } = props;
 
-  const { size: posterSize, detailedProgressBar } = useSeriesOverviewOptions();
+  const { size: posterSize, detailedProgressBar } = useSelector(
+    selectOverviewOptions
+  );
   const listRef = useRef<List>(null);
   const [measureRef, bounds] = useMeasure();
   const [size, setSize] = useState({ width: 0, height: 0 });
 
   const posterWidth = useMemo(() => {
-    const maximumPosterWidth = isSmallScreen ? 152 : 162;
+    const maxiumPosterWidth = isSmallScreen ? 152 : 162;
 
     if (posterSize === 'large') {
-      return maximumPosterWidth;
+      return maxiumPosterWidth;
     }
 
     if (posterSize === 'medium') {
-      return Math.floor(maximumPosterWidth * 0.75);
+      return Math.floor(maxiumPosterWidth * 0.75);
     }
 
-    return Math.floor(maximumPosterWidth * 0.5);
+    return Math.floor(maxiumPosterWidth * 0.5);
   }, [posterSize, isSmallScreen]);
 
   const posterHeight = useMemo(() => {
@@ -90,19 +98,14 @@ function SeriesIndexOverviews(props: SeriesIndexOverviewsProps) {
   }, [posterWidth]);
 
   const rowHeight = useMemo(() => {
-    const progress = detailedProgressBar
-      ? detailedProgressBarHeight
-      : progressBarHeight;
+    const heights = [
+      posterHeight,
+      detailedProgressBar ? detailedProgressBarHeight : progressBarHeight,
+      isSmallScreen ? columnPaddingSmallScreen : columnPadding,
+    ];
 
-    // Used as the virtual list's itemSize, so it has to match the real row height.
-    return (
-      posterHeight +
-      POSTER_PROGRESS_GAP +
-      progress +
-      ROW_VERTICAL_PADDING * 2 +
-      ROW_BORDER
-    );
-  }, [detailedProgressBar, posterHeight]);
+    return heights.reduce((acc, height) => acc + height, 0);
+  }, [detailedProgressBar, posterHeight, isSmallScreen]);
 
   useEffect(() => {
     const current = scrollerRef.current as HTMLElement;
@@ -194,6 +197,7 @@ function SeriesIndexOverviews(props: SeriesIndexOverviewsProps) {
           posterHeight,
           rowHeight,
           isSelectMode,
+          isSmallScreen,
         }}
       >
         {Row}

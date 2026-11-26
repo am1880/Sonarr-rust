@@ -19,8 +19,7 @@ function HealthItemLink(props: HealthItemLinkProps) {
       return (
         <IconButton
           name={icons.SETTINGS}
-          title={translate('IndexerSettings')}
-          aria-label={translate('IndexerSettings')}
+          title={translate('Settings')}
           to="/settings/indexers"
         />
       );
@@ -30,8 +29,7 @@ function HealthItemLink(props: HealthItemLinkProps) {
       return (
         <IconButton
           name={icons.SETTINGS}
-          title={translate('DownloadClientSettings')}
-          aria-label={translate('DownloadClientSettings')}
+          title={translate('Settings')}
           to="/settings/downloadclients"
         />
       );
@@ -39,8 +37,7 @@ function HealthItemLink(props: HealthItemLinkProps) {
       return (
         <IconButton
           name={icons.SETTINGS}
-          title={translate('ConnectSettings')}
-          aria-label={translate('ConnectSettings')}
+          title={translate('Settings')}
           to="/settings/connect"
         />
       );
@@ -49,7 +46,6 @@ function HealthItemLink(props: HealthItemLinkProps) {
         <IconButton
           name={icons.SERIES_CONTINUING}
           title={translate('SeriesEditor')}
-          aria-label={translate('SeriesEditor')}
           to="/serieseditor"
         />
       );
@@ -58,7 +54,6 @@ function HealthItemLink(props: HealthItemLinkProps) {
         <IconButton
           name={icons.UPDATE}
           title={translate('Updates')}
-          aria-label={translate('Updates')}
           to="/system/updates"
         />
       );

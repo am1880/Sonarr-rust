@@ -13,7 +13,7 @@ interface TagSelectValue {
   order: number;
 }
 
-export interface TagSelectInputProps extends TagInputProps<SelectTag> {
+interface TagSelectInputProps extends TagInputProps<SelectTag> {
   name: string;
   value: number[];
   values: TagSelectValue[];

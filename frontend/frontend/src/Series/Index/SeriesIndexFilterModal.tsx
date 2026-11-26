@@ -1,29 +1,55 @@
 import React, { useCallback } from 'react';
-import FilterModal, { FilterModalProps } from 'Components/Filter/FilterModal';
-import Series from 'Series/Series';
-import { setSeriesOption } from 'Series/seriesOptionsStore';
-import useSeries, { FILTER_BUILDER } from 'Series/useSeries';
+import { useDispatch, useSelector } from 'react-redux';
+import { createSelector } from 'reselect';
+import AppState from 'App/State/AppState';
+import FilterModal from 'Components/Filter/FilterModal';
+import { setSeriesFilter } from 'Store/Actions/seriesIndexActions';
 
-type SeriesIndexFilterModalProps = FilterModalProps<Series>;
+function createSeriesSelector() {
+  return createSelector(
+    (state: AppState) => state.series.items,
+    (series) => {
+      return series;
+    }
+  );
+}
+
+function createFilterBuilderPropsSelector() {
+  return createSelector(
+    (state: AppState) => state.seriesIndex.filterBuilderProps,
+    (filterBuilderProps) => {
+      return filterBuilderProps;
+    }
+  );
+}
+
+interface SeriesIndexFilterModalProps {
+  isOpen: boolean;
+}
 
 export default function SeriesIndexFilterModal(
   props: SeriesIndexFilterModalProps
 ) {
-  const { data: sectionItems } = useSeries();
+  const sectionItems = useSelector(createSeriesSelector());
+  const filterBuilderProps = useSelector(createFilterBuilderPropsSelector());
+  const customFilterType = 'series';
+
+  const dispatch = useDispatch();
 
   const dispatchSetFilter = useCallback(
-    ({ selectedFilterKey }: { selectedFilterKey: string | number }) => {
-      setSeriesOption('selectedFilterKey', selectedFilterKey);
+    (payload: unknown) => {
+      dispatch(setSeriesFilter(payload));
     },
-    []
+    [dispatch]
   );
 
   return (
     <FilterModal
+      // TODO: Don't spread all the props
       {...props}
       sectionItems={sectionItems}
-      filterBuilderProps={FILTER_BUILDER}
-      customFilterType="series"
+      filterBuilderProps={filterBuilderProps}
+      customFilterType={customFilterType}
       dispatchSetFilter={dispatchSetFilter}
     />
   );

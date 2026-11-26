@@ -26,7 +26,7 @@ function SeriesGenres({ className, genres }: SeriesGenresProps) {
             })}
           </div>
         }
-        kind={kinds.DEFAULT}
+        kind={kinds.INVERSE}
         position={tooltipPositions.TOP}
       />
     );

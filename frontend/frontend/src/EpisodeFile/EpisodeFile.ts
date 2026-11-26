@@ -2,7 +2,7 @@ import ModelBase from 'App/ModelBase';
 import ReleaseType from 'InteractiveImport/ReleaseType';
 import Language from 'Language/Language';
 import { QualityModel } from 'Quality/Quality';
-import { CustomFormat } from 'Settings/CustomFormats/CustomFormats/useCustomFormats';
+import CustomFormat from 'typings/CustomFormat';
 import MediaInfo from 'typings/MediaInfo';
 
 export interface EpisodeFile extends ModelBase {

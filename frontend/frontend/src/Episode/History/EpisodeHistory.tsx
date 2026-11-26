@@ -1,5 +1,6 @@
-import React from 'react';
-import useEpisodeHistory from 'Activity/History/useEpisodeHistory';
+import React, { useCallback, useEffect } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import AppState from 'App/State/AppState';
 import Alert from 'Components/Alert';
 import Icon from 'Components/Icon';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
@@ -7,6 +8,11 @@ import Column from 'Components/Table/Column';
 import Table from 'Components/Table/Table';
 import TableBody from 'Components/Table/TableBody';
 import { icons, kinds } from 'Helpers/Props';
+import {
+  clearEpisodeHistory,
+  episodeHistoryMarkAsFailed,
+  fetchEpisodeHistory,
+} from 'Store/Actions/episodeHistoryActions';
 import translate from 'Utilities/String/translate';
 import EpisodeHistoryRow from './EpisodeHistoryRow';
 
@@ -63,9 +69,27 @@ interface EpisodeHistoryProps {
 }
 
 function EpisodeHistory({ episodeId }: EpisodeHistoryProps) {
-  const { data, isFetching, isFetched, error } = useEpisodeHistory(episodeId);
+  const dispatch = useDispatch();
+  const { items, isFetching, isPopulated, error } = useSelector(
+    (state: AppState) => state.episodeHistory
+  );
 
-  const hasItems = !!data.length;
+  const handleMarkAsFailedPress = useCallback(
+    (historyId: number) => {
+      dispatch(episodeHistoryMarkAsFailed({ historyId, episodeId }));
+    },
+    [episodeId, dispatch]
+  );
+
+  const hasItems = !!items.length;
+
+  useEffect(() => {
+    dispatch(fetchEpisodeHistory({ episodeId }));
+
+    return () => {
+      dispatch(clearEpisodeHistory());
+    };
+  }, [episodeId, dispatch]);
 
   if (isFetching) {
     return <LoadingIndicator />;
@@ -77,16 +101,22 @@ function EpisodeHistory({ episodeId }: EpisodeHistoryProps) {
     );
   }
 
-  if (isFetched && !hasItems && !error) {
+  if (isPopulated && !hasItems && !error) {
     return <Alert kind={kinds.INFO}>{translate('NoEpisodeHistory')}</Alert>;
   }
 
-  if (isFetched && hasItems && !error) {
+  if (isPopulated && hasItems && !error) {
     return (
       <Table columns={columns}>
         <TableBody>
-          {data.map((item) => {
-            return <EpisodeHistoryRow key={item.id} {...item} />;
+          {items.map((item) => {
+            return (
+              <EpisodeHistoryRow
+                key={item.id}
+                {...item}
+                onMarkAsFailedPress={handleMarkAsFailedPress}
+              />
+            );
           })}
         </TableBody>
       </Table>

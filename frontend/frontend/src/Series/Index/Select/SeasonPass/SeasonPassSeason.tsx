@@ -1,17 +1,19 @@
 import classNames from 'classnames';
 import React, { useCallback } from 'react';
+import { useDispatch } from 'react-redux';
 import MonitorToggleButton from 'Components/MonitorToggleButton';
 import formatSeason from 'Season/formatSeason';
 import { Statistics } from 'Series/Series';
-import { useToggleSeasonMonitored } from 'Series/useSeries';
+import { toggleSeasonMonitored } from 'Store/Actions/seriesActions';
 import translate from 'Utilities/String/translate';
-import styles from './SeasonPassSeason.module.css';
+import styles from './SeasonPassSeason.css';
 
 interface SeasonPassSeasonProps {
   seriesId: number;
   seasonNumber: number;
   monitored: boolean;
   statistics: Statistics;
+  isSaving: boolean;
 }
 
 function SeasonPassSeason(props: SeasonPassSeasonProps) {
@@ -24,22 +26,24 @@ function SeasonPassSeason(props: SeasonPassSeasonProps) {
       totalEpisodeCount: 0,
       percentOfEpisodes: 0,
     },
+    isSaving = false,
   } = props;
 
   const { episodeFileCount, totalEpisodeCount, percentOfEpisodes } = statistics;
 
-  const { toggleSeasonMonitored, isTogglingSeasonMonitored } =
-    useToggleSeasonMonitored(seriesId);
+  const dispatch = useDispatch();
   const onSeasonMonitoredPress = useCallback(() => {
-    toggleSeasonMonitored({ seasonNumber, monitored: !monitored });
-  }, [seasonNumber, monitored, toggleSeasonMonitored]);
+    dispatch(
+      toggleSeasonMonitored({ seriesId, seasonNumber, monitored: !monitored })
+    );
+  }, [seriesId, seasonNumber, monitored, dispatch]);
 
   return (
     <div className={styles.season}>
       <div className={styles.info}>
         <MonitorToggleButton
           monitored={monitored}
-          isSaving={isTogglingSeasonMonitored}
+          isSaving={isSaving}
           onPress={onSeasonMonitoredPress}
         />
 

@@ -1,23 +1,20 @@
 import React, { useCallback } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
 import Form from 'Components/Form/Form';
-import FormInput from 'Components/Form/FormInput';
-import FormInputHelpText from 'Components/Form/FormInputHelpText';
+import FormGroup from 'Components/Form/FormGroup';
+import FormInputGroup from 'Components/Form/FormInputGroup';
 import FormLabel from 'Components/Form/FormLabel';
-import FormRow from 'Components/Form/FormRow';
-import { EnhancedSelectInputValue } from 'Components/Form/Select/EnhancedSelectInput';
 import Button from 'Components/Link/Button';
 import ModalBody from 'Components/Modal/ModalBody';
 import ModalContent from 'Components/Modal/ModalContent';
 import ModalFooter from 'Components/Modal/ModalFooter';
 import ModalHeader from 'Components/Modal/ModalHeader';
 import { inputTypes } from 'Helpers/Props';
-import {
-  setSeriesOverviewOptions,
-  useSeriesOverviewOptions,
-} from 'Series/seriesOptionsStore';
+import { setSeriesOverviewOption } from 'Store/Actions/seriesIndexActions';
 import translate from 'Utilities/String/translate';
+import selectOverviewOptions from '../selectOverviewOptions';
 
-const posterSizeOptions: EnhancedSelectInputValue<string>[] = [
+const posterSizeOptions = [
   {
     key: 'small',
     get value() {
@@ -42,9 +39,11 @@ interface SeriesIndexOverviewOptionsModalContentProps {
   onModalClose(...args: unknown[]): void;
 }
 
-function SeriesIndexOverviewOptionsModalContent({
-  onModalClose,
-}: SeriesIndexOverviewOptionsModalContentProps) {
+function SeriesIndexOverviewOptionsModalContent(
+  props: SeriesIndexOverviewOptionsModalContentProps
+) {
+  const { onModalClose } = props;
+
   const {
     detailedProgressBar,
     size,
@@ -58,156 +57,160 @@ function SeriesIndexOverviewOptionsModalContent({
     showSizeOnDisk,
     showTags,
     showSearchAction,
-  } = useSeriesOverviewOptions();
+  } = useSelector(selectOverviewOptions);
+
+  const dispatch = useDispatch();
 
   const onOverviewOptionChange = useCallback(
     ({ name, value }: { name: string; value: unknown }) => {
-      setSeriesOverviewOptions({ [name]: value });
+      dispatch(setSeriesOverviewOption({ [name]: value }));
     },
-    []
+    [dispatch]
   );
 
   return (
     <ModalContent onModalClose={onModalClose}>
       <ModalHeader>{translate('OverviewOptions')}</ModalHeader>
+
       <ModalBody>
         <Form>
-          <FormRow>
+          <FormGroup>
             <FormLabel>{translate('PosterSize')}</FormLabel>
 
-            <FormInput
+            <FormInputGroup
               type={inputTypes.SELECT}
               name="size"
               value={size}
               values={posterSizeOptions}
               onChange={onOverviewOptionChange}
             />
-          </FormRow>
+          </FormGroup>
 
-          <FormRow>
+          <FormGroup>
             <FormLabel>{translate('DetailedProgressBar')}</FormLabel>
-            <FormInputHelpText
-              text={translate('DetailedProgressBarHelpText')}
-            />
-            <FormInput
+
+            <FormInputGroup
               type={inputTypes.CHECK}
               name="detailedProgressBar"
               value={detailedProgressBar}
+              helpText={translate('DetailedProgressBarHelpText')}
               onChange={onOverviewOptionChange}
             />
-          </FormRow>
+          </FormGroup>
 
-          <FormRow>
+          <FormGroup>
             <FormLabel>{translate('ShowMonitored')}</FormLabel>
-            <FormInputHelpText text={translate('ShowMonitoredHelpText')} />
-            <FormInput
+
+            <FormInputGroup
               type={inputTypes.CHECK}
               name="showMonitored"
               value={showMonitored}
               onChange={onOverviewOptionChange}
             />
-          </FormRow>
+          </FormGroup>
 
-          <FormRow>
+          <FormGroup>
             <FormLabel>{translate('ShowNetwork')}</FormLabel>
-            <FormInputHelpText text={translate('ShowNetworkHelpText')} />
-            <FormInput
+
+            <FormInputGroup
               type={inputTypes.CHECK}
               name="showNetwork"
               value={showNetwork}
               onChange={onOverviewOptionChange}
             />
-          </FormRow>
+          </FormGroup>
 
-          <FormRow>
+          <FormGroup>
             <FormLabel>{translate('ShowQualityProfile')}</FormLabel>
-            <FormInputHelpText text={translate('ShowQualityProfileHelpText')} />
-            <FormInput
+
+            <FormInputGroup
               type={inputTypes.CHECK}
               name="showQualityProfile"
               value={showQualityProfile}
               onChange={onOverviewOptionChange}
             />
-          </FormRow>
+          </FormGroup>
 
-          <FormRow>
+          <FormGroup>
             <FormLabel>{translate('ShowPreviousAiring')}</FormLabel>
-            <FormInputHelpText text={translate('ShowPreviousAiringHelpText')} />
-            <FormInput
+
+            <FormInputGroup
               type={inputTypes.CHECK}
               name="showPreviousAiring"
               value={showPreviousAiring}
               onChange={onOverviewOptionChange}
             />
-          </FormRow>
+          </FormGroup>
 
-          <FormRow>
+          <FormGroup>
             <FormLabel>{translate('ShowDateAdded')}</FormLabel>
-            <FormInputHelpText text={translate('ShowDateAddedHelpText')} />
-            <FormInput
+
+            <FormInputGroup
               type={inputTypes.CHECK}
               name="showAdded"
               value={showAdded}
               onChange={onOverviewOptionChange}
             />
-          </FormRow>
+          </FormGroup>
 
-          <FormRow>
+          <FormGroup>
             <FormLabel>{translate('ShowSeasonCount')}</FormLabel>
-            <FormInputHelpText text={translate('ShowSeasonCountHelpText')} />
-            <FormInput
+
+            <FormInputGroup
               type={inputTypes.CHECK}
               name="showSeasonCount"
               value={showSeasonCount}
               onChange={onOverviewOptionChange}
             />
-          </FormRow>
+          </FormGroup>
 
-          <FormRow>
+          <FormGroup>
             <FormLabel>{translate('ShowPath')}</FormLabel>
-            <FormInputHelpText text={translate('ShowPathHelpText')} />
-            <FormInput
+
+            <FormInputGroup
               type={inputTypes.CHECK}
               name="showPath"
               value={showPath}
               onChange={onOverviewOptionChange}
             />
-          </FormRow>
+          </FormGroup>
 
-          <FormRow>
+          <FormGroup>
             <FormLabel>{translate('ShowSizeOnDisk')}</FormLabel>
-            <FormInputHelpText text={translate('ShowSizeOnDiskHelpText')} />
-            <FormInput
+
+            <FormInputGroup
               type={inputTypes.CHECK}
               name="showSizeOnDisk"
               value={showSizeOnDisk}
               onChange={onOverviewOptionChange}
             />
-          </FormRow>
+          </FormGroup>
 
-          <FormRow>
+          <FormGroup>
             <FormLabel>{translate('ShowTags')}</FormLabel>
-            <FormInputHelpText text={translate('ShowTagsHelpText')} />
-            <FormInput
+
+            <FormInputGroup
               type={inputTypes.CHECK}
               name="showTags"
               value={showTags}
               onChange={onOverviewOptionChange}
             />
-          </FormRow>
+          </FormGroup>
 
-          <FormRow>
+          <FormGroup>
             <FormLabel>{translate('ShowSearch')}</FormLabel>
-            <FormInputHelpText text={translate('ShowSearchHelpText')} />
-            <FormInput
+
+            <FormInputGroup
               type={inputTypes.CHECK}
               name="showSearchAction"
               value={showSearchAction}
+              helpText={translate('ShowSearchHelpText')}
               onChange={onOverviewOptionChange}
             />
-          </FormRow>
+          </FormGroup>
         </Form>
       </ModalBody>
+
       <ModalFooter>
         <Button onPress={onModalClose}>{translate('Close')}</Button>
       </ModalFooter>

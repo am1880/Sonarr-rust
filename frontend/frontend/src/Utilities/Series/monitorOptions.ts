@@ -1,12 +1,6 @@
-import { SeriesMonitor } from 'Series/Series';
 import translate from 'Utilities/String/translate';
 
-interface MonitorOption {
-  key: SeriesMonitor;
-  value: string;
-}
-
-const monitorOptions: MonitorOption[] = [
+const monitorOptions = [
   {
     key: 'all',
     get value() {

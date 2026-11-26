@@ -1,28 +1,10 @@
 import React, { useCallback } from 'react';
 import { CalendarView } from 'Calendar/calendarViews';
-import Link, { LinkProps } from 'Components/Link/Link';
+import Button, { ButtonProps } from 'Components/Link/Button';
 import titleCase from 'Utilities/String/titleCase';
-import translate from 'Utilities/String/translate';
-
-const getTitle = (view: CalendarView) => {
-  switch (view) {
-    case 'agenda':
-      return translate('Agenda');
-    case 'day':
-      return translate('Day');
-    case 'forecast':
-      return translate('Forecast');
-    case 'month':
-      return translate('Month');
-    case 'week':
-      return translate('Week');
-    default:
-      return titleCase(view);
-  }
-};
 
 interface CalendarHeaderViewButtonProps
-  extends Omit<LinkProps, 'children' | 'onPress'> {
+  extends Omit<ButtonProps, 'children' | 'onPress'> {
   view: CalendarView;
   selectedView: CalendarView;
   onPress: (view: CalendarView) => void;
@@ -39,13 +21,13 @@ function CalendarHeaderViewButton({
   }, [view, onPress]);
 
   return (
-    <Link
+    <Button
+      isDisabled={selectedView === view}
       {...otherProps}
-      aria-pressed={selectedView === view}
       onPress={handlePress}
     >
-      {getTitle(view)}
-    </Link>
+      {titleCase(view)}
+    </Button>
   );
 }
 

@@ -4,13 +4,13 @@ import React, {
   ComponentProps,
   ForwardedRef,
   forwardRef,
+  MutableRefObject,
   ReactNode,
   useEffect,
-  useImperativeHandle,
   useRef,
 } from 'react';
 import { ScrollDirection } from 'Helpers/Props/scrollDirections';
-import styles from './Scroller.module.css';
+import styles from './Scroller.css';
 
 export interface OnScroll {
   scrollLeft: number;
@@ -43,14 +43,13 @@ const Scroller = forwardRef(
       ...otherProps
     } = props;
 
-    const internalRef = useRef<HTMLDivElement>(null);
-
-    useImperativeHandle(ref, () => internalRef.current!, []);
+    const internalRef = useRef();
+    const currentRef = (ref as MutableRefObject<HTMLDivElement>) ?? internalRef;
 
     useEffect(
       () => {
         if (initialScrollTop != null) {
-          internalRef.current!.scrollTop = initialScrollTop;
+          currentRef.current.scrollTop = initialScrollTop;
         }
       },
       // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -59,16 +58,16 @@ const Scroller = forwardRef(
 
     useEffect(() => {
       if (scrollTop != null) {
-        internalRef.current!.scrollTop = scrollTop;
+        currentRef.current.scrollTop = scrollTop;
       }
 
       if (autoFocus && scrollDirection !== 'none') {
-        internalRef.current!.focus({ preventScroll: true });
+        currentRef.current.focus({ preventScroll: true });
       }
-    }, [autoFocus, scrollDirection, scrollTop]);
+    }, [autoFocus, currentRef, scrollDirection, scrollTop]);
 
     useEffect(() => {
-      const div = internalRef.current!;
+      const div = currentRef.current;
 
       const handleScroll = throttle(() => {
         const scrollLeft = div.scrollLeft;
@@ -77,17 +76,17 @@ const Scroller = forwardRef(
         onScroll?.({ scrollLeft, scrollTop });
       }, 10);
 
-      div?.addEventListener('scroll', handleScroll);
+      div.addEventListener('scroll', handleScroll);
 
       return () => {
-        div?.removeEventListener('scroll', handleScroll);
+        div.removeEventListener('scroll', handleScroll);
       };
-    }, [onScroll]);
+    }, [currentRef, onScroll]);
 
     return (
       <div
         {...otherProps}
-        ref={internalRef}
+        ref={currentRef}
         className={classNames(
           className,
           styles.scroller,

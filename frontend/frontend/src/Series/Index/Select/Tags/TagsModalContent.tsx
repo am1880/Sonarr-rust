@@ -1,12 +1,11 @@
 import { uniq } from 'lodash';
 import React, { useCallback, useMemo, useState } from 'react';
-import { useSelect } from 'App/Select/SelectContext';
+import { useSelector } from 'react-redux';
+import { Tag } from 'App/State/TagsAppState';
 import Form from 'Components/Form/Form';
-import FormInput from 'Components/Form/FormInput';
-import FormInputHelpText from 'Components/Form/FormInputHelpText';
+import FormGroup from 'Components/Form/FormGroup';
+import FormInputGroup from 'Components/Form/FormInputGroup';
 import FormLabel from 'Components/Form/FormLabel';
-import FormRow from 'Components/Form/FormRow';
-import { EnhancedSelectInputValue } from 'Components/Form/Select/EnhancedSelectInput';
 import Label from 'Components/Label';
 import Button from 'Components/Link/Button';
 import ModalBody from 'Components/Modal/ModalBody';
@@ -15,38 +14,39 @@ import ModalFooter from 'Components/Modal/ModalFooter';
 import ModalHeader from 'Components/Modal/ModalHeader';
 import { inputTypes, kinds, sizes } from 'Helpers/Props';
 import Series from 'Series/Series';
-import { useMultipleSeries } from 'Series/useSeries';
-import { useTagList } from 'Tags/useTags';
+import createAllSeriesSelector from 'Store/Selectors/createAllSeriesSelector';
+import createTagsSelector from 'Store/Selectors/createTagsSelector';
 import translate from 'Utilities/String/translate';
-import styles from './TagsModalContent.module.css';
+import styles from './TagsModalContent.css';
 
-export interface TagsModalContentProps {
+interface TagsModalContentProps {
+  seriesIds: number[];
   onApplyTagsPress: (tags: number[], applyTags: string) => void;
   onModalClose: () => void;
 }
 
-function TagsModalContent({
-  onModalClose,
-  onApplyTagsPress,
-}: TagsModalContentProps) {
-  const tagList = useTagList();
+function TagsModalContent(props: TagsModalContentProps) {
+  const { seriesIds, onModalClose, onApplyTagsPress } = props;
+
+  const allSeries: Series[] = useSelector(createAllSeriesSelector());
+  const tagList: Tag[] = useSelector(createTagsSelector());
+
   const [tags, setTags] = useState<number[]>([]);
   const [applyTags, setApplyTags] = useState('add');
-  const { useSelectedIds } = useSelect<Series>();
-  const seriesIds = useSelectedIds();
-  const selectedSeries = useMultipleSeries(seriesIds);
 
   const seriesTags = useMemo(() => {
-    const tags = selectedSeries.reduce((acc: number[], series) => {
-      if (series) {
-        acc.push(...series.tags);
+    const tags = seriesIds.reduce((acc: number[], id) => {
+      const s = allSeries.find((s) => s.id === id);
+
+      if (s) {
+        acc.push(...s.tags);
       }
 
       return acc;
     }, []);
 
     return uniq(tags);
-  }, [selectedSeries]);
+  }, [seriesIds, allSeries]);
 
   const onTagsChange = useCallback(
     ({ value }: { value: number[] }) => {
@@ -66,7 +66,7 @@ function TagsModalContent({
     onApplyTagsPress(tags, applyTags);
   }, [tags, applyTags, onApplyTagsPress]);
 
-  const applyTagsOptions: EnhancedSelectInputValue<string>[] = [
+  const applyTagsOptions = [
     {
       key: 'add',
       value: translate('Add'),
@@ -84,37 +84,39 @@ function TagsModalContent({
   return (
     <ModalContent onModalClose={onModalClose}>
       <ModalHeader>{translate('Tags')}</ModalHeader>
+
       <ModalBody>
         <Form>
-          <FormRow>
+          <FormGroup>
             <FormLabel>{translate('Tags')}</FormLabel>
 
-            <FormInput
+            <FormInputGroup
               type={inputTypes.TAG}
               name="tags"
               value={tags}
               onChange={onTagsChange}
             />
-          </FormRow>
+          </FormGroup>
 
-          <FormRow>
+          <FormGroup>
             <FormLabel>{translate('ApplyTags')}</FormLabel>
-            <FormInputHelpText
-              text={translate('ApplyTagsHelpTextHowToApplySeries')}
-            />
-            <FormInputHelpText text={translate('ApplyTagsHelpTextAdd')} />
-            <FormInputHelpText text={translate('ApplyTagsHelpTextRemove')} />
-            <FormInputHelpText text={translate('ApplyTagsHelpTextReplace')} />
-            <FormInput
+
+            <FormInputGroup
               type={inputTypes.SELECT}
               name="applyTags"
               value={applyTags}
               values={applyTagsOptions}
+              helpTexts={[
+                translate('ApplyTagsHelpTextHowToApplySeries'),
+                translate('ApplyTagsHelpTextAdd'),
+                translate('ApplyTagsHelpTextRemove'),
+                translate('ApplyTagsHelpTextReplace'),
+              ]}
               onChange={onApplyTagsChange}
             />
-          </FormRow>
+          </FormGroup>
 
-          <FormRow>
+          <FormGroup>
             <FormLabel>{translate('Result')}</FormLabel>
 
             <div className={styles.result}>
@@ -169,9 +171,10 @@ function TagsModalContent({
                   );
                 })}
             </div>
-          </FormRow>
+          </FormGroup>
         </Form>
       </ModalBody>
+
       <ModalFooter>
         <Button onPress={onModalClose}>{translate('Cancel')}</Button>
 

@@ -1,8 +1,8 @@
 import ModelBase from 'App/ModelBase';
 
 function hasDifferentItemsOrOrder<T extends ModelBase>(
-  prevItems: ReadonlyArray<T>,
-  currentItems: ReadonlyArray<T>,
+  prevItems: T[],
+  currentItems: T[],
   idProp: keyof T = 'id'
 ) {
   if (prevItems === currentItems) {

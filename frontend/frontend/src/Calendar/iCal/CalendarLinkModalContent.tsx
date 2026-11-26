@@ -1,10 +1,9 @@
 import React, { FocusEvent, useCallback, useMemo, useState } from 'react';
 import Form from 'Components/Form/Form';
-import FormInput from 'Components/Form/FormInput';
+import FormGroup from 'Components/Form/FormGroup';
 import FormInputButton from 'Components/Form/FormInputButton';
-import FormInputHelpText from 'Components/Form/FormInputHelpText';
+import FormInputGroup from 'Components/Form/FormInputGroup';
 import FormLabel from 'Components/Form/FormLabel';
-import FormRow from 'Components/Form/FormRow';
 import Icon from 'Components/Icon';
 import Button from 'Components/Link/Button';
 import ClipboardButton from 'Components/Link/ClipboardButton';
@@ -12,7 +11,7 @@ import ModalBody from 'Components/Modal/ModalBody';
 import ModalContent from 'Components/Modal/ModalContent';
 import ModalFooter from 'Components/Modal/ModalFooter';
 import ModalHeader from 'Components/Modal/ModalHeader';
-import { icons, inputTypes, kinds } from 'Helpers/Props';
+import { icons, inputTypes, kinds, sizes } from 'Helpers/Props';
 import { InputChanged } from 'typings/inputs';
 import translate from 'Utilities/String/translate';
 
@@ -23,12 +22,7 @@ interface CalendarLinkModalContentProps {
 function CalendarLinkModalContent({
   onModalClose,
 }: CalendarLinkModalContentProps) {
-  const [state, setState] = useState<{
-    unmonitored: boolean;
-    premieresOnly: boolean;
-    asAllDay: boolean;
-    tags: number[];
-  }>({
+  const [state, setState] = useState({
     unmonitored: false,
     premieresOnly: false,
     asAllDay: false,
@@ -49,7 +43,7 @@ function CalendarLinkModalContent({
   );
 
   const { iCalHttpUrl, iCalWebCalUrl } = useMemo(() => {
-    let icalUrl = `${window.location.host}${window.Sonarr.urlBase}/feed/v5/calendar/Sonarr.ics?`;
+    let icalUrl = `${window.location.host}${window.Sonarr.urlBase}/feed/v3/calendar/Sonarr.ics?`;
 
     if (unmonitored) {
       icalUrl += 'unmonitored=true&';
@@ -81,64 +75,63 @@ function CalendarLinkModalContent({
 
       <ModalBody>
         <Form>
-          <FormRow>
+          <FormGroup>
             <FormLabel>{translate('IncludeUnmonitored')}</FormLabel>
-            <FormInputHelpText
-              text={translate('ICalIncludeUnmonitoredEpisodesHelpText')}
-            />
-            <FormInput
+
+            <FormInputGroup
               type={inputTypes.CHECK}
               name="unmonitored"
               value={unmonitored}
+              helpText={translate('ICalIncludeUnmonitoredEpisodesHelpText')}
               onChange={handleInputChange}
             />
-          </FormRow>
+          </FormGroup>
 
-          <FormRow>
+          <FormGroup>
             <FormLabel>{translate('SeasonPremieresOnly')}</FormLabel>
-            <FormInputHelpText
-              text={translate('ICalSeasonPremieresOnlyHelpText')}
-            />
-            <FormInput
+
+            <FormInputGroup
               type={inputTypes.CHECK}
               name="premieresOnly"
               value={premieresOnly}
+              helpText={translate('ICalSeasonPremieresOnlyHelpText')}
               onChange={handleInputChange}
             />
-          </FormRow>
+          </FormGroup>
 
-          <FormRow>
+          <FormGroup>
             <FormLabel>{translate('ICalShowAsAllDayEvents')}</FormLabel>
-            <FormInputHelpText
-              text={translate('ICalShowAsAllDayEventsHelpText')}
-            />
-            <FormInput
+
+            <FormInputGroup
               type={inputTypes.CHECK}
               name="asAllDay"
               value={asAllDay}
+              helpText={translate('ICalShowAsAllDayEventsHelpText')}
               onChange={handleInputChange}
             />
-          </FormRow>
+          </FormGroup>
 
-          <FormRow>
+          <FormGroup>
             <FormLabel>{translate('Tags')}</FormLabel>
-            <FormInputHelpText text={translate('ICalTagsSeriesHelpText')} />
-            <FormInput
+
+            <FormInputGroup
               type={inputTypes.SERIES_TAG}
               name="tags"
               value={tags}
+              helpText={translate('ICalTagsSeriesHelpText')}
               onChange={handleInputChange}
             />
-          </FormRow>
+          </FormGroup>
 
-          <FormRow>
+          <FormGroup size={sizes.LARGE}>
             <FormLabel>{translate('ICalFeed')}</FormLabel>
-            <FormInputHelpText text={translate('ICalFeedHelpText')} />
-            <FormInput
+
+            <FormInputGroup
               type={inputTypes.TEXT}
               name="iCalHttpUrl"
               value={iCalHttpUrl}
               readOnly={true}
+              helpText={translate('ICalFeedHelpText')}
               buttons={[
                 <ClipboardButton
                   key="copy"
@@ -152,8 +145,6 @@ function CalendarLinkModalContent({
                   to={iCalWebCalUrl}
                   target="_blank"
                   noRouter={true}
-                  title={translate('SubscribeToICalFeed')}
-                  aria-label={translate('SubscribeToICalFeed')}
                 >
                   <Icon name={icons.CALENDAR_O} />
                 </FormInputButton>,
@@ -161,7 +152,7 @@ function CalendarLinkModalContent({
               onChange={handleInputChange}
               onFocus={handleLinkFocus}
             />
-          </FormRow>
+          </FormGroup>
         </Form>
       </ModalBody>
 

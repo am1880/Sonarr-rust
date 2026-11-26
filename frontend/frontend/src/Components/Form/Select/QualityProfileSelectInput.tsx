@@ -1,6 +1,10 @@
-import React, { useCallback, useEffect, useMemo } from 'react';
-import { useQualityProfilesData } from 'Settings/Profiles/Quality/useQualityProfiles';
+import React, { useCallback, useEffect } from 'react';
+import { useSelector } from 'react-redux';
+import { createSelector } from 'reselect';
+import { QualityProfilesAppState } from 'App/State/SettingsAppState';
+import createSortedSectionSelector from 'Store/Selectors/createSortedSectionSelector';
 import { EnhancedSelectInputChanged } from 'typings/inputs';
+import QualityProfile from 'typings/QualityProfile';
 import sortByProp from 'Utilities/Array/sortByProp';
 import translate from 'Utilities/String/translate';
 import EnhancedSelectInput, {
@@ -8,50 +12,51 @@ import EnhancedSelectInput, {
   EnhancedSelectInputValue,
 } from './EnhancedSelectInput';
 
-const useValues = (
+function createQualityProfilesSelector(
   includeNoChange: boolean,
   includeNoChangeDisabled: boolean,
   includeMixed: boolean
-) => {
-  const qualityProfiles = useQualityProfilesData();
+) {
+  return createSelector(
+    createSortedSectionSelector(
+      'settings.qualityProfiles',
+      sortByProp<QualityProfile, 'name'>('name')
+    ),
+    (qualityProfiles: QualityProfilesAppState) => {
+      const values: EnhancedSelectInputValue<number | string>[] =
+        qualityProfiles.items.map((qualityProfile) => {
+          return {
+            key: qualityProfile.id,
+            value: qualityProfile.name,
+          };
+        });
 
-  return useMemo(() => {
-    const values: EnhancedSelectInputValue<number | string>[] = [
-      ...qualityProfiles,
-    ]
-      .sort(sortByProp('name'))
-      .map((qualityProfile) => {
-        return {
-          key: qualityProfile.id,
-          value: qualityProfile.name,
-        };
-      });
+      if (includeNoChange) {
+        values.unshift({
+          key: 'noChange',
+          get value() {
+            return translate('NoChange');
+          },
+          isDisabled: includeNoChangeDisabled,
+        });
+      }
 
-    if (includeNoChange) {
-      values.unshift({
-        key: 'noChange',
-        get value() {
-          return translate('NoChange');
-        },
-        isDisabled: includeNoChangeDisabled,
-      });
+      if (includeMixed) {
+        values.unshift({
+          key: 'mixed',
+          get value() {
+            return `(${translate('Mixed')})`;
+          },
+          isDisabled: true,
+        });
+      }
+
+      return values;
     }
+  );
+}
 
-    if (includeMixed) {
-      values.unshift({
-        key: 'mixed',
-        get value() {
-          return `(${translate('Mixed')})`;
-        },
-        isDisabled: true,
-      });
-    }
-
-    return values;
-  }, [qualityProfiles, includeNoChange, includeNoChangeDisabled, includeMixed]);
-};
-
-export interface QualityProfileSelectInputProps
+interface QualityProfileSelectInputConnectorProps
   extends Omit<
     EnhancedSelectInputProps<
       EnhancedSelectInputValue<number | string>,
@@ -73,18 +78,23 @@ function QualityProfileSelectInput({
   includeMixed = false,
   onChange,
   ...otherProps
-}: QualityProfileSelectInputProps) {
-  const values = useValues(
-    includeNoChange,
-    includeNoChangeDisabled,
-    includeMixed
+}: QualityProfileSelectInputConnectorProps) {
+  const values = useSelector(
+    createQualityProfilesSelector(
+      includeNoChange,
+      includeNoChangeDisabled,
+      includeMixed
+    )
   );
 
   const handleChange = useCallback(
-    ({ value }: EnhancedSelectInputChanged<string | number>) => {
-      onChange({ name, value });
+    ({ value: newValue }: EnhancedSelectInputChanged<string | number>) => {
+      onChange({
+        name,
+        value: newValue === 'noChange' ? value : newValue,
+      });
     },
-    [name, onChange]
+    [name, value, onChange]
   );
 
   useEffect(() => {

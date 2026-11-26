@@ -1,8 +1,6 @@
 //! NZBGet download client (JSON-RPC), ported from upstream
 //! `NzbDrone.Core/Download/Clients/Nzbget`.
 //!
-//! Owner: the NZBGet module.
-
 mod models;
 mod proxy;
 mod settings;
@@ -12,7 +10,6 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 
-pub use crate::sabnzbd::ValidationFailure;
 pub use models::{
     NzbgetCategory, NzbgetConfigItem, NzbgetErrorModel, NzbgetGlobalStatus, NzbgetHistoryItem,
     NzbgetParameter, NzbgetPriority, NzbgetQueueItem,
@@ -20,14 +17,20 @@ pub use models::{
 pub use proxy::NzbgetProxy;
 pub use settings::NzbgetSettings;
 
-use crate::sabnzbd::os_path::OsPath;
-use crate::sabnzbd::shared::{
-    contains, delete_item_data, failures_to_result, get_nzb, is_localhost,
-};
+use crate::common::delete_item_data;
+use crate::common::net::is_localhost;
+use crate::common::os_path::OsPath;
+use crate::common::usenet_client::fetch_nzb;
 use crate::{
-    DownloadClient, DownloadClientError, DownloadClientInfo, DownloadClientItem,
-    DownloadClientItemClientInfo, DownloadItemStatus, DownloadProtocol, RemoteRelease,
+    DownloadClient, DownloadClientDefinition, DownloadClientError, DownloadClientInfo,
+    DownloadClientItem, DownloadClientItemClientInfo, DownloadItemStatus, DownloadProtocol,
+    RemoteRelease, ValidationFailure,
 };
+
+/// Whether `values` contains `value` exactly.
+fn contains(values: &[&str], value: Option<&str>) -> bool {
+    value.is_some_and(|v| values.contains(&v))
+}
 
 /// Upstream default for `DownloadClientHistoryLimit`.
 pub const DEFAULT_HISTORY_LIMIT: usize = 60;
@@ -38,6 +41,7 @@ const DELETE_FAILED_STATUS: [&str; 5] = ["HEALTH", "DUPE", "SCAN", "COPY", "BAD"
 /// The NZBGet download client.
 #[derive(Debug)]
 pub struct Nzbget {
+    definition: DownloadClientDefinition,
     proxy: NzbgetProxy,
     http: reqwest::Client,
     history_limit: usize,
@@ -49,14 +53,28 @@ pub fn make_i64(high: u32, low: u32) -> i64 {
 }
 
 impl Nzbget {
+    /// Creates a client with a default definition and HTTP client.
     pub fn new(settings: NzbgetSettings) -> Result<Self, DownloadClientError> {
-        let http =
-            crate::common::http_client().map_err(|e| DownloadClientError::Http(e.without_url()))?;
-        Ok(Self::with_http_client(settings, http))
+        Ok(Self::with_http_client(
+            settings,
+            crate::common::http_client()?,
+        ))
     }
 
+    /// Creates a client with a default definition and the given HTTP client.
     pub fn with_http_client(settings: NzbgetSettings, http: reqwest::Client) -> Self {
+        Self::from_definition(DownloadClientDefinition::default(), settings, http)
+    }
+
+    /// Creates a client from a stored definition (see
+    /// [`create_download_client`](crate::create_download_client)).
+    pub fn from_definition(
+        definition: DownloadClientDefinition,
+        settings: NzbgetSettings,
+        http: reqwest::Client,
+    ) -> Self {
         Self {
+            definition,
             proxy: NzbgetProxy::new(http.clone(), settings),
             http,
             history_limit: DEFAULT_HISTORY_LIMIT,
@@ -77,16 +95,13 @@ impl Nzbget {
         &self.proxy
     }
 
-    fn client_info() -> DownloadClientItemClientInfo {
-        DownloadClientItemClientInfo {
-            protocol: DownloadProtocol::Usenet,
-            type_name: "NZBGet".to_string(),
-            ..Default::default()
-        }
+    fn client_info(&self) -> DownloadClientItemClientInfo {
+        self.definition
+            .client_info(DownloadProtocol::Usenet, "NZBGet", false)
     }
 
     /// Runs upstream's `Test` checks and returns every failure.
-    pub async fn validate(&self) -> Vec<ValidationFailure> {
+    async fn validate_all(&self) -> Vec<ValidationFailure> {
         let mut failures = Vec::new();
         if let Some(f) = self.test_connection().await {
             failures.push(f);
@@ -104,10 +119,7 @@ impl Nzbget {
             Ok(f) => failures.extend(f),
             Err(e) => {
                 tracing::error!("Test aborted due to exception: {e}");
-                failures.push(ValidationFailure::error(
-                    "",
-                    format!("Test was aborted due to an error: {e}"),
-                ));
+                failures.push(ValidationFailure::aborted(&e));
             }
         }
         failures
@@ -230,8 +242,8 @@ pub fn get_categories(config: &HashMap<String, String>) -> Vec<NzbgetCategory> {
                 dest_dir = if dest_dir.is_empty() {
                     name.clone()
                 } else {
-                    OsPath::of(&dest_dir)
-                        .join(&OsPath::of(&name))
+                    OsPath::new(&dest_dir)
+                        .checked_join(&OsPath::new(&name))
                         .map(OsPath::into_string)
                         .unwrap_or_else(|| format!("{dest_dir}/{name}"))
                 };
@@ -322,7 +334,7 @@ pub fn map_history(
             .as_deref()
             .filter(|d| !d.trim().is_empty())
             .or(entry.dest_dir.as_deref());
-        let output_path = OsPath::new(item_dir);
+        let output_path = OsPath::from_option(item_dir);
 
         let status_text = |s: &Option<String>| s.clone().unwrap_or_default();
         let mut item = DownloadClientItem {
@@ -401,14 +413,21 @@ impl DownloadClient for Nzbget {
         DownloadProtocol::Usenet
     }
 
-    async fn download(&self, release: &RemoteRelease) -> Result<String, DownloadClientError> {
+    fn definition(&self) -> &DownloadClientDefinition {
+        &self.definition
+    }
+
+    async fn download(
+        &self,
+        release: &RemoteRelease,
+    ) -> Result<Option<String>, DownloadClientError> {
         let settings = self.settings();
         let priority = if release.is_recent {
             settings.recent_tv_priority
         } else {
             settings.older_tv_priority
         };
-        let (filename, content) = get_nzb(&self.http, release).await?;
+        let (filename, content) = fetch_nzb(&self.http, release).await?;
         let response = self
             .proxy
             .download_nzb(
@@ -419,7 +438,7 @@ impl DownloadClient for Nzbget {
                 settings.add_paused,
             )
             .await?;
-        response.ok_or_else(|| {
+        response.map(Some).ok_or_else(|| {
             DownloadClientError::Rejected(
                 "NZBGet rejected the NZB for an unknown reason".to_string(),
             )
@@ -432,11 +451,11 @@ impl DownloadClient for Nzbget {
         let history = self.proxy.get_history().await?;
 
         let tv_category = self.settings().category();
-        let mut items = map_queue(&queue, &global_status, Self::client_info());
+        let mut items = map_queue(&queue, &global_status, self.client_info());
         items.extend(map_history(
             &history,
             self.history_limit,
-            Self::client_info(),
+            self.client_info(),
         ));
         Ok(items
             .into_iter()
@@ -467,13 +486,13 @@ impl DownloadClient for Nzbget {
             ..Default::default()
         };
         if let Some(category) = category {
-            status.output_root_folders = vec![OsPath::of(&category.dest_dir).into_string()];
+            status.output_root_folders = vec![OsPath::new(&category.dest_dir).into_string()];
         }
         Ok(status)
     }
 
-    async fn test(&self) -> Result<(), DownloadClientError> {
-        failures_to_result(&self.validate().await)
+    async fn validate(&self) -> Vec<ValidationFailure> {
+        self.validate_all().await
     }
 }
 

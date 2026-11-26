@@ -8,7 +8,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::FloodSettings;
-use crate::download_station::support;
+use crate::common::net as support;
 use crate::DownloadClientError;
 
 /// A torrent from `GET /api/torrents` (upstream `Flood.Types.Torrent`).

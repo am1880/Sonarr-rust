@@ -12,7 +12,8 @@ use super::models::{
     JsonRpcResponse, NzbgetConfigItem, NzbgetGlobalStatus, NzbgetHistoryItem, NzbgetQueueItem,
 };
 use super::settings::NzbgetSettings;
-use crate::sabnzbd::shared::{build_base_url, combine_path, map_http_error, new_drone_id};
+use crate::common::net::{build_base_url, combine_url_path as combine_path, map_http_error};
+use crate::common::new_guid_n as new_drone_id;
 use crate::DownloadClientError;
 
 const NAME: &str = "NzbGet";
@@ -42,12 +43,7 @@ impl NzbgetProxy {
     /// `http(s)://host:port/urlBase[/relative]`.
     pub fn base_url(&self, relative_path: Option<&str>) -> String {
         let s = &self.settings;
-        let base = build_base_url(
-            s.use_ssl,
-            &s.host,
-            s.port,
-            s.url_base.as_deref().unwrap_or(""),
-        );
+        let base = build_base_url(s.use_ssl, &s.host, s.port, s.url_base.as_deref());
         match relative_path {
             Some(rel) => combine_path(&base, rel),
             None => base,

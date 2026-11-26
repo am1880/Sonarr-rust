@@ -54,15 +54,15 @@ pub enum TransmissionPriority {
 
 impl TransmissionSettings {
     pub(crate) fn tv_category(&self) -> Option<&str> {
-        crate::qbittorrent::torrent_base::non_blank(&self.tv_category)
+        crate::common::net::non_blank(&self.tv_category)
     }
 
     pub(crate) fn tv_imported_category(&self) -> Option<&str> {
-        crate::qbittorrent::torrent_base::non_blank(&self.tv_imported_category)
+        crate::common::net::non_blank(&self.tv_imported_category)
     }
 
     pub(crate) fn tv_directory(&self) -> Option<&str> {
-        crate::qbittorrent::torrent_base::non_blank(&self.tv_directory)
+        crate::common::net::non_blank(&self.tv_directory)
     }
 }
 

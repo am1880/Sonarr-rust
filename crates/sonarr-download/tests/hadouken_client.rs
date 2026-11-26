@@ -148,7 +148,11 @@ async fn download_from_magnet_link_should_return_hash_uppercase() {
         protocol: DownloadProtocol::Torrent,
         ..Default::default()
     };
-    let id = client(&server).download(&release).await.unwrap();
+    let id = client(&server)
+        .download(&release)
+        .await
+        .unwrap()
+        .expect("download id");
     assert_eq!(id, "A45129E59D8750F9DA982F53552B1E4F0457EE9F");
     assert!(!id.chars().any(|c| c.is_lowercase()));
 }
@@ -176,7 +180,11 @@ async fn download_from_torrent_file_should_return_hash_uppercase() {
         protocol: DownloadProtocol::Torrent,
         ..Default::default()
     };
-    let id = client(&server).download(&release).await.unwrap();
+    let id = client(&server)
+        .download(&release)
+        .await
+        .unwrap()
+        .expect("download id");
     assert_eq!(id, "HASH");
 
     let requests = server.received_requests().await.unwrap();
@@ -207,7 +215,11 @@ async fn download_should_return_unique_id() {
         download_url: Some(format!("{}/file.torrent", server.uri())),
         ..Default::default()
     };
-    let id = client(&server).download(&release).await.unwrap();
+    let id = client(&server)
+        .download(&release)
+        .await
+        .unwrap()
+        .expect("download id");
     assert_eq!(id, "CBC2F069FE8BB2F544EAE707D75BCD3DE9DCF951");
 }
 
@@ -330,5 +342,22 @@ async fn test_reports_authentication_failure() {
         .mount(&server)
         .await;
     let err = client(&server).test().await.unwrap_err();
-    assert!(matches!(err, DownloadClientError::Auth(_)), "{err:?}");
+    assert_eq!(
+        failure_for(&err, "Password").message,
+        "Authentication Failure"
+    );
+}
+
+/// The validation failure for `property` in a failed `test()`.
+fn failure_for<'a>(
+    err: &'a DownloadClientError,
+    property: &str,
+) -> &'a sonarr_download::ValidationFailure {
+    match err {
+        DownloadClientError::Validation(failures) => failures
+            .iter()
+            .find(|f| f.property_name == property)
+            .unwrap_or_else(|| panic!("no {property} failure in {failures:?}")),
+        other => panic!("expected validation failures, got {other:?}"),
+    }
 }

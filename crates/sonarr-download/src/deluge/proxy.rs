@@ -10,7 +10,7 @@ use serde::{Deserialize, Deserializer};
 use serde_json::{json, Map, Value};
 
 use super::DelugeSettings;
-use crate::rtorrent::torrent_base::{build_base_url, non_blank};
+use crate::common::net::{build_base_url, combine_url_path, non_blank};
 use crate::{DownloadClientError, TorrentSeedConfiguration};
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
@@ -163,23 +163,22 @@ pub(crate) struct DelugeProxy {
 }
 
 impl DelugeProxy {
-    pub(crate) fn new(settings: &DelugeSettings) -> Result<Self, DownloadClientError> {
+    /// `http` must not keep a cookie store: the session cookie is managed
+    /// explicitly so a re-login replaces it.
+    pub(crate) fn new(settings: &DelugeSettings, http: reqwest::Client) -> Self {
         let base = build_base_url(
             settings.use_ssl,
             &settings.host,
             settings.port,
             settings.url_base.as_deref(),
         );
-        Ok(Self {
-            // Cookies are managed explicitly so a re-login replaces them.
-            http: crate::common::client_builder()
-                .cookie_store(false)
-                .build()?,
-            url: format!("{}/json", base.trim_end_matches('/')),
+        Self {
+            http,
+            url: combine_url_path(&base, "json"),
             password: settings.password.clone(),
             cookies: Mutex::new(None),
             next_id: AtomicU64::new(1),
-        })
+        }
     }
 
     fn cached_cookies(&self) -> Option<String> {

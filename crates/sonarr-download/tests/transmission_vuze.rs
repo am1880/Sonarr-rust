@@ -75,7 +75,12 @@ async fn magnet_download_should_not_return_the_item() {
 async fn download_should_return_unique_id() {
     let f = Fixture::new(K).await;
     f.given_successful_download();
-    let id = f.subject().download(&f.release()).await.unwrap();
+    let id = f
+        .subject()
+        .download(&f.release())
+        .await
+        .unwrap()
+        .expect("download id");
     assert_eq!(id, TORRENT_HASH);
 }
 
@@ -84,7 +89,11 @@ async fn download_with_tv_directory_should_force_directory() {
     let mut f = Fixture::new(K).await;
     f.given_tv_directory();
     f.given_successful_download();
-    f.subject().download(&f.release()).await.unwrap();
+    f.subject()
+        .download(&f.release())
+        .await
+        .unwrap()
+        .expect("download id");
     assert_eq!(
         f.added_download_dir().as_deref(),
         Some("C:/Downloads/Finished/sonarr")
@@ -96,7 +105,11 @@ async fn download_with_category_should_force_directory() {
     let mut f = Fixture::new(K).await;
     f.given_tv_category();
     f.given_successful_download();
-    f.subject().download(&f.release()).await.unwrap();
+    f.subject()
+        .download(&f.release())
+        .await
+        .unwrap()
+        .expect("download id");
     assert_eq!(
         f.added_download_dir().as_deref(),
         Some("C:/Downloads/Finished/transmission/sonarr")
@@ -112,7 +125,11 @@ async fn download_with_category_should_not_have_double_slashes() {
         "download-dir".into(),
         json!("C:/Downloads/Finished/transmission/"),
     );
-    f.subject().download(&f.release()).await.unwrap();
+    f.subject()
+        .download(&f.release())
+        .await
+        .unwrap()
+        .expect("download id");
     assert_eq!(
         f.added_download_dir().as_deref(),
         Some("C:/Downloads/Finished/transmission/sonarr")
@@ -123,7 +140,11 @@ async fn download_with_category_should_not_have_double_slashes() {
 async fn download_without_tv_directory_and_category_should_use_default() {
     let f = Fixture::new(K).await;
     f.given_successful_download();
-    f.subject().download(&f.release()).await.unwrap();
+    f.subject()
+        .download(&f.release())
+        .await
+        .unwrap()
+        .expect("download id");
     assert_eq!(f.added_download_dir(), None);
 }
 
@@ -133,7 +154,14 @@ async fn download_should_get_hash_from_magnet_url() {
     f.given_successful_download();
     let mut release = f.release();
     release.download_url = Some(MAGNET.to_string());
-    assert_eq!(f.subject().download(&release).await.unwrap(), MAGNET_HASH);
+    assert_eq!(
+        f.subject()
+            .download(&release)
+            .await
+            .unwrap()
+            .expect("download id"),
+        MAGNET_HASH
+    );
 }
 
 use DownloadItemStatus::{Completed as C, Downloading as D, Queued as Q};

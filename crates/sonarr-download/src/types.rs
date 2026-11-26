@@ -27,18 +27,68 @@ pub enum DownloadItemStatus {
     Warning = 5,
 }
 
-/// Which client an item came from (`DownloadClientItemClientInfo`).
-///
-/// Implementations fill `protocol` and `type_name`; `sonarr-core` fills `id`,
-/// `name` and `remove_completed_downloads` from the stored client definition.
+/// The stored download client definition fields a client needs at runtime
+/// (upstream `DownloadClientDefinition`, minus the implementation name and
+/// settings, which select and configure the client).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DownloadClientDefinition {
+    /// `DownloadClients.Id` (0 for an unsaved definition, e.g. a test).
+    pub id: i32,
+    /// User-given name.
+    pub name: String,
+    /// Client priority (1 = highest); upstream default 1.
+    pub priority: i32,
+    /// Remove imported downloads from the client; upstream default `true`.
+    pub remove_completed_downloads: bool,
+    /// Remove failed downloads from the client; upstream default `true`.
+    pub remove_failed_downloads: bool,
+    /// Tag ids.
+    pub tags: Vec<i32>,
+}
+
+impl Default for DownloadClientDefinition {
+    fn default() -> Self {
+        Self {
+            id: 0,
+            name: String::new(),
+            priority: 1,
+            remove_completed_downloads: true,
+            remove_failed_downloads: true,
+            tags: Vec::new(),
+        }
+    }
+}
+
+impl DownloadClientDefinition {
+    /// Upstream `DownloadClientItemClientInfo.FromDownloadClient(client,
+    /// hasPostImportCategory)`.
+    pub fn client_info(
+        &self,
+        protocol: DownloadProtocol,
+        type_name: &str,
+        has_post_import_category: bool,
+    ) -> DownloadClientItemClientInfo {
+        DownloadClientItemClientInfo {
+            protocol,
+            type_name: type_name.to_string(),
+            id: self.id,
+            name: self.name.clone(),
+            remove_completed_downloads: self.remove_completed_downloads,
+            has_post_import_category,
+        }
+    }
+}
+
+/// Which client an item came from (`DownloadClientItemClientInfo`), filled
+/// from the client's [`DownloadClientDefinition`].
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct DownloadClientItemClientInfo {
     pub protocol: DownloadProtocol,
     /// Implementation name (upstream `Type`, e.g. `"SABnzbd"`).
     pub type_name: String,
-    /// Download client definition id (0 until set by core).
+    /// Download client definition id.
     pub id: i32,
-    /// User-given client name (empty until set by core).
+    /// User-given client name.
     pub name: String,
     pub remove_completed_downloads: bool,
     /// Whether the client has a post-import category configured.
@@ -60,7 +110,10 @@ pub struct DownloadClientItem {
     pub remaining_time: Option<Duration>,
     pub seed_ratio: Option<f64>,
     /// Output path as reported by the client, in the client's own OS path
-    /// form (upstream `OsPath`); remote path mapping happens in core.
+    /// form (upstream `OsPath`). Upstream remaps it to a local path inside
+    /// each client; here core does that (remote path mapping) before using
+    /// it or passing the item back (`remove_item` with `delete_data`,
+    /// `get_import_item`).
     pub output_path: Option<String>,
     pub message: Option<String>,
     pub status: DownloadItemStatus,
@@ -135,4 +188,10 @@ pub struct RemoteRelease {
     pub series: Option<ReleaseSeriesInfo>,
     /// Seeding goals from the indexer settings (torrents only).
     pub seed_configuration: Option<TorrentSeedConfiguration>,
+    /// Check the info hash against the blocklist before adding the torrent
+    /// (upstream `EnsureReleaseIsNotBlocklisted`). Core sets this when the
+    /// release did not come from an interactive search and the indexer has
+    /// `RejectBlocklistedTorrentHashesWhileGrabbing` enabled; the check only
+    /// runs when `info_hash` is unknown.
+    pub reject_blocklisted_torrent_hash: bool,
 }

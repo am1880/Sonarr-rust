@@ -1,13 +1,10 @@
 //! SABnzbd download client (JSON API), ported from upstream
 //! `NzbDrone.Core/Download/Clients/Sabnzbd`.
 //!
-//! Owner: the SABnzbd module.
 
 mod models;
-pub(crate) mod os_path;
 mod proxy;
 mod settings;
-pub(crate) mod shared;
 
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -22,14 +19,15 @@ pub use models::{
 };
 pub use proxy::SabnzbdProxy;
 pub use settings::SabnzbdSettings;
-pub use shared::ValidationFailure;
 
-use os_path::OsPath;
-use shared::{delete_item_data, failures_to_result, get_nzb, is_localhost};
-
+use crate::common::delete_item_data;
+use crate::common::net::is_localhost;
+use crate::common::os_path::OsPath;
+use crate::common::usenet_client::fetch_nzb;
 use crate::{
-    DownloadClient, DownloadClientError, DownloadClientInfo, DownloadClientItem,
-    DownloadClientItemClientInfo, DownloadItemStatus, DownloadProtocol, RemoteRelease,
+    DownloadClient, DownloadClientDefinition, DownloadClientError, DownloadClientInfo,
+    DownloadClientItem, DownloadClientItemClientInfo, DownloadItemStatus, DownloadProtocol,
+    RemoteRelease, ValidationFailure,
 };
 
 /// Upstream default for `DownloadClientHistoryLimit`.
@@ -89,22 +87,35 @@ struct ResolvedCategory {
 /// The SABnzbd download client.
 #[derive(Debug, Clone)]
 pub struct Sabnzbd {
+    definition: DownloadClientDefinition,
     proxy: SabnzbdProxy,
     http: reqwest::Client,
     history_limit: u32,
 }
 
 impl Sabnzbd {
-    /// Creates the client with the default HTTP client.
+    /// Creates a client with a default definition and HTTP client.
     pub fn new(settings: SabnzbdSettings) -> Result<Self, DownloadClientError> {
-        let http =
-            crate::common::http_client().map_err(|e| DownloadClientError::Http(e.without_url()))?;
-        Ok(Self::with_http_client(settings, http))
+        Ok(Self::with_http_client(
+            settings,
+            crate::common::http_client()?,
+        ))
     }
 
-    /// Creates the client with the given HTTP client.
+    /// Creates a client with a default definition and the given HTTP client.
     pub fn with_http_client(settings: SabnzbdSettings, http: reqwest::Client) -> Self {
+        Self::from_definition(DownloadClientDefinition::default(), settings, http)
+    }
+
+    /// Creates a client from a stored definition (see
+    /// [`create_download_client`](crate::create_download_client)).
+    pub fn from_definition(
+        definition: DownloadClientDefinition,
+        settings: SabnzbdSettings,
+        http: reqwest::Client,
+    ) -> Self {
         Self {
+            definition,
             proxy: SabnzbdProxy::new(http.clone(), settings),
             http,
             history_limit: DEFAULT_HISTORY_LIMIT,
@@ -127,11 +138,8 @@ impl Sabnzbd {
     }
 
     fn client_info(&self) -> DownloadClientItemClientInfo {
-        DownloadClientItemClientInfo {
-            protocol: DownloadProtocol::Usenet,
-            type_name: "SABnzbd".to_string(),
-            ..Default::default()
-        }
+        self.definition
+            .client_info(DownloadProtocol::Usenet, "SABnzbd", false)
     }
 
     async fn get_queue(&self) -> Result<Vec<DownloadClientItem>, DownloadClientError> {
@@ -164,16 +172,16 @@ impl Sabnzbd {
         &self,
         config: &SabnzbdConfig,
     ) -> Result<Vec<ResolvedCategory>, DownloadClientError> {
-        let mut complete_dir = OsPath::new(config.misc.complete_dir.as_deref());
+        let mut complete_dir = OsPath::from_option(config.misc.complete_dir.as_deref());
 
         if !complete_dir.is_rooted() {
             if self.has_version(2, 0, 0).await? {
                 let status = self.proxy.get_full_status().await?;
-                complete_dir = OsPath::new(status.complete_dir.as_deref());
+                complete_dir = OsPath::from_option(status.complete_dir.as_deref());
             } else {
                 let queue = self.proxy.get_queue(0, 1).await?;
-                let root = OsPath::new(queue.default_root_folder.as_deref());
-                complete_dir = root.join(&complete_dir).ok_or_else(|| {
+                let root = OsPath::from_option(queue.default_root_folder.as_deref());
+                complete_dir = root.checked_join(&complete_dir).ok_or_else(|| {
                     DownloadClientError::Other(format!(
                         "Cannot combine paths of different platforms ('{}' + '{}')",
                         root.full_path(),
@@ -188,8 +196,8 @@ impl Sabnzbd {
             .iter()
             .map(|category| {
                 let dir = category.dir.clone().unwrap_or_default();
-                let relative = OsPath::of(dir.trim_end_matches('*'));
-                let full_path = complete_dir.join(&relative).ok_or_else(|| {
+                let relative = OsPath::new(dir.trim_end_matches('*'));
+                let full_path = complete_dir.checked_join(&relative).ok_or_else(|| {
                     DownloadClientError::Other(format!(
                         "Cannot combine paths of different platforms ('{}' + '{}')",
                         complete_dir.full_path(),
@@ -207,14 +215,11 @@ impl Sabnzbd {
 
     /// Runs upstream's `Test` checks and returns every failure (including
     /// warnings). An error that aborts the checks is reported as a failure.
-    pub async fn validate(&self) -> Vec<ValidationFailure> {
+    async fn validate_all(&self) -> Vec<ValidationFailure> {
         let mut failures = Vec::new();
         if let Err(e) = self.run_checks(&mut failures).await {
             tracing::error!("Test aborted due to exception: {e}");
-            failures.push(ValidationFailure::error(
-                "",
-                format!("Test was aborted due to an error: {e}"),
-            ));
+            failures.push(ValidationFailure::aborted(&e));
         }
         failures
     }
@@ -254,11 +259,10 @@ impl Sabnzbd {
             .is_some_and(|r| r.eq_ignore_ascii_case("develop"))
         {
             return Some(
-                ValidationFailure::error(
+                ValidationFailure::warning(
                     "Version",
                     "Sabnzbd develop version, assuming version 3.0.0 or higher.",
                 )
-                .warning()
                 .detail("Sonarr may not be able to support new features added to SABnzbd when running develop versions."),
             );
         }
@@ -520,7 +524,7 @@ pub fn map_history(
             _ => DownloadItemStatus::Downloading,
         };
 
-        let output_path = OsPath::new(slot.storage.as_deref());
+        let output_path = OsPath::from_option(slot.storage.as_deref());
         if !output_path.is_empty() {
             let mut resolved = output_path.clone();
             let mut parent = output_path.directory();
@@ -548,20 +552,27 @@ impl DownloadClient for Sabnzbd {
         DownloadProtocol::Usenet
     }
 
-    async fn download(&self, release: &RemoteRelease) -> Result<String, DownloadClientError> {
+    fn definition(&self) -> &DownloadClientDefinition {
+        &self.definition
+    }
+
+    async fn download(
+        &self,
+        release: &RemoteRelease,
+    ) -> Result<Option<String>, DownloadClientError> {
         let settings = self.settings();
         let priority = if release.is_recent {
             settings.recent_tv_priority
         } else {
             settings.older_tv_priority
         };
-        let (filename, content) = get_nzb(&self.http, release).await?;
+        let (filename, content) = fetch_nzb(&self.http, release).await?;
         let response = self
             .proxy
             .download_nzb(&content, &filename, settings.category(), priority)
             .await?;
 
-        response.ids.into_iter().next().ok_or_else(|| {
+        response.ids.into_iter().next().map(Some).ok_or_else(|| {
             DownloadClientError::Rejected(
                 "SABnzbd rejected the NZB for an unknown reason".to_string(),
             )
@@ -650,8 +661,8 @@ impl DownloadClient for Sabnzbd {
         Ok(status)
     }
 
-    async fn test(&self) -> Result<(), DownloadClientError> {
-        failures_to_result(&self.validate().await)
+    async fn validate(&self) -> Vec<ValidationFailure> {
+        self.validate_all().await
     }
 }
 

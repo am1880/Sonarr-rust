@@ -7,7 +7,6 @@
 //! computed.
 
 mod api;
-pub(crate) mod support;
 mod task;
 
 use std::time::Duration;
@@ -16,17 +15,20 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use tracing::debug;
 
-use support::TorrentAdder;
-
 pub use api::{
     hash_serial_number, DiskStation, DiskStationApi, DiskStationApiInfo, DiskStationError,
     FileStationFileInfo, TaskApiVersion,
 };
 pub use task::{DownloadStationTask, DownloadStationTaskStatus};
 
+use crate::common::net::{is_localhost, non_blank};
+use crate::common::os_path::OsPath;
+use crate::common::torrent_client::{TorrentAdder, TorrentClientBase};
+use crate::common::usenet_client::fetch_nzb;
 use crate::{
-    DownloadClient, DownloadClientError, DownloadClientInfo, DownloadClientItem,
-    DownloadClientItemClientInfo, DownloadItemStatus, DownloadProtocol, RemoteRelease,
+    ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError, DownloadClientInfo,
+    DownloadClientItem, DownloadClientItemClientInfo, DownloadItemStatus, DownloadProtocol,
+    RemoteRelease, ValidationFailure,
 };
 
 /// Download Station settings (upstream `DownloadStationSettings`); field
@@ -69,10 +71,6 @@ impl std::fmt::Debug for DownloadStationSettings {
             .field("tv_directory", &self.tv_directory)
             .finish()
     }
-}
-
-fn non_blank(value: &Option<String>) -> Option<&str> {
-    value.as_deref().filter(|v| !v.trim().is_empty())
 }
 
 impl DownloadStationSettings {
@@ -120,11 +118,10 @@ impl Kind {
 
 struct Inner {
     kind: Kind,
+    definition: DownloadClientDefinition,
     settings: DownloadStationSettings,
     ds: DiskStation,
     http: reqwest::Client,
-    torrent_http: reqwest::Client,
-    remove_completed_downloads: bool,
 }
 
 fn remaining_size(task: &DownloadStationTask) -> i64 {
@@ -208,17 +205,17 @@ fn parse_download_id(id: &str) -> Result<&str, DownloadClientError> {
 impl Inner {
     fn new(
         kind: Kind,
+        definition: DownloadClientDefinition,
         settings: DownloadStationSettings,
         http: reqwest::Client,
-    ) -> Result<Self, DownloadClientError> {
-        Ok(Self {
+    ) -> Self {
+        Self {
             kind,
+            definition,
             settings,
             ds: DiskStation::new(http.clone()),
             http,
-            torrent_http: support::torrent_fetch_client()?,
-            remove_completed_downloads: true,
-        })
+        }
     }
 
     fn name(&self) -> &'static str {
@@ -226,16 +223,11 @@ impl Inner {
     }
 
     fn client_info(&self) -> DownloadClientItemClientInfo {
-        DownloadClientItemClientInfo {
-            protocol: match self.kind {
-                Kind::Torrent => DownloadProtocol::Torrent,
-                Kind::Usenet => DownloadProtocol::Usenet,
-            },
-            type_name: self.name().to_string(),
-            remove_completed_downloads: self.remove_completed_downloads,
-            has_post_import_category: false,
-            ..Default::default()
-        }
+        let protocol = match self.kind {
+            Kind::Torrent => DownloadProtocol::Torrent,
+            Kind::Usenet => DownloadProtocol::Usenet,
+        };
+        self.definition.client_info(protocol, self.name(), false)
     }
 
     async fn get_tasks(&self) -> Result<Vec<DownloadStationTask>, DownloadClientError> {
@@ -285,14 +277,14 @@ impl Inner {
             .ds
             .remap_to_full_path(&self.settings, output_path, serial)
             .await?;
-        Ok(support::path_join(&full, &task.title))
+        Ok(OsPath::new(&full).join_str(&task.title).into_string())
     }
 
     /// Whether the task lies in the configured directory / category.
     fn in_scope(&self, output_path: &str) -> bool {
         if let Some(dir) = non_blank(&self.settings.tv_directory) {
             let dir = format!("/{dir}");
-            return support::path_contains(&dir, output_path);
+            return OsPath::new(&dir).contains(&OsPath::new(output_path));
         }
         if let Some(category) = non_blank(&self.settings.tv_category) {
             return output_path.split(['\\', '/']).any(|d| d == category);
@@ -349,7 +341,7 @@ impl Inner {
                         .then(|| Duration::from_secs((task_remaining / speed).max(0) as u64));
                     item.seed_ratio = seed_ratio(task);
                     let finished = task.status == DownloadStationTaskStatus::Finished;
-                    item.can_move_files = self.remove_completed_downloads && finished;
+                    item.can_move_files = self.definition.remove_completed_downloads && finished;
                     item.can_be_removed = item.can_move_files;
                 }
                 Kind::Usenet => {
@@ -386,7 +378,7 @@ impl Inner {
             .await
             .inspect_err(|e| debug!("Failed to get config from Download Station: {e}"))?;
         Ok(DownloadClientInfo {
-            is_localhost: support::is_localhost(&self.settings.host),
+            is_localhost: is_localhost(&self.settings.host),
             output_root_folders: vec![full],
             ..Default::default()
         })
@@ -398,7 +390,7 @@ impl Inner {
         delete_data: bool,
     ) -> Result<(), DownloadClientError> {
         if delete_data {
-            support::delete_item_data(item).await;
+            crate::common::delete_item_data(item).await;
         }
         let id = parse_download_id(&item.download_id)?;
         self.ds.remove_task(&self.settings, id).await?;
@@ -453,23 +445,30 @@ impl Inner {
         self.find_added_task(uri, what).await
     }
 
-    // -- test() ---------------------------------------------------------
+    // -- validate() -----------------------------------------------------
 
-    async fn test_connection(&self) -> Result<(), DownloadClientError> {
+    /// Upstream `TestConnection` / `ValidateVersion`.
+    async fn test_connection(&self) -> Option<ValidationFailure> {
         let info = match self.ds.task_api_info(&self.settings).await {
             Ok(info) => info,
             Err(DownloadClientError::Auth(msg)) => {
-                return Err(DownloadClientError::Auth(format!(
-                    "Authentication Failure: Please verify your credentials. Also verify if the host running Sonarr isn't blocked from accessing {} by WhiteList limitations in the {} configuration. ({msg})",
-                    self.name(),
-                    self.name()
-                )))
+                tracing::error!("Unable to authenticate with Download Station");
+                return Some(
+                    ValidationFailure::error("Username", "Authentication Failure").detail(format!(
+                        "Please verify your credentials. Also verify if the host running Sonarr isn't blocked from accessing {0} by WhiteList limitations in the {0} configuration. ({msg})",
+                        self.name()
+                    )),
+                );
             }
             Err(e) => {
-                return Err(DownloadClientError::Unavailable(format!(
-                    "Unable to connect to {}: {e}",
-                    self.name()
-                )))
+                tracing::error!("Unable to connect to Download Station: {e}");
+                return Some(
+                    ValidationFailure::error(
+                        "Host",
+                        format!("Unable to connect to {}", self.name()),
+                    )
+                    .detail(e.to_string()),
+                );
             }
         };
         debug!(
@@ -477,21 +476,32 @@ impl Inner {
             info.min_version, info.max_version
         );
         if info.min_version > 2 || info.max_version < 2 {
-            return Err(DownloadClientError::Other(format!(
-                "Download Station API version not supported, should be at least 2. It supports from {} to {}",
-                info.min_version, info.max_version
-            )));
+            return Some(ValidationFailure::error(
+                "",
+                format!(
+                    "Download Station API version not supported, should be at least 2. It supports from {} to {}",
+                    info.min_version, info.max_version
+                ),
+            ));
         }
-        Ok(())
+        None
     }
 
-    async fn test_output_path(&self) -> Result<(), DownloadClientError> {
-        let result: Result<(), DownloadClientError> = async {
+    /// Upstream `TestOutputPath`.
+    async fn test_output_path(&self) -> Option<ValidationFailure> {
+        let property = if non_blank(&self.settings.tv_directory).is_some() {
+            "TvDirectory"
+        } else {
+            "TvCategory"
+        };
+        let result: Result<Option<ValidationFailure>, DownloadClientError> = async {
             let Some(dir) = self.download_directory().await? else {
-                return Err(DownloadClientError::Other(format!(
-                    "No default destination: You must login into your Diskstation as {} and manually set it up into DownloadStation settings under BT/HTTP/FTP/NZB -> Location.",
-                    self.settings.username
-                )));
+                return Ok(Some(
+                    ValidationFailure::error(property, "No default destination").detail(format!(
+                        "You must login into your Diskstation as {} and manually set it up into DownloadStation settings under BT/HTTP/FTP/NZB -> Location.",
+                        self.settings.username
+                    )),
+                ));
             };
             let shared_folder = dir.split(['\\', '/']).next().unwrap_or("").to_string();
             let info = self
@@ -499,42 +509,59 @@ impl Inner {
                 .get_info_file_or_directory(&self.settings, &format!("/{dir}"))
                 .await?;
             if info.additional.is_none() {
-                return Err(DownloadClientError::Other(format!(
-                    "Shared folder does not exist: The Diskstation does not have a Shared Folder with the name '{shared_folder}', are you sure you specified it correctly?"
-                )));
+                return Ok(Some(
+                    ValidationFailure::error(property, "Shared folder does not exist").detail(format!(
+                        "The Diskstation does not have a Shared Folder with the name '{shared_folder}', are you sure you specified it correctly?"
+                    )),
+                ));
             }
             if !info.is_dir {
-                return Err(DownloadClientError::Other(format!(
-                    "Folder does not exist: The folder '{dir}' does not exist, it must be created manually inside the Shared Folder '{shared_folder}'."
-                )));
+                return Ok(Some(
+                    ValidationFailure::error(property, "Folder does not exist").detail(format!(
+                        "The folder '{dir}' does not exist, it must be created manually inside the Shared Folder '{shared_folder}'."
+                    )),
+                ));
             }
-            Ok(())
+            Ok(None)
         }
         .await;
 
         match result {
-            Ok(()) => Ok(()),
-            Err(DownloadClientError::Auth(m)) => Err(DownloadClientError::Auth(m)),
-            Err(e @ DownloadClientError::Other(_)) => Err(e),
-            Err(e) => Err(DownloadClientError::Other(format!(
-                "Unknown exception: {e}"
-            ))),
+            Ok(failure) => failure,
+            Err(e @ DownloadClientError::Auth(_)) => {
+                // The user may lack permission to access Download Station.
+                tracing::error!("{e}");
+                Some(ValidationFailure::error("", e.to_string()))
+            }
+            Err(e) => {
+                tracing::error!("Error testing Download Station output path: {e}");
+                Some(ValidationFailure::error(
+                    "",
+                    format!("Unknown exception: {e}"),
+                ))
+            }
         }
     }
 
-    async fn test(&self) -> Result<(), DownloadClientError> {
-        self.test_connection().await?;
-        self.test_output_path().await?;
+    async fn validate(&self) -> Vec<ValidationFailure> {
+        if let Some(failure) = self.test_connection().await {
+            return vec![failure];
+        }
+        let mut failures = Vec::new();
+        if let Some(failure) = self.test_output_path().await {
+            failures.push(failure);
+        }
         if let Err(e) = self.get_items().await {
             let what = match self.kind {
                 Kind::Torrent => "torrents",
                 Kind::Usenet => "NZBs",
             };
-            return Err(DownloadClientError::Other(format!(
-                "Failed to get the list of {what}: {e}"
-            )));
+            failures.push(ValidationFailure::error(
+                "",
+                format!("Failed to get the list of {what}: {e}"),
+            ));
         }
-        Ok(())
+        failures
     }
 }
 
@@ -543,12 +570,6 @@ macro_rules! download_station_common {
         impl $ty {
             pub fn settings(&self) -> &DownloadStationSettings {
                 &self.inner.settings
-            }
-
-            /// The client definition's "Remove Completed" flag (default `true`).
-            pub fn with_remove_completed_downloads(mut self, value: bool) -> Self {
-                self.inner.remove_completed_downloads = value;
-                self
             }
 
             /// The DiskStation API client (exposes the serial number and
@@ -583,19 +604,31 @@ macro_rules! download_station_common {
 /// Download Station for torrents (upstream `TorrentDownloadStation`).
 pub struct TorrentDownloadStation {
     inner: Inner,
+    base: TorrentClientBase,
 }
 
 impl TorrentDownloadStation {
+    /// Creates a client with a default definition, HTTP client and no ports.
     pub fn new(settings: DownloadStationSettings) -> Result<Self, DownloadClientError> {
-        Self::with_http_client(settings, crate::common::http_client()?)
+        Self::from_definition(
+            DownloadClientDefinition::default(),
+            settings,
+            crate::common::http_client()?,
+            ClientPorts::default(),
+        )
     }
 
-    pub fn with_http_client(
+    /// Creates a client from a stored definition (see
+    /// [`create_download_client`](crate::create_download_client)).
+    pub fn from_definition(
+        definition: DownloadClientDefinition,
         settings: DownloadStationSettings,
         http: reqwest::Client,
+        ports: ClientPorts,
     ) -> Result<Self, DownloadClientError> {
         Ok(Self {
-            inner: Inner::new(Kind::Torrent, settings, http)?,
+            inner: Inner::new(Kind::Torrent, definition, settings, http),
+            base: TorrentClientBase::new("TorrentDownloadStation", &ports)?,
         })
     }
 }
@@ -608,17 +641,25 @@ pub struct UsenetDownloadStation {
 }
 
 impl UsenetDownloadStation {
+    /// Creates a client with a default definition and HTTP client.
     pub fn new(settings: DownloadStationSettings) -> Result<Self, DownloadClientError> {
-        Self::with_http_client(settings, crate::common::http_client()?)
+        Ok(Self::from_definition(
+            DownloadClientDefinition::default(),
+            settings,
+            crate::common::http_client()?,
+        ))
     }
 
-    pub fn with_http_client(
+    /// Creates a client from a stored definition (see
+    /// [`create_download_client`](crate::create_download_client)).
+    pub fn from_definition(
+        definition: DownloadClientDefinition,
         settings: DownloadStationSettings,
         http: reqwest::Client,
-    ) -> Result<Self, DownloadClientError> {
-        Ok(Self {
-            inner: Inner::new(Kind::Usenet, settings, http)?,
-        })
+    ) -> Self {
+        Self {
+            inner: Inner::new(Kind::Usenet, definition, settings, http),
+        }
     }
 }
 
@@ -626,7 +667,7 @@ download_station_common!(UsenetDownloadStation);
 
 #[async_trait]
 impl TorrentAdder for TorrentDownloadStation {
-    async fn add_from_magnet(
+    async fn add_from_magnet_link(
         &self,
         _release: &RemoteRelease,
         _hash: &str,
@@ -642,7 +683,7 @@ impl TorrentAdder for TorrentDownloadStation {
         filename: &str,
         content: &[u8],
     ) -> Result<Option<String>, DownloadClientError> {
-        let uri = support::file_name_without_extension(filename).to_string();
+        let uri = crate::common::file_name_without_extension(filename).to_string();
         self.inner
             .add_from_data(content, filename, &uri, "torrent")
             .await
@@ -660,8 +701,15 @@ impl DownloadClient for TorrentDownloadStation {
         DownloadProtocol::Torrent
     }
 
-    async fn download(&self, release: &RemoteRelease) -> Result<String, DownloadClientError> {
-        support::download_torrent(self, &self.inner.torrent_http, release).await
+    fn definition(&self) -> &DownloadClientDefinition {
+        &self.inner.definition
+    }
+
+    async fn download(
+        &self,
+        release: &RemoteRelease,
+    ) -> Result<Option<String>, DownloadClientError> {
+        self.base.download(self, release).await
     }
 
     async fn get_items(&self) -> Result<Vec<DownloadClientItem>, DownloadClientError> {
@@ -680,8 +728,8 @@ impl DownloadClient for TorrentDownloadStation {
         self.inner.get_status().await
     }
 
-    async fn test(&self) -> Result<(), DownloadClientError> {
-        self.inner.test().await
+    async fn validate(&self) -> Vec<ValidationFailure> {
+        self.inner.validate().await
     }
 }
 
@@ -695,12 +743,19 @@ impl DownloadClient for UsenetDownloadStation {
         DownloadProtocol::Usenet
     }
 
-    async fn download(&self, release: &RemoteRelease) -> Result<String, DownloadClientError> {
-        let (filename, data) = support::fetch_nzb(&self.inner.http, release).await?;
-        tracing::info!("Adding report [{}] to the queue.", release.title);
+    fn definition(&self) -> &DownloadClientDefinition {
+        &self.inner.definition
+    }
+
+    async fn download(
+        &self,
+        release: &RemoteRelease,
+    ) -> Result<Option<String>, DownloadClientError> {
+        let (filename, data) = fetch_nzb(&self.inner.http, release).await?;
         self.inner
             .add_from_data(&data, &filename, &filename, "NZB")
             .await
+            .map(Some)
     }
 
     async fn get_items(&self) -> Result<Vec<DownloadClientItem>, DownloadClientError> {
@@ -719,8 +774,8 @@ impl DownloadClient for UsenetDownloadStation {
         self.inner.get_status().await
     }
 
-    async fn test(&self) -> Result<(), DownloadClientError> {
-        self.inner.test().await
+    async fn validate(&self) -> Vec<ValidationFailure> {
+        self.inner.validate().await
     }
 }
 

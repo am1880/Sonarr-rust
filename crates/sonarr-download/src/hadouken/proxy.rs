@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use tracing::error;
 
 use super::HadoukenSettings;
-use crate::download_station::support;
+use crate::common::net as support;
 use crate::DownloadClientError;
 
 /// Upstream `HadoukenTorrentState`.

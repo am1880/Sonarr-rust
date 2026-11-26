@@ -9,10 +9,13 @@ use async_trait::async_trait;
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 
-use crate::download_station::support::{self, TorrentAdder};
+use crate::common::net::is_localhost;
+use crate::common::os_path::OsPath;
+use crate::common::torrent_client::{TorrentAdder, TorrentClientBase};
 use crate::{
-    DownloadClient, DownloadClientError, DownloadClientInfo, DownloadClientItem,
-    DownloadClientItemClientInfo, DownloadItemStatus, DownloadProtocol, RemoteRelease,
+    ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError, DownloadClientInfo,
+    DownloadClientItem, DownloadClientItemClientInfo, DownloadItemStatus, DownloadProtocol,
+    RemoteRelease, ValidationFailure, Version,
 };
 
 use proxy::HadoukenProxy;
@@ -91,37 +94,39 @@ impl HadoukenSettings {
 
 /// The Hadouken client (upstream `Hadouken`).
 pub struct Hadouken {
+    definition: DownloadClientDefinition,
     settings: HadoukenSettings,
     proxy: HadoukenProxy,
-    torrent_http: reqwest::Client,
-    remove_completed_downloads: bool,
+    base: TorrentClientBase,
 }
 
 impl Hadouken {
     pub const NAME: &'static str = "Hadouken";
 
+    /// Creates a client with a default definition, HTTP client and no ports.
     pub fn new(settings: HadoukenSettings) -> Result<Self, DownloadClientError> {
-        Self::with_http_client(settings, crate::common::http_client()?)
+        Self::from_definition(
+            DownloadClientDefinition::default(),
+            settings,
+            crate::common::http_client()?,
+            ClientPorts::default(),
+        )
     }
 
-    pub fn with_http_client(
+    /// Creates a client from a stored definition (see
+    /// [`create_download_client`](crate::create_download_client)).
+    pub fn from_definition(
+        definition: DownloadClientDefinition,
         settings: HadoukenSettings,
         http: reqwest::Client,
+        ports: ClientPorts,
     ) -> Result<Self, DownloadClientError> {
         Ok(Self {
+            definition,
             proxy: HadoukenProxy::new(http),
             settings,
-            torrent_http: support::torrent_fetch_client()?,
-            remove_completed_downloads: true,
+            base: TorrentClientBase::new("Hadouken", &ports)?,
         })
-    }
-
-    /// The client definition's "Remove Completed" flag (upstream
-    /// `DownloadClientDefinition.RemoveCompletedDownloads`, default `true`),
-    /// which gates `can_move_files` / `can_be_removed`.
-    pub fn with_remove_completed_downloads(mut self, value: bool) -> Self {
-        self.remove_completed_downloads = value;
-        self
     }
 
     pub fn settings(&self) -> &HadoukenSettings {
@@ -129,13 +134,8 @@ impl Hadouken {
     }
 
     fn client_info(&self) -> DownloadClientItemClientInfo {
-        DownloadClientItemClientInfo {
-            protocol: DownloadProtocol::Torrent,
-            type_name: Self::NAME.to_string(),
-            remove_completed_downloads: self.remove_completed_downloads,
-            has_post_import_category: false,
-            ..Default::default()
-        }
+        self.definition
+            .client_info(DownloadProtocol::Torrent, Self::NAME, false)
     }
 
     /// Maps Hadouken torrents to download items (upstream `GetItems` body).
@@ -166,7 +166,7 @@ impl Hadouken {
             DownloadItemStatus::Downloading
         };
 
-        let removable = self.remove_completed_downloads
+        let removable = self.definition.remove_completed_downloads
             && torrent.is_finished
             && torrent.state == HadoukenTorrentState::Paused;
 
@@ -183,7 +183,11 @@ impl Hadouken {
             } else {
                 torrent.uploaded_bytes as f64 / torrent.downloaded_bytes as f64
             }),
-            output_path: Some(support::path_join(&torrent.save_path, &torrent.name)),
+            output_path: Some(
+                OsPath::new(&torrent.save_path)
+                    .join_str(&torrent.name)
+                    .into_string(),
+            ),
             message: (!torrent.error.is_empty()).then(|| torrent.error.clone()),
             status,
             is_encrypted: false,
@@ -192,42 +196,50 @@ impl Hadouken {
         }
     }
 
-    async fn test_connection(&self) -> Result<(), DownloadClientError> {
+    /// Upstream `TestConnection`.
+    async fn test_connection(&self) -> Option<ValidationFailure> {
         let info = match self.proxy.get_system_info(&self.settings).await {
             Ok(info) => info,
             Err(DownloadClientError::Auth(msg)) => {
-                return Err(DownloadClientError::Auth(format!(
-                    "Authentication Failure ({msg})"
-                )))
+                tracing::error!("Unable to authenticate with Hadouken: {msg}");
+                return Some(ValidationFailure::error(
+                    "Password",
+                    "Authentication Failure",
+                ));
             }
             Err(e) => {
-                return Err(DownloadClientError::Unavailable(format!(
-                    "Unable to connect to {}: {e}",
-                    Self::NAME
-                )))
+                tracing::error!("Unable to connect to Hadouken: {e}");
+                return Some(
+                    ValidationFailure::error(
+                        "Host",
+                        format!("Unable to connect to {}", Self::NAME),
+                    )
+                    .detail(e.to_string()),
+                );
             }
         };
 
         let reported = info.versions.get("hadouken").cloned().unwrap_or_default();
-        let version = support::parse_version(&reported).ok_or_else(|| {
-            DownloadClientError::Unavailable(format!(
-                "Unable to connect to {}: invalid version '{reported}'",
-                Self::NAME
-            ))
-        })?;
-        if support::version_lt(&version, &[5, 1]) {
-            return Err(DownloadClientError::Other(format!(
-                "{} version should be at least 5.1. Version reported is {reported}",
-                Self::NAME
-            )));
+        match Version::parse(&reported) {
+            Some(version) if version >= Version::new2(5, 1) => None,
+            Some(_) => Some(ValidationFailure::error(
+                "",
+                format!(
+                    "{} version should be at least 5.1. Version reported is {reported}",
+                    Self::NAME
+                ),
+            )),
+            None => Some(
+                ValidationFailure::error("Host", format!("Unable to connect to {}", Self::NAME))
+                    .detail(format!("Invalid version '{reported}'")),
+            ),
         }
-        Ok(())
     }
 }
 
 #[async_trait]
 impl TorrentAdder for Hadouken {
-    async fn add_from_magnet(
+    async fn add_from_magnet_link(
         &self,
         _release: &RemoteRelease,
         hash: &str,
@@ -263,8 +275,15 @@ impl DownloadClient for Hadouken {
         DownloadProtocol::Torrent
     }
 
-    async fn download(&self, release: &RemoteRelease) -> Result<String, DownloadClientError> {
-        support::download_torrent(self, &self.torrent_http, release).await
+    fn definition(&self) -> &DownloadClientDefinition {
+        &self.definition
+    }
+
+    async fn download(
+        &self,
+        release: &RemoteRelease,
+    ) -> Result<Option<String>, DownloadClientError> {
+        self.base.download(self, release).await
     }
 
     async fn get_items(&self) -> Result<Vec<DownloadClientItem>, DownloadClientError> {
@@ -296,20 +315,26 @@ impl DownloadClient for Hadouken {
             .filter(|s| !s.is_empty());
 
         Ok(DownloadClientInfo {
-            is_localhost: support::is_localhost(&self.settings.host),
+            is_localhost: is_localhost(&self.settings.host),
             output_root_folders: dest_dir.map(|d| vec![d.to_string()]).unwrap_or_default(),
             ..Default::default()
         })
     }
 
-    async fn test(&self) -> Result<(), DownloadClientError> {
-        self.test_connection().await?;
-        if let Err(e) = self.proxy.get_torrents(&self.settings).await {
-            return Err(DownloadClientError::Other(format!(
-                "Failed to get the list of torrents: {e}"
-            )));
+    async fn validate(&self) -> Vec<ValidationFailure> {
+        if let Some(failure) = self.test_connection().await {
+            return vec![failure];
         }
-        Ok(())
+        match self.proxy.get_torrents(&self.settings).await {
+            Ok(_) => Vec::new(),
+            Err(e) => {
+                tracing::error!("Failed to get torrents: {e}");
+                vec![ValidationFailure::error(
+                    "",
+                    format!("Failed to get the list of torrents: {e}"),
+                )]
+            }
+        }
     }
 }
 
@@ -382,9 +407,17 @@ mod tests {
 
     #[test]
     fn completed_download_not_removable_without_remove_completed() {
-        let items = client()
-            .with_remove_completed_downloads(false)
-            .map_torrents(&[torrent(HadoukenTorrentState::Paused, true, 1000)]);
+        let client = Hadouken::from_definition(
+            DownloadClientDefinition {
+                remove_completed_downloads: false,
+                ..Default::default()
+            },
+            HadoukenSettings::default(),
+            reqwest::Client::new(),
+            ClientPorts::default(),
+        )
+        .unwrap();
+        let items = client.map_torrents(&[torrent(HadoukenTorrentState::Paused, true, 1000)]);
         assert!(!items[0].can_be_removed);
         assert!(!items[0].can_move_files);
     }

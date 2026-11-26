@@ -89,23 +89,23 @@ pub enum QBittorrentSeedTimeType {
 
 impl QBittorrentSettings {
     pub(crate) fn tv_category(&self) -> Option<&str> {
-        super::torrent_base::non_blank(&self.tv_category)
+        crate::common::net::non_blank(&self.tv_category)
     }
 
     pub(crate) fn tv_imported_category(&self) -> Option<&str> {
-        super::torrent_base::non_blank(&self.tv_imported_category)
+        crate::common::net::non_blank(&self.tv_imported_category)
     }
 
     pub(crate) fn api_key(&self) -> Option<&str> {
-        super::torrent_base::non_blank(&self.api_key)
+        crate::common::net::non_blank(&self.api_key)
     }
 
     pub(crate) fn username(&self) -> Option<&str> {
-        super::torrent_base::non_blank(&self.username)
+        crate::common::net::non_blank(&self.username)
     }
 
     pub(crate) fn password(&self) -> Option<&str> {
-        super::torrent_base::non_blank(&self.password)
+        crate::common::net::non_blank(&self.password)
     }
 
     pub(crate) fn has_username_or_password(&self) -> bool {

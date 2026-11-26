@@ -12,10 +12,12 @@ use serde_json::Value;
 
 use self::proxy::DelugeProxy;
 pub use self::proxy::{DelugeLabel, DelugeTorrent};
-use crate::rtorrent::torrent_base::{self, is_localhost, join_os_path, non_blank, TorrentAdder};
+use crate::common::net::{is_localhost, non_blank};
+use crate::common::os_path::OsPath;
+use crate::common::torrent_client::{TorrentAdder, TorrentClientBase};
 use crate::{
-    DownloadClient, DownloadClientError, DownloadClientInfo, DownloadClientItem,
-    DownloadClientItemClientInfo, DownloadItemStatus, DownloadProtocol, RemoteRelease,
+    ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError, DownloadClientInfo,
+    DownloadClientItem, DownloadItemStatus, DownloadProtocol, RemoteRelease, ValidationFailure,
 };
 
 /// Implementation name.
@@ -81,19 +83,38 @@ impl Default for DelugeSettings {
 
 /// The Deluge client (`Deluge.cs`).
 pub struct Deluge {
+    definition: DownloadClientDefinition,
     settings: DelugeSettings,
     proxy: DelugeProxy,
-    fetch_http: reqwest::Client,
+    base: TorrentClientBase,
     has_attempted_reconnecting: AtomicBool,
 }
 
 impl Deluge {
+    /// Creates a client with a default definition, HTTP client and no ports.
     pub fn new(settings: DelugeSettings) -> Result<Self, DownloadClientError> {
-        let proxy = DelugeProxy::new(&settings)?;
+        Self::from_definition(
+            DownloadClientDefinition::default(),
+            settings,
+            crate::common::http_client()?,
+            ClientPorts::default(),
+        )
+    }
+
+    /// Creates a client from a stored definition (see
+    /// [`create_download_client`](crate::create_download_client)).
+    pub fn from_definition(
+        definition: DownloadClientDefinition,
+        settings: DelugeSettings,
+        http: reqwest::Client,
+        ports: ClientPorts,
+    ) -> Result<Self, DownloadClientError> {
+        let proxy = DelugeProxy::new(&settings, http);
         Ok(Self {
+            definition,
             settings,
             proxy,
-            fetch_http: torrent_base::fetch_client()?,
+            base: TorrentClientBase::new("Deluge", &ports)?,
             has_attempted_reconnecting: AtomicBool::new(false),
         })
     }
@@ -106,7 +127,7 @@ impl Deluge {
         &self,
         release: &RemoteRelease,
         actual_hash: &str,
-    ) -> Result<String, DownloadClientError> {
+    ) -> Result<Option<String>, DownloadClientError> {
         self.proxy
             .set_torrent_seeding_configuration(actual_hash, release.seed_configuration.as_ref())
             .await?;
@@ -124,7 +145,7 @@ impl Deluge {
             self.proxy.move_torrent_to_top_in_queue(actual_hash).await?;
         }
 
-        Ok(actual_hash.to_uppercase())
+        Ok(Some(actual_hash.to_uppercase()))
     }
 
     fn map_torrent(&self, torrent: DelugeTorrent) -> Option<DownloadClientItem> {
@@ -156,22 +177,23 @@ impl Deluge {
         };
 
         // Detect whether Deluge is managing the torrent and the seed criteria
-        // have been met. Core ANDs this with the definition's
-        // `remove_completed_downloads`.
-        let can_remove = torrent.is_auto_managed
+        // have been met.
+        let can_remove = self.definition.remove_completed_downloads
+            && torrent.is_auto_managed
             && torrent.stop_at_ratio
             && torrent.ratio >= torrent.stop_ratio
             && state == torrent_status::PAUSED;
 
-        let output_path = join_os_path(torrent.download_path.as_deref().unwrap_or_default(), &name);
+        let output_path = OsPath::from_option(torrent.download_path.as_deref())
+            .join_str(&name)
+            .into_string();
 
         Some(DownloadClientItem {
-            client_info: DownloadClientItemClientInfo {
-                protocol: DownloadProtocol::Torrent,
-                type_name: NAME.to_string(),
-                has_post_import_category: non_blank(&self.settings.tv_imported_category).is_some(),
-                ..Default::default()
-            },
+            client_info: self.definition.client_info(
+                DownloadProtocol::Torrent,
+                NAME,
+                non_blank(&self.settings.tv_imported_category).is_some(),
+            ),
             download_id: hash.to_uppercase(),
             category: self.settings.tv_category.clone(),
             title: name,
@@ -188,37 +210,64 @@ impl Deluge {
         })
     }
 
-    async fn test_category(&self) -> Result<(), DownloadClientError> {
+    /// Upstream `TestConnection`.
+    async fn test_connection(&self) -> Option<ValidationFailure> {
+        match self.proxy.get_version().await {
+            Ok(_) => None,
+            Err(DownloadClientError::Auth(msg)) => {
+                tracing::error!("Unable to authenticate: {msg}");
+                Some(ValidationFailure::error(
+                    "Password",
+                    "Authentication Failure",
+                ))
+            }
+            Err(e) => {
+                tracing::error!("Unable to test connection: {e}");
+                Some(
+                    ValidationFailure::error("Host", format!("Unable to connect to {NAME}"))
+                        .detail(e.to_string()),
+                )
+            }
+        }
+    }
+
+    /// Upstream `TestCategory`.
+    async fn test_category(&self) -> Result<Option<ValidationFailure>, DownloadClientError> {
         let category = non_blank(&self.settings.tv_category);
         let imported = non_blank(&self.settings.tv_imported_category);
 
         if category.is_none() && imported.is_none() {
-            return Ok(());
+            return Ok(None);
         }
 
         let methods = self.proxy.get_methods().await?;
         if !methods.iter().any(|m| m.starts_with("label.")) {
-            return Err(DownloadClientError::Other(format!(
-                "Label plugin not activated: you must have the Label plugin enabled in {NAME} to use categories."
-            )));
+            return Ok(Some(
+                ValidationFailure::error("TvCategory", "Label plugin not activated").detail(
+                    format!("You must have the Label plugin enabled in {NAME} to use categories."),
+                ),
+            ));
         }
 
         let mut labels = self.proxy.get_available_labels().await?;
 
-        for label in [category, imported].into_iter().flatten() {
+        for (property, label) in [("TvCategory", category), ("TvImportedCategory", imported)] {
+            let Some(label) = label else { continue };
             if !labels.iter().any(|l| l == label) {
                 self.proxy.add_label(label).await?;
                 labels = self.proxy.get_available_labels().await?;
 
                 if !labels.iter().any(|l| l == label) {
-                    return Err(DownloadClientError::Other(format!(
-                        "Configuration of label failed: Sonarr was unable to add the label '{label}' to {NAME}."
-                    )));
+                    return Ok(Some(
+                        ValidationFailure::error(property, "Configuration of label failed").detail(
+                            format!("Sonarr was unable to add the label '{label}' to {NAME}."),
+                        ),
+                    ));
                 }
             }
         }
 
-        Ok(())
+        Ok(None)
     }
 }
 
@@ -229,7 +278,7 @@ impl TorrentAdder for Deluge {
         release: &RemoteRelease,
         _hash: &str,
         magnet_link: &str,
-    ) -> Result<String, DownloadClientError> {
+    ) -> Result<Option<String>, DownloadClientError> {
         let actual_hash = self
             .proxy
             .add_torrent_from_magnet(magnet_link, &self.settings)
@@ -250,11 +299,11 @@ impl TorrentAdder for Deluge {
         release: &RemoteRelease,
         _hash: &str,
         filename: &str,
-        file_content: Vec<u8>,
-    ) -> Result<String, DownloadClientError> {
+        file_content: &[u8],
+    ) -> Result<Option<String>, DownloadClientError> {
         let actual_hash = self
             .proxy
-            .add_torrent_from_file(filename, &file_content, &self.settings)
+            .add_torrent_from_file(filename, file_content, &self.settings)
             .await?
             .filter(|h| !h.trim().is_empty())
             .ok_or_else(|| {
@@ -275,8 +324,15 @@ impl DownloadClient for Deluge {
         DownloadProtocol::Torrent
     }
 
-    async fn download(&self, release: &RemoteRelease) -> Result<String, DownloadClientError> {
-        torrent_base::download_torrent(self, &self.fetch_http, release).await
+    fn definition(&self) -> &DownloadClientDefinition {
+        &self.definition
+    }
+
+    async fn download(
+        &self,
+        release: &RemoteRelease,
+    ) -> Result<Option<String>, DownloadClientError> {
+        self.base.download(self, release).await
     }
 
     async fn get_items(&self) -> Result<Vec<DownloadClientItem>, DownloadClientError> {
@@ -389,26 +445,26 @@ impl DownloadClient for Deluge {
         Ok(())
     }
 
-    async fn test(&self) -> Result<(), DownloadClientError> {
-        if let Err(e) = self.proxy.get_version().await {
-            tracing::error!("Unable to test connection: {e}");
-            return Err(match e {
-                DownloadClientError::Auth(_) => {
-                    DownloadClientError::Auth("Authentication Failure".to_string())
-                }
-                other => DownloadClientError::Unavailable(format!(
-                    "Unable to connect to {NAME}: {other}"
-                )),
-            });
+    async fn validate(&self) -> Vec<ValidationFailure> {
+        if let Some(failure) = self.test_connection().await {
+            return vec![failure];
         }
 
-        self.test_category().await?;
+        let mut failures = Vec::new();
+        match self.test_category().await {
+            Ok(Some(failure)) => failures.push(failure),
+            Ok(None) => {}
+            Err(e) => failures.push(ValidationFailure::aborted(&e)),
+        }
 
-        self.proxy.get_torrents().await.map_err(|e| {
+        if let Err(e) = self.proxy.get_torrents().await {
             tracing::error!("Unable to get torrents: {e}");
-            DownloadClientError::Other(format!("Failed to get the list of torrents: {e}"))
-        })?;
+            failures.push(ValidationFailure::error(
+                "",
+                format!("Failed to get the list of torrents: {e}"),
+            ));
+        }
 
-        Ok(())
+        failures
     }
 }

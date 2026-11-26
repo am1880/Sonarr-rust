@@ -7,10 +7,10 @@ use std::time::Duration;
 use base64::Engine;
 use regex::Regex;
 use sha1::{Digest, Sha1};
-use sonarr_download::rtorrent::{RTorrent, RTorrentSettings, SeedConfigProvider};
+use sonarr_download::rtorrent::{RTorrent, RTorrentSettings};
 use sonarr_download::{
-    DownloadClient, DownloadClientError, DownloadItemStatus, DownloadProtocol, RemoteRelease,
-    TorrentSeedConfiguration,
+    ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError, DownloadItemStatus,
+    DownloadProtocol, RemoteRelease, SeedConfigProvider, TorrentSeedConfiguration,
 };
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
@@ -277,7 +277,8 @@ async fn download_should_return_unique_id() {
     let id = client
         .download(&release(&format!("{}/file.torrent", fake.server.uri())))
         .await
-        .unwrap();
+        .unwrap()
+        .expect("download id");
 
     assert_eq!(id, hash);
     let loads = fake.calls("load.raw_start");
@@ -298,7 +299,12 @@ async fn download_should_return_unique_id() {
 async fn download_magnet_uses_load_start_and_returns_hash() {
     let fake = FakeRTorrent::start().await;
 
-    let id = fake.client().download(&release(MAGNET)).await.unwrap();
+    let id = fake
+        .client()
+        .download(&release(MAGNET))
+        .await
+        .unwrap()
+        .expect("download id");
 
     assert_eq!(id, MAGNET_HASH);
     // Normal priority and no label / directory: no commands.
@@ -313,7 +319,12 @@ async fn download_magnet_returns_hash_even_when_not_resolved() {
     let fake = FakeRTorrent::start().await;
     fake.state.lock().unwrap().d_name = Some(format!("{MAGNET_HASH}.meta"));
 
-    let id = fake.client().download(&release(MAGNET)).await.unwrap();
+    let id = fake
+        .client()
+        .download(&release(MAGNET))
+        .await
+        .unwrap()
+        .expect("download id");
 
     assert_eq!(id, MAGNET_HASH);
     assert_eq!(fake.calls("d.name").len(), 2);
@@ -381,8 +392,9 @@ async fn get_items_paused_when_inactive() {
 
 struct FixedSeedConfig(TorrentSeedConfiguration);
 
+#[async_trait::async_trait]
 impl SeedConfigProvider for FixedSeedConfig {
-    fn get_seed_configuration(&self, info_hash: &str) -> Option<TorrentSeedConfiguration> {
+    async fn get_seed_configuration(&self, info_hash: &str) -> Option<TorrentSeedConfiguration> {
         (info_hash == "HASH").then_some(self.0)
     }
 }
@@ -411,12 +423,20 @@ async fn get_items_uses_seed_configuration_for_removal() {
             ratio: goal_ratio,
             seed_time: goal_secs.map(Duration::from_secs),
         }));
-        let items = fake
-            .client()
-            .with_seed_config_provider(provider)
-            .get_items()
-            .await
-            .unwrap();
+        let ports = ClientPorts {
+            seed_config: Some(provider),
+            ..Default::default()
+        };
+        let items = RTorrent::from_definition(
+            DownloadClientDefinition::default(),
+            fake.settings(),
+            reqwest::Client::new(),
+            ports,
+        )
+        .unwrap()
+        .get_items()
+        .await
+        .unwrap();
 
         assert_eq!(items[0].can_be_removed, expected, "ratio {ratio} ago {ago}");
         assert_eq!(items[0].can_move_files, expected);
@@ -500,4 +520,66 @@ async fn get_status_reports_localhost() {
     let status = fake.client().get_status().await.unwrap();
     assert!(status.is_localhost);
     assert!(status.output_root_folders.is_empty());
+}
+
+#[tokio::test]
+async fn answers_digest_auth_challenges() {
+    let server = MockServer::start().await;
+    let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+    let log = Arc::clone(&seen);
+    Mock::given(method("POST"))
+        .and(path("/RPC2"))
+        .respond_with(move |req: &Request| {
+            let auth = req
+                .headers
+                .get("authorization")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or_default()
+                .to_string();
+            log.lock().unwrap().push(auth.clone());
+            if auth.starts_with("Digest ") {
+                xml_response("<string>0.9.8</string>")
+            } else {
+                ResponseTemplate::new(401).insert_header(
+                    "WWW-Authenticate",
+                    r#"Digest realm="rtorrent", qop="auth", nonce="abc123", opaque="xyz""#,
+                )
+            }
+        })
+        .mount(&server)
+        .await;
+
+    let client = RTorrent::new(RTorrentSettings {
+        host: "127.0.0.1".to_string(),
+        port: server.address().port(),
+        username: Some("user".to_string()),
+        password: Some("pass".to_string()),
+        ..RTorrentSettings::default()
+    })
+    .unwrap();
+
+    // The first call is answered with a challenge, then retried with Digest
+    // credentials; later calls reuse the challenge with a new nonce count.
+    let failures = client.validate().await;
+    assert!(
+        failures
+            .iter()
+            .all(|f| !f.message.contains("Unable to connect")),
+        "{failures:?}"
+    );
+
+    let seen = seen.lock().unwrap().clone();
+    assert!(seen[0].starts_with("Basic "), "{seen:?}");
+    let digests: Vec<&String> = seen.iter().filter(|a| a.starts_with("Digest ")).collect();
+    assert!(digests.len() >= 2, "{seen:?}");
+    for (i, header) in digests.iter().enumerate() {
+        assert!(header.contains(r#"username="user""#), "{header}");
+        assert!(header.contains(r#"realm="rtorrent""#), "{header}");
+        assert!(header.contains(r#"nonce="abc123""#), "{header}");
+        assert!(header.contains(r#"uri="/RPC2""#), "{header}");
+        assert!(header.contains(r#"opaque="xyz""#), "{header}");
+        assert!(header.contains(&format!("nc={:08x}", i + 1)), "{header}");
+        assert!(!header.contains("pass"), "{header}");
+    }
+    assert_eq!(seen.iter().filter(|a| a.starts_with("Basic ")).count(), 1);
 }

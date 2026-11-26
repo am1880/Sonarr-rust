@@ -2309,6 +2309,7 @@ dependencies = [
  "bytes",
  "chrono",
  "insta",
+ "md-5",
  "pretty_assertions",
  "quick-xml",
  "regex",

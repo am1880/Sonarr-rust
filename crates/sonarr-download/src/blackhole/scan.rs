@@ -10,7 +10,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use regex::Regex;
 
-use crate::sabnzbd::shared::clean_file_name;
+use crate::common::clean_file_name;
 use crate::{DownloadClientError, DownloadItemStatus};
 
 /// How long scan results are kept between scans.

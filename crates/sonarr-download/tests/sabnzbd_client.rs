@@ -284,7 +284,7 @@ async fn download_should_use_clean_title() {
     let c = f.mount().await;
     let mut release = f.release();
     release.title = "[ TOWN ]-[ http://www.town.ag ]-[ ANIME ]-[Usenet Provider >> http://www.ssl- <<] - [Commie] Aldnoah Zero 18 [234C8FC7]".into();
-    c.download(&release).await.unwrap();
+    c.download(&release).await.unwrap().expect("download id");
     let reqs = f.requests("addfile").await;
     assert_eq!(reqs.len(), 1);
     let body = String::from_utf8_lossy(&reqs[0].body);
@@ -296,7 +296,13 @@ async fn download_should_use_clean_title() {
 async fn download_should_return_unique_id() {
     let f = Fixture::new().await;
     let c = f.mount().await;
-    assert_eq!(c.download(&f.release()).await.unwrap(), "sabznbd_nzo12345");
+    assert_eq!(
+        c.download(&f.release())
+            .await
+            .unwrap()
+            .expect("download id"),
+        "sabznbd_nzo12345"
+    );
 }
 
 #[tokio::test]
@@ -306,7 +312,7 @@ async fn download_should_use_supplied_file_content() {
     let mut release = f.release();
     release.download_url = None;
     release.file_content = Some(NZB.as_bytes().to_vec());
-    c.download(&release).await.unwrap();
+    c.download(&release).await.unwrap().expect("download id");
     assert_eq!(f.requests("addfile").await.len(), 1);
 }
 
@@ -362,7 +368,7 @@ async fn download_should_use_sab_recent_tv_priority_when_recent_episode_is_true(
     let c = f.mount().await;
     let mut release = f.release();
     release.is_recent = true;
-    c.download(&release).await.unwrap();
+    c.download(&release).await.unwrap().expect("download id");
     let reqs = f.requests("addfile").await;
     assert!(reqs[0]
         .url
@@ -374,7 +380,7 @@ async fn download_should_use_sab_recent_tv_priority_when_recent_episode_is_true(
         .any(|(k, v)| k == "cat" && v == "tv"));
 
     release.is_recent = false;
-    c.download(&release).await.unwrap();
+    c.download(&release).await.unwrap().expect("download id");
     let reqs = f.requests("addfile").await;
     assert!(reqs[1]
         .url

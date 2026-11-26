@@ -8,7 +8,7 @@ use super::models::{
     SabnzbdQueue, SabnzbdRetryResponse,
 };
 use super::settings::SabnzbdSettings;
-use super::shared::{build_base_url, combine_path, map_http_error};
+use crate::common::net::{build_base_url, combine_url_path as combine_path, map_http_error};
 use crate::DownloadClientError;
 
 const NAME: &str = "SABnzbd";
@@ -34,12 +34,7 @@ impl SabnzbdProxy {
     /// `http(s)://host:port/urlBase[/relative]`.
     pub fn base_url(&self, relative_path: Option<&str>) -> String {
         let s = &self.settings;
-        let base = build_base_url(
-            s.use_ssl,
-            &s.host,
-            s.port,
-            s.url_base.as_deref().unwrap_or(""),
-        );
+        let base = build_base_url(s.use_ssl, &s.host, s.port, s.url_base.as_deref());
         match relative_path {
             Some(rel) => combine_path(&base, rel),
             None => base,

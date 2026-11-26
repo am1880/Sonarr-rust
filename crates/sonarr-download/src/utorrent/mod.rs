@@ -11,12 +11,12 @@ use serde::{Deserialize, Serialize};
 
 use self::proxy::UTorrentProxy;
 pub use self::proxy::{torrent_status, UTorrentTorrent};
-use crate::rtorrent::torrent_base::{
-    self, is_localhost, join_os_path, non_blank, os_path_file_name, TorrentAdder,
-};
+use crate::common::net::{is_localhost, non_blank};
+use crate::common::os_path::OsPath;
+use crate::common::torrent_client::{TorrentAdder, TorrentClientBase};
 use crate::{
-    DownloadClient, DownloadClientError, DownloadClientInfo, DownloadClientItem,
-    DownloadClientItemClientInfo, DownloadItemStatus, DownloadProtocol, RemoteRelease,
+    ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError, DownloadClientInfo,
+    DownloadClientItem, DownloadItemStatus, DownloadProtocol, RemoteRelease, ValidationFailure,
 };
 
 /// Implementation name.
@@ -118,19 +118,38 @@ struct TorrentCache {
 
 /// The uTorrent client (`UTorrent.cs`).
 pub struct UTorrent {
+    definition: DownloadClientDefinition,
     settings: UTorrentSettings,
     proxy: UTorrentProxy,
-    fetch_http: reqwest::Client,
+    base: TorrentClientBase,
     torrent_cache: Mutex<Option<TorrentCache>>,
 }
 
 impl UTorrent {
+    /// Creates a client with a default definition, HTTP client and no ports.
     pub fn new(settings: UTorrentSettings) -> Result<Self, DownloadClientError> {
-        let proxy = UTorrentProxy::new(&settings)?;
+        Self::from_definition(
+            DownloadClientDefinition::default(),
+            settings,
+            crate::common::http_client()?,
+            ClientPorts::default(),
+        )
+    }
+
+    /// Creates a client from a stored definition (see
+    /// [`create_download_client`](crate::create_download_client)).
+    pub fn from_definition(
+        definition: DownloadClientDefinition,
+        settings: UTorrentSettings,
+        http: reqwest::Client,
+        ports: ClientPorts,
+    ) -> Result<Self, DownloadClientError> {
+        let proxy = UTorrentProxy::new(&settings, http);
         Ok(Self {
+            definition,
             settings,
             proxy,
-            fetch_http: torrent_base::fetch_client()?,
+            base: TorrentClientBase::new("UTorrent", &ports)?,
             torrent_cache: Mutex::new(None),
         })
     }
@@ -143,7 +162,7 @@ impl UTorrent {
         &self,
         release: &RemoteRelease,
         hash: &str,
-    ) -> Result<String, DownloadClientError> {
+    ) -> Result<Option<String>, DownloadClientError> {
         self.proxy
             .set_torrent_seeding_configuration(hash, release.seed_configuration.as_ref())
             .await?;
@@ -165,7 +184,7 @@ impl UTorrent {
             .set_state(hash, UTorrentState::from_i32(self.settings.initial_state))
             .await?;
 
-        Ok(hash.to_string())
+        Ok(Some(hash.to_string()))
     }
 
     /// Upstream `GetTorrents`: uses the cache id for a differential list.
@@ -218,11 +237,13 @@ impl UTorrent {
         let remaining_time =
             (torrent.eta != -1).then(|| Duration::from_secs(torrent.eta.max(0) as u64));
 
-        let root = torrent.root_download_path.as_deref().unwrap_or_default();
-        let output_path = if !root.is_empty() && os_path_file_name(root) == torrent.name {
-            root.to_string()
+        let root = OsPath::from_option(torrent.root_download_path.as_deref());
+        let output_path = if root.is_empty() {
+            torrent.name.clone()
+        } else if root.file_name().as_deref() == Some(torrent.name.as_str()) {
+            root.into_string()
         } else {
-            join_os_path(root, &torrent.name)
+            root.join_str(&torrent.name).into_string()
         };
 
         let (status, message) = if torrent.has_status(torrent_status::ERROR) {
@@ -245,17 +266,16 @@ impl UTorrent {
         };
 
         // 'Started' without 'Queued' is when the torrent is 'forced seeding'.
-        // Core ANDs this with the definition's `remove_completed_downloads`.
-        let can_remove = !torrent.has_status(torrent_status::QUEUED)
+        let can_remove = self.definition.remove_completed_downloads
+            && !torrent.has_status(torrent_status::QUEUED)
             && !torrent.has_status(torrent_status::STARTED);
 
         Some(DownloadClientItem {
-            client_info: DownloadClientItemClientInfo {
-                protocol: DownloadProtocol::Torrent,
-                type_name: NAME.to_string(),
-                has_post_import_category: non_blank(&self.settings.tv_imported_category).is_some(),
-                ..Default::default()
-            },
+            client_info: self.definition.client_info(
+                DownloadProtocol::Torrent,
+                NAME,
+                non_blank(&self.settings.tv_imported_category).is_some(),
+            ),
             download_id: torrent.hash,
             category: Some(torrent.label),
             title: torrent.name,
@@ -280,7 +300,7 @@ impl TorrentAdder for UTorrent {
         release: &RemoteRelease,
         hash: &str,
         magnet_link: &str,
-    ) -> Result<String, DownloadClientError> {
+    ) -> Result<Option<String>, DownloadClientError> {
         self.proxy.add_torrent_from_url(magnet_link).await?;
         self.after_add(release, hash).await
     }
@@ -290,10 +310,10 @@ impl TorrentAdder for UTorrent {
         release: &RemoteRelease,
         hash: &str,
         filename: &str,
-        file_content: Vec<u8>,
-    ) -> Result<String, DownloadClientError> {
+        file_content: &[u8],
+    ) -> Result<Option<String>, DownloadClientError> {
         self.proxy
-            .add_torrent_from_file(filename, &file_content)
+            .add_torrent_from_file(filename, file_content)
             .await?;
         self.after_add(release, hash).await
     }
@@ -309,8 +329,15 @@ impl DownloadClient for UTorrent {
         DownloadProtocol::Torrent
     }
 
-    async fn download(&self, release: &RemoteRelease) -> Result<String, DownloadClientError> {
-        torrent_base::download_torrent(self, &self.fetch_http, release).await
+    fn definition(&self) -> &DownloadClientDefinition {
+        &self.definition
+    }
+
+    async fn download(
+        &self,
+        release: &RemoteRelease,
+    ) -> Result<Option<String>, DownloadClientError> {
+        self.base.download(self, release).await
     }
 
     async fn get_items(&self) -> Result<Vec<DownloadClientItem>, DownloadClientError> {
@@ -346,10 +373,11 @@ impl DownloadClient for UTorrent {
             dest_dir = config.get("dir_completed_download").cloned();
 
             if flag("dir_add_label") {
-                dest_dir = Some(join_os_path(
-                    dest_dir.as_deref().unwrap_or_default(),
-                    self.settings.tv_category.as_deref().unwrap_or_default(),
-                ));
+                dest_dir = Some(
+                    OsPath::from_option(dest_dir.as_deref())
+                        .join_str(self.settings.tv_category.as_deref().unwrap_or_default())
+                        .into_string(),
+                );
             }
         }
 
@@ -382,30 +410,42 @@ impl DownloadClient for UTorrent {
         Ok(())
     }
 
-    async fn test(&self) -> Result<(), DownloadClientError> {
-        let build = self.proxy.get_version().await.map_err(|e| {
-            tracing::error!("Failed to test uTorrent: {e}");
-            match e {
-                DownloadClientError::Auth(_) => DownloadClientError::Auth(format!(
-                    "Authentication Failure: please verify your credentials and that {NAME}'s WebUI allows this host."
-                )),
-                other => DownloadClientError::Unavailable(format!(
-                    "Unable to connect to {NAME}: {other}"
-                )),
+    async fn validate(&self) -> Vec<ValidationFailure> {
+        match self.proxy.get_version().await {
+            Ok(build) if build < MIN_BUILD => {
+                return vec![ValidationFailure::error(
+                    "",
+                    format!("{NAME} version should be at least 3.0. Version reported is {build}"),
+                )];
             }
-        })?;
-
-        if build < MIN_BUILD {
-            return Err(DownloadClientError::Other(format!(
-                "{NAME} version should be at least 3.0. Version reported is {build}"
-            )));
+            Ok(_) => {}
+            Err(DownloadClientError::Auth(msg)) => {
+                tracing::error!("Failed to test uTorrent: {msg}");
+                return vec![
+                    ValidationFailure::error("Username", "Authentication Failure").detail(format!(
+                        "Please verify your credentials. Also verify if the host running Sonarr isn't blocked from accessing {NAME} by WhiteList limitations in the {NAME} configuration."
+                    )),
+                ];
+            }
+            Err(e) => {
+                tracing::error!("Failed to test uTorrent: {e}");
+                return vec![ValidationFailure::error(
+                    "Host",
+                    format!("Unable to connect to {NAME}"),
+                )
+                .detail(e.to_string())];
+            }
         }
 
-        self.proxy.get_torrents(None).await.map_err(|e| {
-            tracing::error!("Failed to get torrents: {e}");
-            DownloadClientError::Other(format!("Failed to get the list of torrents: {e}"))
-        })?;
-
-        Ok(())
+        match self.proxy.get_torrents(None).await {
+            Ok(_) => Vec::new(),
+            Err(e) => {
+                tracing::error!("Failed to get torrents: {e}");
+                vec![ValidationFailure::error(
+                    "",
+                    format!("Failed to get the list of torrents: {e}"),
+                )]
+            }
+        }
     }
 }

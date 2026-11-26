@@ -1,9 +1,8 @@
 //! rTorrent download client (XML-RPC), ported from upstream
-//! `NzbDrone.Core/Download/Clients/rTorrent`.
+//! `NzbDrone.Core/Download/Clients/rTorrent`. Credentials are sent with
+//! Basic auth, or Digest auth when the server's challenge asks for it.
 
 mod proxy;
-pub(crate) mod torrent_base;
-mod xmlrpc;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -12,11 +11,12 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
 use self::proxy::{RTorrentProxy, RTorrentTorrent};
-use self::torrent_base::{non_blank, TorrentAdder};
+use crate::common::net::{is_localhost, non_blank};
+use crate::common::torrent_client::{TorrentAdder, TorrentClientBase};
 use crate::{
-    DownloadClient, DownloadClientError, DownloadClientInfo, DownloadClientItem,
-    DownloadClientItemClientInfo, DownloadItemStatus, DownloadProtocol, RemoteRelease,
-    TorrentSeedConfiguration,
+    ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError, DownloadClientInfo,
+    DownloadClientItem, DownloadItemStatus, DownloadProtocol, RemoteRelease, SeedConfigProvider,
+    ValidationFailure, Version,
 };
 
 /// Implementation name.
@@ -89,44 +89,50 @@ impl Default for RTorrentSettings {
     }
 }
 
-/// Source of the seeding goals recorded when a release was grabbed
-/// (upstream `IDownloadSeedConfigProvider`), keyed by upper-case info hash.
-/// rTorrent has no seeding goals of its own, so these decide whether a
-/// finished torrent may be removed.
-pub trait SeedConfigProvider: Send + Sync {
-    fn get_seed_configuration(&self, info_hash: &str) -> Option<TorrentSeedConfiguration>;
-}
-
 /// The rTorrent client (`RTorrent.cs`).
+///
+/// rTorrent has no seeding goals of its own: finished torrents are only
+/// removable once the goals recorded at grab time (the
+/// [`SeedConfigProvider`] port) are met.
 pub struct RTorrent {
+    definition: DownloadClientDefinition,
     settings: RTorrentSettings,
     proxy: RTorrentProxy,
-    fetch_http: reqwest::Client,
+    base: TorrentClientBase,
     seed_config_provider: Option<Arc<dyn SeedConfigProvider>>,
     add_tries: usize,
     add_retry_delay: Duration,
 }
 
 impl RTorrent {
+    /// Creates a client with a default definition, HTTP client and no ports.
     pub fn new(settings: RTorrentSettings) -> Result<Self, DownloadClientError> {
-        let proxy = RTorrentProxy::new(&settings)?;
+        Self::from_definition(
+            DownloadClientDefinition::default(),
+            settings,
+            crate::common::http_client()?,
+            ClientPorts::default(),
+        )
+    }
+
+    /// Creates a client from a stored definition (see
+    /// [`create_download_client`](crate::create_download_client)).
+    pub fn from_definition(
+        definition: DownloadClientDefinition,
+        settings: RTorrentSettings,
+        http: reqwest::Client,
+        ports: ClientPorts,
+    ) -> Result<Self, DownloadClientError> {
+        let proxy = RTorrentProxy::new(&settings, http);
         Ok(Self {
+            definition,
             settings,
             proxy,
-            fetch_http: torrent_base::fetch_client()?,
-            seed_config_provider: None,
+            base: TorrentClientBase::new("RTorrent", &ports)?,
+            seed_config_provider: ports.seed_config,
             add_tries: 10,
             add_retry_delay: Duration::from_millis(500),
         })
-    }
-
-    /// Sets the provider of cached seeding goals used by [`get_items`]
-    /// to decide `can_move_files` / `can_be_removed`.
-    ///
-    /// [`get_items`]: DownloadClient::get_items
-    pub fn with_seed_config_provider(mut self, provider: Arc<dyn SeedConfigProvider>) -> Self {
-        self.seed_config_provider = Some(provider);
-        self
     }
 
     /// Overrides how often (and how far apart) the client checks that an
@@ -167,7 +173,7 @@ impl RTorrent {
         false
     }
 
-    fn map_torrent(&self, torrent: RTorrentTorrent) -> Option<DownloadClientItem> {
+    async fn map_torrent(&self, torrent: RTorrentTorrent) -> Option<DownloadClientItem> {
         // Don't concern ourselves with categories other than specified.
         if let Some(category) = non_blank(&self.settings.tv_category) {
             if torrent.category.as_deref() != Some(category) {
@@ -207,14 +213,12 @@ impl RTorrent {
             DownloadItemStatus::Paused
         };
 
-        // Upstream only decides removal when the definition removes completed
-        // downloads; core ANDs these with that flag.
         let mut can_remove = false;
-        if torrent.is_finished {
-            let seed_config = self
-                .seed_config_provider
-                .as_ref()
-                .and_then(|p| p.get_seed_configuration(&hash));
+        if self.definition.remove_completed_downloads && torrent.is_finished {
+            let seed_config = match &self.seed_config_provider {
+                Some(provider) => provider.get_seed_configuration(&hash).await,
+                None => None,
+            };
 
             if let Some(seed_config) = seed_config {
                 let ratio = torrent.ratio as f64 / 1000.0;
@@ -236,12 +240,11 @@ impl RTorrent {
         }
 
         Some(DownloadClientItem {
-            client_info: DownloadClientItemClientInfo {
-                protocol: DownloadProtocol::Torrent,
-                type_name: NAME.to_string(),
-                has_post_import_category: non_blank(&self.settings.tv_imported_category).is_some(),
-                ..Default::default()
-            },
+            client_info: self.definition.client_info(
+                DownloadProtocol::Torrent,
+                NAME,
+                non_blank(&self.settings.tv_imported_category).is_some(),
+            ),
             download_id: hash,
             category: torrent.category,
             title: torrent.name.unwrap_or_default(),
@@ -267,7 +270,7 @@ impl TorrentAdder for RTorrent {
         release: &RemoteRelease,
         hash: &str,
         magnet_link: &str,
-    ) -> Result<String, DownloadClientError> {
+    ) -> Result<Option<String>, DownloadClientError> {
         self.proxy
             .add_torrent_from_url(
                 magnet_link,
@@ -287,7 +290,7 @@ impl TorrentAdder for RTorrent {
             );
         }
 
-        Ok(hash.to_string())
+        Ok(Some(hash.to_string()))
     }
 
     async fn add_from_torrent_file(
@@ -295,8 +298,8 @@ impl TorrentAdder for RTorrent {
         release: &RemoteRelease,
         hash: &str,
         filename: &str,
-        file_content: Vec<u8>,
-    ) -> Result<String, DownloadClientError> {
+        file_content: &[u8],
+    ) -> Result<Option<String>, DownloadClientError> {
         self.proxy
             .add_torrent_from_file(
                 filename,
@@ -318,7 +321,7 @@ impl TorrentAdder for RTorrent {
             ));
         }
 
-        Ok(hash.to_string())
+        Ok(Some(hash.to_string()))
     }
 }
 
@@ -332,8 +335,15 @@ impl DownloadClient for RTorrent {
         DownloadProtocol::Torrent
     }
 
-    async fn download(&self, release: &RemoteRelease) -> Result<String, DownloadClientError> {
-        torrent_base::download_torrent(self, &self.fetch_http, release).await
+    fn definition(&self) -> &DownloadClientDefinition {
+        &self.definition
+    }
+
+    async fn download(
+        &self,
+        release: &RemoteRelease,
+    ) -> Result<Option<String>, DownloadClientError> {
+        self.base.download(self, release).await
     }
 
     async fn get_items(&self) -> Result<Vec<DownloadClientItem>, DownloadClientError> {
@@ -343,10 +353,13 @@ impl DownloadClient for RTorrent {
             torrents.len()
         );
 
-        Ok(torrents
-            .into_iter()
-            .filter_map(|t| self.map_torrent(t))
-            .collect())
+        let mut items = Vec::with_capacity(torrents.len());
+        for torrent in torrents {
+            if let Some(item) = self.map_torrent(torrent).await {
+                items.push(item);
+            }
+        }
+        Ok(items)
     }
 
     async fn remove_item(
@@ -355,7 +368,7 @@ impl DownloadClient for RTorrent {
         delete_data: bool,
     ) -> Result<(), DownloadClientError> {
         if delete_data {
-            torrent_base::delete_item_data(&item.title, item.output_path.as_deref()).await;
+            crate::common::delete_item_data(item).await;
         }
 
         self.proxy.remove_torrent(&item.download_id).await
@@ -363,7 +376,7 @@ impl DownloadClient for RTorrent {
 
     async fn get_status(&self) -> Result<DownloadClientInfo, DownloadClientError> {
         Ok(DownloadClientInfo {
-            is_localhost: torrent_base::is_localhost(&self.settings.host),
+            is_localhost: is_localhost(&self.settings.host),
             ..Default::default()
         })
     }
@@ -401,78 +414,52 @@ impl DownloadClient for RTorrent {
         Ok(())
     }
 
-    async fn test(&self) -> Result<(), DownloadClientError> {
+    async fn validate(&self) -> Vec<ValidationFailure> {
         // Connection / version.
-        let version = self.proxy.get_version().await.map_err(|e| {
-            tracing::error!("Failed to test rTorrent: {e}");
-            DownloadClientError::Unavailable(format!("Unable to connect to {NAME}: {e}"))
-        })?;
-
-        if !version_at_least(&version, &[0, 9, 0]) {
-            return Err(DownloadClientError::Other(format!(
-                "{NAME} version should be at least 0.9.0. Version reported is {version}"
-            )));
+        match self.proxy.get_version().await {
+            Ok(version) => {
+                if Version::parse_lenient(&version) < Version::new(0, 9, 0) {
+                    return vec![ValidationFailure::error(
+                        "",
+                        format!(
+                            "{NAME} version should be at least 0.9.0. Version reported is {version}"
+                        ),
+                    )];
+                }
+            }
+            Err(e) => {
+                tracing::error!("Failed to test rTorrent: {e}");
+                return vec![ValidationFailure::error(
+                    "Host",
+                    format!("Unable to connect to {NAME}"),
+                )
+                .detail(e.to_string())];
+            }
         }
 
+        let mut failures = Vec::new();
+
         // Torrent listing.
-        self.proxy.get_torrents().await.map_err(|e| {
+        if let Err(e) = self.proxy.get_torrents().await {
             tracing::error!("Failed to get torrents: {e}");
-            DownloadClientError::Other(format!("Failed to get the list of torrents: {e}"))
-        })?;
+            failures.push(ValidationFailure::error(
+                "",
+                format!("Failed to get the list of torrents: {e}"),
+            ));
+        }
 
         // Directory validation (upstream `RTorrentDirectoryValidator`): only
         // checks the path when rTorrent runs on this host.
         if let Some(dir) = non_blank(&self.settings.tv_directory) {
             if self.settings.host == "localhost" || self.settings.host == "127.0.0.1" {
-                let exists = tokio::fs::metadata(dir)
-                    .await
-                    .map(|m| m.is_dir())
-                    .unwrap_or(false);
-                if !exists {
-                    return Err(DownloadClientError::Other(format!(
-                        "Folder '{dir}' does not exist"
-                    )));
+                if let Some(failure) =
+                    crate::common::validation::test_folder(dir, "TvDirectory", false).await
+                {
+                    failures.push(failure);
                 }
             }
         }
 
-        Ok(())
-    }
-}
-
-/// Compares a dotted version string against a minimum (upstream
-/// `new Version(version) < new Version("0.9.0")`).
-fn version_at_least(version: &str, minimum: &[u64]) -> bool {
-    let parts: Vec<u64> = version
-        .split('.')
-        .map(|p| {
-            p.chars()
-                .take_while(char::is_ascii_digit)
-                .collect::<String>()
-                .parse()
-                .unwrap_or(0)
-        })
-        .collect();
-
-    for (i, min) in minimum.iter().enumerate() {
-        let v = parts.get(i).copied().unwrap_or(0);
-        if v != *min {
-            return v > *min;
-        }
-    }
-    true
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn compares_versions() {
-        assert!(version_at_least("0.9.0", &[0, 9, 0]));
-        assert!(version_at_least("0.9.8", &[0, 9, 0]));
-        assert!(version_at_least("0.10.1", &[0, 9, 0]));
-        assert!(!version_at_least("0.8.9", &[0, 9, 0]));
-        assert!(!version_at_least("0.0.0", &[0, 9, 0]));
+        failures
     }
 }

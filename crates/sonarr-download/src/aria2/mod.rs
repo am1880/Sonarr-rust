@@ -1,8 +1,6 @@
 //! Aria2 download client (XML-RPC), ported from upstream
 //! `NzbDrone.Core/Download/Clients/Aria2`.
 
-mod xmlrpc;
-
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -10,12 +8,15 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use tracing::{debug, error, warn};
 
-use crate::download_station::support::{self, TorrentAdder};
+use crate::common::net::{self as support, is_localhost};
+use crate::common::os_path::longest_common_path;
+use crate::common::torrent_client::{TorrentAdder, TorrentClientBase};
+use crate::common::xmlrpc::{self, Param, Response, Value};
 use crate::{
-    DownloadClient, DownloadClientError, DownloadClientInfo, DownloadClientItem,
-    DownloadClientItemClientInfo, DownloadItemStatus, DownloadProtocol, RemoteRelease,
+    ClientPorts, DownloadClient, DownloadClientDefinition, DownloadClientError, DownloadClientInfo,
+    DownloadClientItem, DownloadClientItemClientInfo, DownloadItemStatus, DownloadProtocol,
+    RemoteRelease, ValidationFailure, Version,
 };
-use xmlrpc::{Param, Value};
 
 /// Aria2 settings (upstream `Aria2Settings`); field names match the
 /// upstream settings JSON.
@@ -85,12 +86,12 @@ pub struct Aria2Status {
 
 impl Aria2Status {
     fn from_value(value: &Value) -> Self {
-        let s = |name: &str| value.member(name).and_then(Value::as_string);
+        let s = |name: &str| value.member(name).and_then(Value::to_text);
         let has_bittorrent = value.member("bittorrent");
         Self {
             bittorrent_name: has_bittorrent
                 .and_then(|b| b.find_member("name"))
-                .and_then(Value::as_string),
+                .and_then(Value::to_text),
             info_hash: s("infoHash").filter(|h| !h.is_empty()),
             completed_length: s("completedLength").unwrap_or_default(),
             download_speed: s("downloadSpeed").unwrap_or_default(),
@@ -102,7 +103,7 @@ impl Aria2Status {
                         .iter()
                         .map(|f| {
                             f.member("path")
-                                .and_then(Value::as_string)
+                                .and_then(Value::to_text)
                                 .unwrap_or_default()
                         })
                         .collect()
@@ -149,7 +150,7 @@ impl Aria2Proxy {
         let status = response.status();
         let text = response.text().await?;
 
-        match xmlrpc::decode_response(&text) {
+        match xmlrpc::decode_response(&text).map(Response::into_value) {
             Ok(Ok(value)) if status.is_success() => Ok(value),
             Ok(Err(fault)) => {
                 let message = format!(
@@ -183,7 +184,7 @@ impl Aria2Proxy {
             .await?;
         Ok(value
             .member("version")
-            .and_then(Value::as_string)
+            .and_then(Value::to_text)
             .unwrap_or_default())
     }
 
@@ -257,7 +258,7 @@ impl Aria2Proxy {
         let mut map = HashMap::new();
         if let Value::Struct(members) = value {
             for (k, v) in members {
-                map.insert(k, v.as_string().unwrap_or_default());
+                map.insert(k, v.to_text().unwrap_or_default());
             }
         }
         Ok(map)
@@ -291,7 +292,7 @@ impl Aria2Proxy {
                 ],
             )
             .await?;
-        Ok(value.as_string().unwrap_or_default())
+        Ok(value.to_text().unwrap_or_default())
     }
 
     async fn add_torrent(
@@ -312,7 +313,7 @@ impl Aria2Proxy {
                 ],
             )
             .await?;
-        Ok(value.as_string().unwrap_or_default())
+        Ok(value.to_text().unwrap_or_default())
     }
 
     async fn remove_torrent(
@@ -327,7 +328,7 @@ impl Aria2Proxy {
                 vec![Self::token(settings), Param::String(gid.to_string())],
             )
             .await?;
-        Ok(value.as_string().as_deref() == Some(gid))
+        Ok(value.to_text().as_deref() == Some(gid))
     }
 
     async fn remove_completed_torrent(
@@ -342,16 +343,16 @@ impl Aria2Proxy {
                 vec![Self::token(settings), Param::String(gid.to_string())],
             )
             .await?;
-        Ok(value.as_string().as_deref() == Some("OK"))
+        Ok(value.to_text().as_deref() == Some("OK"))
     }
 }
 
 /// The Aria2 client (upstream `Aria2`).
 pub struct Aria2 {
+    definition: DownloadClientDefinition,
     settings: Aria2Settings,
     proxy: Aria2Proxy,
-    torrent_http: reqwest::Client,
-    remove_completed_downloads: bool,
+    base: TorrentClientBase,
     wait_tries: u32,
     wait_delay: Duration,
 }
@@ -359,28 +360,32 @@ pub struct Aria2 {
 impl Aria2 {
     pub const NAME: &'static str = "Aria2";
 
+    /// Creates a client with a default definition, HTTP client and no ports.
     pub fn new(settings: Aria2Settings) -> Result<Self, DownloadClientError> {
-        Self::with_http_client(settings, crate::common::http_client()?)
+        Self::from_definition(
+            DownloadClientDefinition::default(),
+            settings,
+            crate::common::http_client()?,
+            ClientPorts::default(),
+        )
     }
 
-    pub fn with_http_client(
+    /// Creates a client from a stored definition (see
+    /// [`create_download_client`](crate::create_download_client)).
+    pub fn from_definition(
+        definition: DownloadClientDefinition,
         settings: Aria2Settings,
         http: reqwest::Client,
+        ports: ClientPorts,
     ) -> Result<Self, DownloadClientError> {
         Ok(Self {
+            definition,
             proxy: Aria2Proxy { http },
             settings,
-            torrent_http: support::torrent_fetch_client()?,
-            remove_completed_downloads: true,
+            base: TorrentClientBase::new("Aria2", &ports)?,
             wait_tries: 10,
             wait_delay: Duration::from_millis(500),
         })
-    }
-
-    /// The client definition's "Remove Completed" flag (default `true`).
-    pub fn with_remove_completed_downloads(mut self, value: bool) -> Self {
-        self.remove_completed_downloads = value;
-        self
     }
 
     /// How long to wait for an added download to show its info hash
@@ -396,13 +401,8 @@ impl Aria2 {
     }
 
     fn client_info(&self) -> DownloadClientItemClientInfo {
-        DownloadClientItemClientInfo {
-            protocol: DownloadProtocol::Torrent,
-            type_name: Self::NAME.to_string(),
-            remove_completed_downloads: self.remove_completed_downloads,
-            has_post_import_category: false,
-            ..Default::default()
-        }
+        self.definition
+            .client_info(DownloadProtocol::Torrent, Self::NAME, false)
     }
 
     /// Upstream `Aria2.GetItems` body. Downloads without an info hash (plain
@@ -456,7 +456,8 @@ impl Aria2 {
                 status,
                 is_encrypted: false,
                 can_move_files: false,
-                can_be_removed: self.remove_completed_downloads && torrent.status == "complete",
+                can_be_removed: self.definition.remove_completed_downloads
+                    && torrent.status == "complete",
             });
         }
         items
@@ -488,14 +489,14 @@ impl Aria2 {
 fn output_path(torrent: &Aria2Status) -> String {
     match torrent.files.as_deref() {
         Some([single]) => single.clone(),
-        Some(files) if !files.is_empty() => support::longest_common_path(files),
+        Some(files) if !files.is_empty() => longest_common_path(files),
         _ => String::new(),
     }
 }
 
 #[async_trait]
 impl TorrentAdder for Aria2 {
-    async fn add_from_magnet(
+    async fn add_from_magnet_link(
         &self,
         _release: &RemoteRelease,
         hash: &str,
@@ -535,8 +536,15 @@ impl DownloadClient for Aria2 {
         DownloadProtocol::Torrent
     }
 
-    async fn download(&self, release: &RemoteRelease) -> Result<String, DownloadClientError> {
-        support::download_torrent(self, &self.torrent_http, release).await
+    fn definition(&self) -> &DownloadClientDefinition {
+        &self.definition
+    }
+
+    async fn download(
+        &self,
+        release: &RemoteRelease,
+    ) -> Result<Option<String>, DownloadClientError> {
+        self.base.download(self, release).await
     }
 
     async fn get_items(&self) -> Result<Vec<DownloadClientItem>, DownloadClientError> {
@@ -577,7 +585,7 @@ impl DownloadClient for Aria2 {
         }
 
         if delete_data {
-            support::delete_item_data(item).await;
+            crate::common::delete_item_data(item).await;
         }
         Ok(())
     }
@@ -585,32 +593,31 @@ impl DownloadClient for Aria2 {
     async fn get_status(&self) -> Result<DownloadClientInfo, DownloadClientError> {
         let globals = self.proxy.get_globals(&self.settings).await?;
         Ok(DownloadClientInfo {
-            is_localhost: support::is_localhost(&self.settings.host),
+            is_localhost: is_localhost(&self.settings.host),
             output_root_folders: vec![globals.get("dir").cloned().unwrap_or_default()],
             ..Default::default()
         })
     }
 
-    async fn test(&self) -> Result<(), DownloadClientError> {
-        let version = self
-            .proxy
-            .get_version(&self.settings)
-            .await
-            .map_err(|e| match e {
-                DownloadClientError::Auth(m) => DownloadClientError::Auth(m),
-                other => {
-                    DownloadClientError::Unavailable(format!("Unable to connect to Aria2: {other}"))
-                }
-            })?;
-        let parsed = support::parse_version(&version).ok_or_else(|| {
-            DownloadClientError::Other(format!("Unable to parse Aria2 version '{version}'"))
-        })?;
-        if support::version_lt(&parsed, &[1, 34, 0]) {
-            return Err(DownloadClientError::Other(format!(
-                "Aria2 version should be at least 1.34.0. Version reported is {version}"
-            )));
+    async fn validate(&self) -> Vec<ValidationFailure> {
+        let unable = |detail: String| {
+            vec![ValidationFailure::error("Host", "Unable to connect to Aria2").detail(detail)]
+        };
+        let version = match self.proxy.get_version(&self.settings).await {
+            Ok(version) => version,
+            Err(e) => {
+                tracing::error!("Failed to test Aria2: {e}");
+                return unable(e.to_string());
+            }
+        };
+        match Version::parse(&version) {
+            Some(parsed) if parsed >= Version::new(1, 34, 0) => Vec::new(),
+            Some(_) => vec![ValidationFailure::error(
+                "",
+                format!("Aria2 version should be at least 1.34.0. Version reported is {version}"),
+            )],
+            None => unable(format!("Unable to parse Aria2 version '{version}'")),
         }
-        Ok(())
     }
 }
 
@@ -689,9 +696,17 @@ mod tests {
             .map_statuses(&[metadata, removed, no_hash])
             .is_empty());
 
-        let not_removable = client()
-            .with_remove_completed_downloads(false)
-            .map_statuses(&[status("complete", "1000", "1000")]);
+        let not_removable = Aria2::from_definition(
+            DownloadClientDefinition {
+                remove_completed_downloads: false,
+                ..Default::default()
+            },
+            Aria2Settings::default(),
+            reqwest::Client::new(),
+            ClientPorts::default(),
+        )
+        .unwrap()
+        .map_statuses(&[status("complete", "1000", "1000")]);
         assert!(!not_removable[0].can_be_removed);
     }
 }

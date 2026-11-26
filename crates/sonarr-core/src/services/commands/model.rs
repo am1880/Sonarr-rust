@@ -227,6 +227,10 @@ impl CommandBody {
             .map_err(|e| CommandError::InvalidBody(format!("{}: {e}", spec.name)))?;
         let mut body = Self::base_only(spec.name, object);
         body.fields = fields;
+        if spec.send_updates_to_client.is_some() {
+            // A get-only override; the JSON value cannot set it.
+            body.send_updates_to_client_value = false;
+        }
         Ok(body)
     }
 

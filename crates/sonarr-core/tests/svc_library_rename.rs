@@ -136,7 +136,12 @@ async fn rename_files_moves_updates_rows_and_records_history() {
             serde_json::json!({"seriesId": f.series.id.get(), "files": [f.files[0].get()]}),
         )
         .await;
-    assert_eq!(done.status, CommandStatus::Completed, "{:?}", done.exception);
+    assert_eq!(
+        done.status,
+        CommandStatus::Completed,
+        "{:?}",
+        done.exception
+    );
 
     let path = &f.series.path;
     assert!(std::path::Path::new(&format!("{path}/{expected}")).is_file());
@@ -146,7 +151,10 @@ async fn rename_files_moves_updates_rows_and_records_history() {
     // Only the selected file was renamed.
     assert!(std::path::Path::new(&format!("{path}/fg.203.mkv")).is_file());
 
-    let file = EpisodeFileService::new(&e.ctx).get(f.files[0]).await.unwrap();
+    let file = EpisodeFileService::new(&e.ctx)
+        .get(f.files[0])
+        .await
+        .unwrap();
     assert_eq!(file.relative_path, expected);
 
     let history = HistoryService::new(&e.ctx)
@@ -172,7 +180,12 @@ async fn rename_files_moves_updates_rows_and_records_history() {
             serde_json::json!({"seriesIds": [f.series.id.get()]}),
         )
         .await;
-    assert_eq!(done.status, CommandStatus::Completed, "{:?}", done.exception);
+    assert_eq!(
+        done.status,
+        CommandStatus::Completed,
+        "{:?}",
+        done.exception
+    );
     assert!(rename_previews(&e.ctx, f.series.id, None)
         .await
         .unwrap()

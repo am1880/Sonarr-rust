@@ -53,7 +53,12 @@ async fn already_exists(ctx: &AppContext, url: &str, path: &Path) -> Result<bool
 }
 
 async fn download(ctx: &AppContext, url: &str, target: &Path) -> Result<(), String> {
-    let response = ctx.http().get(url).send().await.map_err(|e| e.to_string())?;
+    let response = ctx
+        .http()
+        .get(url)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
     if !response.status().is_success() {
         return Err(format!("HTTP {}", response.status()));
     }
@@ -111,12 +116,7 @@ pub async fn ensure_covers(ctx: &AppContext, series: &Series) -> bool {
         let exists = match already_exists(ctx, url, &path).await {
             Ok(true) => true,
             Ok(false) => {
-                tracing::info!(
-                    "Downloading {:?} for {} {}",
-                    cover.cover_type,
-                    series,
-                    url
-                );
+                tracing::info!("Downloading {:?} for {} {}", cover.cover_type, series, url);
                 match download(ctx, url, &path).await {
                     Ok(()) => updated = true,
                     Err(e) => {

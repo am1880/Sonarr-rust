@@ -17,9 +17,7 @@ use crate::models::Series;
 
 /// Builds the API resource JSON of a series.
 pub type SeriesRenderer = Arc<
-    dyn Fn(AppContext, Series) -> Pin<Box<dyn Future<Output = Option<Value>> + Send>>
-        + Send
-        + Sync,
+    dyn Fn(AppContext, Series) -> Pin<Box<dyn Future<Output = Option<Value>> + Send>> + Send + Sync,
 >;
 
 #[derive(Default)]

@@ -163,7 +163,8 @@ pub struct ManagedCommandQueue {
 
 impl std::fmt::Debug for ManagedCommandQueue {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ManagedCommandQueue").finish_non_exhaustive()
+        f.debug_struct("ManagedCommandQueue")
+            .finish_non_exhaustive()
     }
 }
 

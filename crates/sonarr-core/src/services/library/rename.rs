@@ -222,7 +222,10 @@ async fn rename_files(
     for mut file in files {
         let mut episodes = file_service.episodes_of(file.id).await.map_err(other)?;
         if episodes.is_empty() {
-            tracing::warn!("File ({}) is not linked to any episodes", file.relative_path);
+            tracing::warn!(
+                "File ({}) is not linked to any episodes",
+                file.relative_path
+            );
             continue;
         }
         episodes.sort_by_key(|e| (e.season_number, e.episode_number));

@@ -83,7 +83,12 @@ async fn failed_move_keeps_the_files_and_reverts_the_path() {
             }),
         )
         .await;
-    assert_eq!(done.status, CommandStatus::Completed, "{:?}", done.exception);
+    assert_eq!(
+        done.status,
+        CommandStatus::Completed,
+        "{:?}",
+        done.exception
+    );
     assert!(std::path::Path::new(&format!("{source}/Season 1/ep.mkv")).is_file());
     let stored = SeriesService::new(&e.ctx).get(series.id).await.unwrap();
     assert_eq!(stored.path, source);
@@ -116,7 +121,12 @@ async fn editor_root_folder_change_with_move_files_bulk_moves() {
         .into_iter()
         .find(|c| c.name == "BulkMoveSeries")
         .expect("bulk move queued");
-    assert_eq!(bulk.status, CommandStatus::Completed, "{:?}", bulk.exception);
+    assert_eq!(
+        bulk.status,
+        CommandStatus::Completed,
+        "{:?}",
+        bulk.exception
+    );
     for (s, name) in [(&one, "One"), (&two, "Two")] {
         let stored = SeriesService::new(&e.ctx).get(s.id).await.unwrap();
         assert_eq!(stored.path, format!("{new_root}/{name}"));

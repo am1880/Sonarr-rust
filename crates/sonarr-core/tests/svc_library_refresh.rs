@@ -69,7 +69,11 @@ async fn adding_a_series_refreshes_it_downloads_covers_and_runs_post_add_actions
     assert!(!series.overview.clone().unwrap_or_default().is_empty());
 
     // Covers and their resized copies.
-    let folder = e.app_data.path().join("MediaCover").join(added.id.to_string());
+    let folder = e
+        .app_data
+        .path()
+        .join("MediaCover")
+        .join(added.id.to_string());
     for name in [
         "poster.jpg",
         "poster-500.jpg",
@@ -96,7 +100,8 @@ async fn adding_a_series_refreshes_it_downloads_covers_and_runs_post_add_actions
         serde_json::json!(added.id.get())
     );
     e.until("add options cleared", || {
-        e.command_names().contains(&"MissingEpisodeSearch".to_string())
+        e.command_names()
+            .contains(&"MissingEpisodeSearch".to_string())
     })
     .await;
     e.idle().await;
@@ -123,7 +128,10 @@ async fn adding_a_series_refreshes_it_downloads_covers_and_runs_post_add_actions
         .into_iter()
         .find(|c| c.name == "MissingEpisodeSearch")
         .unwrap();
-    assert_eq!(search.body.fields["seriesId"], serde_json::json!(added.id.get()));
+    assert_eq!(
+        search.body.fields["seriesId"],
+        serde_json::json!(added.id.get())
+    );
     assert_eq!(search.body.fields["monitored"], serde_json::json!(true));
 
     // Live updates: progress message and series broadcasts.
@@ -215,7 +223,12 @@ async fn never_rescan_skips_the_scan_and_scheduled_refresh_uses_the_handler() {
         .await
         .unwrap();
     let done = e.wait_for(model.id).await;
-    assert_eq!(done.status, CommandStatus::Completed, "{:?}", done.exception);
+    assert_eq!(
+        done.status,
+        CommandStatus::Completed,
+        "{:?}",
+        done.exception
+    );
     e.idle().await;
     // Skipped (the series refreshed moments ago) and never rescanned.
     assert_eq!(e.rescans.lock().unwrap().len(), 1);
@@ -223,8 +236,11 @@ async fn never_rescan_skips_the_scan_and_scheduled_refresh_uses_the_handler() {
     assert!(series.add_options.is_none());
 
     // A refresh of an unknown series fails the command.
-    let body = CommandBody::from_json(&serde_json::json!({"seriesIds": [999]}), Some("RefreshSeries"))
-        .unwrap();
+    let body = CommandBody::from_json(
+        &serde_json::json!({"seriesIds": [999]}),
+        Some("RefreshSeries"),
+    )
+    .unwrap();
     let model = e
         .queue()
         .push(body, CommandPriority::Normal, CommandTrigger::Manual)

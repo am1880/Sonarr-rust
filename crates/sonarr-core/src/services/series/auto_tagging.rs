@@ -57,7 +57,9 @@ pub fn rule_matches(tag: &AutoTag, series: &Series) -> bool {
             .push((spec.required, specification_matches(spec, series)));
     }
     groups.values().all(|group| {
-        !(group.iter().any(|(required, matched)| *required && !matched)
+        !(group
+            .iter()
+            .any(|(required, matched)| *required && !matched)
             || group.iter().all(|(_, matched)| !matched))
     })
 }
@@ -120,7 +122,11 @@ mod tests {
     use super::*;
     use crate::ids::TagId;
 
-    fn spec(kind: AutoTaggingSpecificationKind, negate: bool, required: bool) -> AutoTagSpecification {
+    fn spec(
+        kind: AutoTaggingSpecificationKind,
+        negate: bool,
+        required: bool,
+    ) -> AutoTagSpecification {
         AutoTagSpecification {
             name: "x".into(),
             negate,

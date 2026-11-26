@@ -11,8 +11,8 @@ use serde_json::json;
 use sonarr_core::app::{AppContext, ResourceEvent};
 use sonarr_core::ids::{CommandId, QualityProfileId};
 use sonarr_core::services::commands::{
-    CommandBody, CommandModel, CommandPriority, CommandQueueManager, CommandRuntime,
-    CommandStatus, CommandTrigger, HandlerRegistry,
+    CommandBody, CommandModel, CommandPriority, CommandQueueManager, CommandRuntime, CommandStatus,
+    CommandTrigger, HandlerRegistry,
 };
 use sonarr_core::services::series::events::install_series_renderer;
 use sonarr_db::{Database, DbKind};
@@ -164,10 +164,11 @@ pub async fn insert_profile(ctx: &AppContext) -> QualityProfileId {
     .execute(ctx.main_db().pool())
     .await
     .unwrap();
-    let id: i64 = sqlx::query_scalar("SELECT \"Id\" FROM \"QualityProfiles\" WHERE \"Name\" = 'Any'")
-        .fetch_one(ctx.main_db().pool())
-        .await
-        .unwrap();
+    let id: i64 =
+        sqlx::query_scalar("SELECT \"Id\" FROM \"QualityProfiles\" WHERE \"Name\" = 'Any'")
+            .fetch_one(ctx.main_db().pool())
+            .await
+            .unwrap();
     QualityProfileId::new(id as i32)
 }
 

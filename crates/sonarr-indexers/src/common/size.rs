@@ -4,7 +4,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::RssError;
+use crate::IndexerError;
 
 /// Upstream `ParseSizeRegex` without its look-around assertions, which are
 /// checked by hand: `(?<!\.\d*)` before the value and `(?![\w/])` after the
@@ -36,7 +36,7 @@ fn convert_to_bytes(value: f64, power: i32, binary_prefix: bool) -> i64 {
 /// byte count anywhere in `size` (first match wins). `KB`/`MB`/`GB` are
 /// binary when `default_to_binary_prefix` is set. Returns 0 when no size is
 /// found; errors only when a plain number does not fit in an `i64`.
-pub fn parse_size(size: &str, default_to_binary_prefix: bool) -> Result<i64, RssError> {
+pub fn parse_size(size: &str, default_to_binary_prefix: bool) -> Result<i64, IndexerError> {
     if size.trim().is_empty() {
         return Ok(0);
     }
@@ -44,7 +44,7 @@ pub fn parse_size(size: &str, default_to_binary_prefix: bool) -> Result<i64, Rss
     if size.chars().all(|c| c.is_ascii_digit()) {
         return size
             .parse::<i64>()
-            .map_err(|e| RssError::Indexer(format!("Unable to parse size '{size}': {e}")));
+            .map_err(|e| IndexerError::Other(format!("Unable to parse size '{size}': {e}")));
     }
 
     for (start, _) in size.char_indices() {

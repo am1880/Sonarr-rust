@@ -4,8 +4,8 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
 use super::{TorrentRssIndexerRequestGenerator, TorrentRssIndexerSettings};
-use crate::rss_util::{execute, IndexerResponse, RequestGenerator, RssError, RssParser};
-use crate::ReleaseInfo;
+use crate::common::{execute, IndexerResponse, RequestGenerator, RssParser};
+use crate::{IndexerError, ReleaseInfo};
 
 /// Upstream `ValidSizeThreshold`: 2 MiB.
 const VALID_SIZE_THRESHOLD: i64 = 2 * 1024 * 1024;
@@ -34,7 +34,7 @@ pub trait DetectTorrentRssSettings: Send + Sync {
     async fn detect(
         &self,
         settings: &TorrentRssIndexerSettings,
-    ) -> Result<Option<TorrentRssIndexerParserSettings>, RssError>;
+    ) -> Result<Option<TorrentRssIndexerParserSettings>, IndexerError>;
 }
 
 /// Fetches the feed once and works out how to parse it.
@@ -53,7 +53,7 @@ impl TorrentRssSettingsDetector {
     pub fn detect_from_response(
         response: &IndexerResponse,
         settings: &TorrentRssIndexerSettings,
-    ) -> Result<Option<TorrentRssIndexerParserSettings>, RssError> {
+    ) -> Result<Option<TorrentRssIndexerParserSettings>, IndexerError> {
         if let Some(s) = ezrss_parser_settings(response, settings)? {
             return Ok(Some(s));
         }
@@ -66,7 +66,7 @@ impl DetectTorrentRssSettings for TorrentRssSettingsDetector {
     async fn detect(
         &self,
         settings: &TorrentRssIndexerSettings,
-    ) -> Result<Option<TorrentRssIndexerParserSettings>, RssError> {
+    ) -> Result<Option<TorrentRssIndexerParserSettings>, IndexerError> {
         tracing::debug!("Evaluating TorrentRss feed");
 
         let generator = TorrentRssIndexerRequestGenerator {
@@ -89,10 +89,10 @@ impl DetectTorrentRssSettings for TorrentRssSettingsDetector {
     }
 }
 
-fn is_eztv_feed(response: &IndexerResponse) -> Result<bool, RssError> {
+fn is_eztv_feed(response: &IndexerResponse) -> Result<bool, IndexerError> {
     let document = RssParser::load_document(response)?;
     let Some(root) = document.root.as_ref() else {
-        return Err(RssError::Xml(
+        return Err(IndexerError::Parse(
             "Could not parse IndexerResponse into XML.".into(),
         ));
     };
@@ -122,10 +122,10 @@ fn is_eztv_feed(response: &IndexerResponse) -> Result<bool, RssError> {
 fn parse_releases(
     parser: &RssParser,
     response: &IndexerResponse,
-) -> Result<Vec<ReleaseInfo>, RssError> {
+) -> Result<Vec<ReleaseInfo>, IndexerError> {
     parser.parse_response(response).map_err(|e| {
         tracing::debug!("Unable to parse indexer feed: {}", e);
-        RssError::UnsupportedFeed(format!("Unable to parse indexer: {e}"))
+        IndexerError::UnsupportedFeed(format!("Unable to parse indexer: {e}"))
     })
 }
 
@@ -134,15 +134,15 @@ fn is_valid_download_url(url: &str) -> bool {
         && (url.starts_with("magnet:") || url.starts_with("http:") || url.starts_with("https:"))
 }
 
-fn validate_releases(releases: &[ReleaseInfo]) -> Result<(), RssError> {
+fn validate_releases(releases: &[ReleaseInfo]) -> Result<(), IndexerError> {
     if releases.is_empty() {
-        return Err(RssError::UnsupportedFeed(
+        return Err(IndexerError::UnsupportedFeed(
             "Empty feed, cannot check if feed is parsable.".into(),
         ));
     }
 
     if releases.iter().any(|r| r.title.trim().is_empty()) {
-        return Err(RssError::UnsupportedFeed(
+        return Err(IndexerError::UnsupportedFeed(
             "Feed contains releases without title.".into(),
         ));
     }
@@ -151,7 +151,7 @@ fn validate_releases(releases: &[ReleaseInfo]) -> Result<(), RssError> {
         .iter()
         .any(|r| !is_valid_download_url(&r.download_url))
     {
-        return Err(RssError::UnsupportedFeed(
+        return Err(IndexerError::UnsupportedFeed(
             "Failed to find a valid download url in the feed.".into(),
         ));
     }
@@ -161,7 +161,7 @@ fn validate_releases(releases: &[ReleaseInfo]) -> Result<(), RssError> {
     guids.sort_unstable();
     guids.dedup();
     if guids.len() != total {
-        return Err(RssError::UnsupportedFeed(
+        return Err(IndexerError::UnsupportedFeed(
             "Feed contains releases with same guid, rejecting malformed rss feed.".into(),
         ));
     }
@@ -172,9 +172,9 @@ fn validate_releases(releases: &[ReleaseInfo]) -> Result<(), RssError> {
 fn validate_release_size(
     releases: &[ReleaseInfo],
     settings: &TorrentRssIndexerSettings,
-) -> Result<(), RssError> {
+) -> Result<(), IndexerError> {
     if !settings.allow_zero_size && releases.iter().any(|r| r.size == 0) {
-        return Err(RssError::UnsupportedFeed(
+        return Err(IndexerError::UnsupportedFeed(
             "Feed doesn't contain the release content size.".into(),
         ));
     }
@@ -183,7 +183,7 @@ fn validate_release_size(
         .iter()
         .any(|r| r.size != 0 && r.size < VALID_SIZE_THRESHOLD)
     {
-        return Err(RssError::UnsupportedFeed(
+        return Err(IndexerError::UnsupportedFeed(
             "Size of one more releases lower than 2.0 MB, feed must contain release content size."
                 .into(),
         ));
@@ -195,7 +195,7 @@ fn validate_release_size(
 fn ezrss_parser_settings(
     response: &IndexerResponse,
     settings: &TorrentRssIndexerSettings,
-) -> Result<Option<TorrentRssIndexerParserSettings>, RssError> {
+) -> Result<Option<TorrentRssIndexerParserSettings>, IndexerError> {
     if !is_eztv_feed(response)? {
         return Ok(None);
     }
@@ -222,7 +222,7 @@ fn ezrss_parser_settings(
 fn generic_parser_settings(
     response: &IndexerResponse,
     settings: &TorrentRssIndexerSettings,
-) -> Result<TorrentRssIndexerParserSettings, RssError> {
+) -> Result<TorrentRssIndexerParserSettings, IndexerError> {
     let mut parser = RssParser {
         use_enclosure_url: true,
         use_enclosure_length: true,
@@ -232,7 +232,7 @@ fn generic_parser_settings(
 
     let document = RssParser::load_document(response)?;
     let Some(item) = document.rss_items().into_iter().next() else {
-        return Err(RssError::UnsupportedFeed(
+        return Err(IndexerError::UnsupportedFeed(
             "Empty feed, cannot check if feed is parsable.".into(),
         ));
     };

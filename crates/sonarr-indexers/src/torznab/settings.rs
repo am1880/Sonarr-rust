@@ -1,58 +1,9 @@
-//! Torznab settings (upstream `TorznabSettings.cs` and
-//! `SeedCriteriaSettings.cs`).
+//! Torznab settings (upstream `TorznabSettings.cs`).
 
 use serde::{Deserialize, Serialize};
 
-use crate::newznab::{NewznabSettings, ValidationFailure};
-
-/// Upstream `IndexerDefaults.MINIMUM_SEEDERS`.
-pub const DEFAULT_MINIMUM_SEEDERS: i32 = 1;
-
-/// Seeding goals (upstream `SeedCriteriaSettings`).
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct SeedCriteriaSettings {
-    pub seed_ratio: Option<f64>,
-    /// Minutes.
-    pub seed_time: Option<i32>,
-    /// Upstream `SeasonPackSeedGoal` (0 = use the episode goals, 1 = use the
-    /// season pack goals).
-    pub season_pack_seed_goal: i32,
-    pub season_pack_seed_ratio: Option<f64>,
-    /// Minutes.
-    pub season_pack_seed_time: Option<i32>,
-}
-
-impl SeedCriteriaSettings {
-    /// Upstream `SeedCriteriaSettingsValidator` with no tracker minimums:
-    /// warnings for non-positive values.
-    pub fn validate(&self) -> Vec<ValidationFailure> {
-        let mut failures = Vec::new();
-        let message = "Should be greater than zero";
-        if self.seed_ratio.is_some_and(|r| r <= 0.0) {
-            failures.push(ValidationFailure::warning(
-                "SeedCriteria.SeedRatio",
-                message,
-            ));
-        }
-        if self.seed_time.is_some_and(|t| t <= 0) {
-            failures.push(ValidationFailure::warning("SeedCriteria.SeedTime", message));
-        }
-        if self.season_pack_seed_ratio.is_some_and(|r| r <= 0.0) {
-            failures.push(ValidationFailure::warning(
-                "SeedCriteria.SeasonPackSeedRatio",
-                message,
-            ));
-        }
-        if self.season_pack_seed_time.is_some_and(|t| t <= 0) {
-            failures.push(ValidationFailure::warning(
-                "SeedCriteria.SeasonPackSeedTime",
-                message,
-            ));
-        }
-        failures
-    }
-}
+use crate::common::{null_as_default, SeedCriteriaSettings, ValidationResult, MINIMUM_SEEDERS};
+use crate::newznab::NewznabSettings;
 
 /// Settings of a Torznab indexer: the Newznab settings plus torrent options,
 /// serialised flat like upstream's JSON.
@@ -61,9 +12,13 @@ impl SeedCriteriaSettings {
 pub struct TorznabSettings {
     #[serde(flatten)]
     pub newznab: NewznabSettings,
+    #[serde(deserialize_with = "null_as_default")]
     pub minimum_seeders: i32,
+    #[serde(deserialize_with = "null_as_default")]
     pub seed_criteria: SeedCriteriaSettings,
+    #[serde(deserialize_with = "null_as_default")]
     pub reject_blocklisted_torrent_hashes_while_grabbing: bool,
+    #[serde(deserialize_with = "null_as_default")]
     pub reject_torrent_files_with_blocked_extensions_while_grabbing: bool,
 }
 
@@ -71,7 +26,7 @@ impl Default for TorznabSettings {
     fn default() -> Self {
         Self {
             newznab: NewznabSettings::default(),
-            minimum_seeders: DEFAULT_MINIMUM_SEEDERS,
+            minimum_seeders: MINIMUM_SEEDERS,
             seed_criteria: SeedCriteriaSettings::default(),
             reject_blocklisted_torrent_hashes_while_grabbing: false,
             reject_torrent_files_with_blocked_extensions_while_grabbing: false,
@@ -89,9 +44,9 @@ impl TorznabSettings {
     }
 
     /// Upstream `TorznabSettingsValidator` (no hosts require an API key).
-    pub fn validate(&self) -> Vec<ValidationFailure> {
+    pub fn validate(&self) -> ValidationResult {
         let mut failures = self.newznab.validate_with_allow_list(&[]);
-        failures.extend(self.seed_criteria.validate());
+        failures.extend_nested("SeedCriteria", self.seed_criteria.validate());
         failures
     }
 }
@@ -99,7 +54,7 @@ impl TorznabSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::newznab::is_valid;
+    use crate::common::is_valid;
 
     #[test]
     fn round_trips_flat_upstream_json() {
@@ -144,12 +99,13 @@ mod tests {
         let failures = s.validate();
         assert_eq!(failures.len(), 1);
         assert!(failures[0].is_warning);
+        assert_eq!(failures[0].property_name, "SeedCriteria.SeedRatio");
         assert!(is_valid(&failures));
     }
 
     #[test]
     fn api_key_not_required() {
         let s = TorznabSettings::new("http://nzbs.org");
-        assert!(is_valid(&s.validate()));
+        assert!(is_valid(s.validate()));
     }
 }

@@ -1,21 +1,22 @@
 //! HDBits indexer (JSON API), ported from upstream
 //! `NzbDrone.Core/Indexers/HDBits`.
 
-use std::time::Duration;
-
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::broadcasthenet::support::{
-    self, as_i32, as_i64, as_string, build_url, field, from_unix, null_default, parse_date,
-    validate_root_url, Fetcher,
+use crate::common::dates::{from_unix, parse_json_date};
+use crate::common::json::{as_i32, as_i64, as_string, field};
+use crate::common::url::build_url;
+use crate::common::validation::{validate_not_empty, validate_root_url};
+use crate::common::{
+    null_as_default, HttpIndexerBase, IndexerRequest, IndexerResponse, PageableRequest,
+    RequestChain, RequestGenerator, SeedCriteriaSettings, ValidationFailure, ValidationResult,
+    ACCEPT_JSON, MINIMUM_SEEDERS,
 };
-use crate::{DownloadProtocol, Indexer, IndexerError, IndexerFlags, ReleaseInfo, SearchCriteria};
-
-pub use crate::broadcasthenet::support::{
-    HttpMethod, HttpResponse, IndexerDefinition, IndexerRequest, PageableRequest, RequestChain,
-    SeedCriteriaSettings, ValidationFailure, MINIMUM_SEEDERS,
+use crate::{
+    delegate_to_base, DownloadProtocol, Indexer, IndexerDefinition, IndexerError, IndexerFlags,
+    ReleaseInfo, SearchCriteria,
 };
 
 /// Upstream `HDBits.PageSize`.
@@ -101,26 +102,29 @@ impl HdBitsMedium {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct HdBitsSettings {
-    #[serde(deserialize_with = "null_default")]
+    #[serde(deserialize_with = "null_as_default")]
     pub base_url: String,
-    #[serde(deserialize_with = "null_default")]
+    #[serde(deserialize_with = "null_as_default")]
     pub username: String,
-    #[serde(deserialize_with = "null_default")]
+    #[serde(deserialize_with = "null_as_default")]
     pub api_key: String,
-    #[serde(deserialize_with = "null_default")]
+    #[serde(deserialize_with = "null_as_default")]
     pub categories: Vec<i32>,
-    #[serde(deserialize_with = "null_default")]
+    #[serde(deserialize_with = "null_as_default")]
     pub codecs: Vec<i32>,
-    #[serde(deserialize_with = "null_default")]
+    #[serde(deserialize_with = "null_as_default")]
     pub mediums: Vec<i32>,
+    #[serde(deserialize_with = "null_as_default")]
     pub minimum_seeders: i32,
-    #[serde(deserialize_with = "null_default")]
+    #[serde(deserialize_with = "null_as_default")]
     pub seed_criteria: SeedCriteriaSettings,
+    #[serde(deserialize_with = "null_as_default")]
     pub reject_blocklisted_torrent_hashes_while_grabbing: bool,
+    #[serde(deserialize_with = "null_as_default")]
     pub reject_torrent_files_with_blocked_extensions_while_grabbing: bool,
-    #[serde(deserialize_with = "null_default")]
+    #[serde(deserialize_with = "null_as_default")]
     pub multi_languages: Vec<i32>,
-    #[serde(deserialize_with = "null_default")]
+    #[serde(deserialize_with = "null_as_default")]
     pub fail_downloads: Vec<i32>,
 }
 
@@ -148,12 +152,11 @@ impl Default for HdBitsSettings {
 
 impl HdBitsSettings {
     /// Upstream `HDBitsSettingsValidator`.
-    pub fn validate(&self) -> Vec<ValidationFailure> {
-        let mut out = validate_root_url("baseUrl", &self.base_url);
-        if self.api_key.trim().is_empty() {
-            out.push(ValidationFailure::error("apiKey", "must not be empty"));
-        }
-        out.extend(self.seed_criteria.validate(0.0, 0, 0));
+    pub fn validate(&self) -> ValidationResult {
+        let mut out = ValidationResult::new();
+        validate_root_url("BaseUrl", &self.base_url, &mut out);
+        validate_not_empty("ApiKey", &self.api_key, &mut out);
+        out.extend_nested("SeedCriteria", self.seed_criteria.validate());
         out
     }
 }
@@ -234,16 +237,18 @@ impl HdBitsRequestGenerator {
     pub fn new(settings: HdBitsSettings) -> Self {
         Self { settings }
     }
+}
 
+impl RequestGenerator for HdBitsRequestGenerator {
     /// Upstream `GetRecentRequests`.
-    pub fn recent_requests(&self) -> RequestChain {
+    fn recent_requests(&self) -> RequestChain {
         let mut chain = RequestChain::new();
         chain.add(self.request(TorrentQuery::default()));
         chain
     }
 
     /// Upstream `GetSearchRequests` for every criteria type.
-    pub fn search_requests(&self, criteria: &SearchCriteria) -> RequestChain {
+    fn search_requests(&self, criteria: &SearchCriteria) -> RequestChain {
         let mut chain = RequestChain::new();
         let series = criteria.series();
         if matches!(criteria, SearchCriteria::Special(_)) || series.tvdb_id == 0 {
@@ -267,7 +272,10 @@ impl HdBitsRequestGenerator {
         let episodes = &criteria.base().episodes;
 
         match criteria {
-            SearchCriteria::SingleEpisode(_) => {
+            // Upstream builds the per-episode queries for anime episode
+            // searches but never adds them to the chain, so nothing is sent;
+            // they are added here like single-episode searches.
+            SearchCriteria::SingleEpisode(_) | SearchCriteria::AnimeEpisode(_) => {
                 for ep in episodes {
                     chain.add(self.request(with_tvdb(ep.season_number, Some(ep.episode_number))));
                 }
@@ -291,14 +299,13 @@ impl HdBitsRequestGenerator {
                 q.search = Some(format!("{}-", c.year));
                 chain.add(self.request(q));
             }
-            // Upstream builds the per-episode queries for anime episode
-            // searches but never adds them to the chain, so HDBits returns
-            // nothing for them; kept as-is for parity.
-            SearchCriteria::AnimeEpisode(_) | SearchCriteria::Special(_) => {}
+            SearchCriteria::Special(_) => {}
         }
         chain
     }
+}
 
+impl HdBitsRequestGenerator {
     /// Upstream `GetRequest`: POST `/api/torrents` with the JSON query.
     fn request(&self, mut query: TorrentQuery) -> PageableRequest {
         query.username = self.settings.username.clone();
@@ -318,8 +325,8 @@ impl HdBitsRequestGenerator {
         };
         let url = build_url(&self.settings.base_url, "/api/torrents", &[]);
         let mut req = IndexerRequest::post(url, body);
-        req.accept = Some("application/json".to_string());
-        req.content_type = Some("application/json".to_string());
+        req.accept = Some(ACCEPT_JSON.to_string());
+        req.content_type = Some(ACCEPT_JSON.to_string());
         // Upstream's summary is the full query; the passkey is redacted here.
         req.content_summary = summary;
         vec![req]
@@ -350,7 +357,7 @@ fn status_name(code: i64) -> String {
 /// Upstream `HDBitsParser.ParseResponse`.
 pub fn parse_response(
     settings: &HdBitsSettings,
-    response: &HttpResponse,
+    response: &IndexerResponse,
 ) -> Result<Vec<ReleaseInfo>, IndexerError> {
     if response.status != 200 {
         return Err(IndexerError::HttpStatus {
@@ -408,7 +415,7 @@ pub fn parse_response(
         }
 
         let publish_date = as_string(field(t, "added"))
-            .and_then(|a| parse_date(&a))
+            .and_then(|a| parse_json_date(&a))
             .or_else(|| as_i64(field(t, "utadded")).map(from_unix))
             .unwrap_or_default();
 
@@ -449,33 +456,28 @@ pub fn parse_response(
 
 /// The HDBits indexer (upstream `HDBits`).
 pub struct HdBits {
-    definition: IndexerDefinition,
+    base: HttpIndexerBase,
     settings: HdBitsSettings,
-    fetcher: Fetcher,
 }
 
 impl HdBits {
+    /// Upstream implementation name (`Indexers.Implementation`).
+    pub const IMPLEMENTATION: &'static str = "HDBits";
+    pub const DISPLAY_NAME: &'static str = "HDBits";
+
     pub fn new(
         definition: IndexerDefinition,
         settings: HdBitsSettings,
-    ) -> Result<Self, IndexerError> {
-        Ok(Self {
-            definition,
+        client: reqwest::Client,
+    ) -> Self {
+        Self::from_base(
+            HttpIndexerBase::new(definition, client, DownloadProtocol::Torrent),
             settings,
-            fetcher: Fetcher::new(crate::common::http_client()?, support::DEFAULT_RATE_LIMIT),
-        })
+        )
     }
 
-    /// Replaces the HTTP client.
-    pub fn with_client(mut self, client: reqwest::Client) -> Self {
-        self.fetcher.set_client(client);
-        self
-    }
-
-    /// Overrides the minimum delay between requests (default 2s).
-    pub fn with_rate_limit(mut self, rate_limit: Duration) -> Self {
-        self.fetcher.set_rate_limit(rate_limit);
-        self
+    pub fn from_base(base: HttpIndexerBase, settings: HdBitsSettings) -> Self {
+        Self { base, settings }
     }
 
     pub fn settings(&self) -> &HdBitsSettings {
@@ -492,26 +494,23 @@ impl HdBits {
         recent: bool,
     ) -> Result<Vec<ReleaseInfo>, IndexerError> {
         let settings = &self.settings;
-        let parse = |_: &IndexerRequest, r: &HttpResponse| parse_response(settings, r);
-        let state = recent.then_some(support::RecentState { last_release: None });
-        let mut releases = support::fetch_releases(
-            &self.fetcher,
-            chain,
-            PAGE_SIZE,
-            state,
-            &self.definition.name,
-            &parse,
-        )
-        .await?;
-        support::apply_definition(&mut releases, &self.definition, DownloadProtocol::Torrent);
-        Ok(releases)
+        let parse = |r: &IndexerResponse| parse_response(settings, r);
+        self.base
+            .fetch_releases(chain, PAGE_SIZE, recent, &parse)
+            .await
     }
 }
 
 #[async_trait]
 impl Indexer for HdBits {
+    delegate_to_base!(base);
+
     fn name(&self) -> &str {
-        "HDBits"
+        Self::DISPLAY_NAME
+    }
+
+    fn implementation(&self) -> &'static str {
+        Self::IMPLEMENTATION
     }
 
     fn protocol(&self) -> DownloadProtocol {
@@ -536,10 +535,15 @@ impl Indexer for HdBits {
         self.run(&chain, false).await
     }
 
-    async fn test(&self) -> Result<(), IndexerError> {
+    fn validate(&self) -> ValidationResult {
+        self.settings.validate()
+    }
+
+    async fn test(&self) -> Result<Vec<ValidationFailure>, IndexerError> {
         let chain = self.request_generator().recent_requests();
         let settings = &self.settings;
-        let parse = |_: &IndexerRequest, r: &HttpResponse| parse_response(settings, r);
-        support::test_connection(&self.fetcher, &chain, &parse).await
+        let parse = |r: &IndexerResponse| parse_response(settings, r);
+        self.base.test_connection(&chain, &parse).await?;
+        Ok(Vec::new())
     }
 }

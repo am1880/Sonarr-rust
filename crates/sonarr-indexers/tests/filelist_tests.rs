@@ -3,16 +3,15 @@
 use std::time::Duration;
 
 use chrono::{Local, NaiveDate, TimeZone, Utc};
-use sonarr_indexers::filelist::{
-    FileList, FileListRequestGenerator, FileListSettings, HttpMethod, IndexerDefinition,
-    RequestChain,
-};
+use sonarr_indexers::common::HttpMethod;
+use sonarr_indexers::filelist::{FileList, FileListRequestGenerator, FileListSettings};
 use sonarr_indexers::{
     AnimeEpisodeSearchCriteria, AnimeSeasonSearchCriteria, DailyEpisodeSearchCriteria,
     DailySeasonSearchCriteria, DownloadProtocol, Indexer, IndexerError, IndexerFlags,
     SearchCriteria, SearchCriteriaBase, SearchEpisodeInfo, SearchMode, SeasonSearchCriteria,
     SeriesSearchInfo, SingleEpisodeSearchCriteria, SpecialEpisodeSearchCriteria,
 };
+use sonarr_indexers::{IndexerDefinition, RequestChain, RequestGenerator};
 use wiremock::matchers::{header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -28,16 +27,17 @@ fn settings(base_url: &str) -> FileListSettings {
 }
 
 fn indexer(server: &MockServer) -> FileList {
-    FileList::new(
+    let indexer = FileList::new(
         IndexerDefinition {
             id: 9,
             name: "FileList".into(),
             ..Default::default()
         },
         settings(&server.uri()),
-    )
-    .unwrap()
-    .with_rate_limit(Duration::ZERO)
+        reqwest::Client::new(),
+    );
+    indexer.set_rate_limit(Duration::ZERO);
+    indexer
 }
 
 fn json_response(body: &str) -> ResponseTemplate {
@@ -132,7 +132,10 @@ async fn should_map_http_errors() {
         .mount(&server)
         .await;
     let err = indexer(&server).test().await.unwrap_err();
-    assert!(matches!(err, IndexerError::HttpStatus { status: 403, .. }));
+    assert!(
+        matches!(err, IndexerError::Auth(ref m) if m.contains("invalid credentials") && m.contains("403")),
+        "{err:?}"
+    );
 }
 
 #[tokio::test]
@@ -211,8 +214,8 @@ fn settings_defaults_names_and_validation() {
     assert_eq!(d.categories, vec![23, 21, 27]);
     assert!(d.anime_categories.is_empty());
     let failures = d.validate();
-    assert!(failures.iter().any(|f| f.property_name == "username"));
-    assert!(failures.iter().any(|f| f.property_name == "passkey"));
+    assert!(failures.iter().any(|f| f.property_name == "Username"));
+    assert!(failures.iter().any(|f| f.property_name == "Passkey"));
 
     let mut s: FileListSettings = serde_json::from_str(
         r#"{"username":"u","passkey":"p","baseUrl":"https://filelist.io","categories":[],"animeCategories":[24]}"#,
@@ -223,7 +226,7 @@ fn settings_defaults_names_and_validation() {
     assert!(s
         .validate()
         .iter()
-        .any(|f| f.message == "Either 'Categories' or 'Anime Categories' must be provided"));
+        .any(|f| f.error_message == "Either 'Categories' or 'Anime Categories' must be provided"));
     let v = serde_json::to_value(&s).unwrap();
     assert!(v.get("animeCategories").is_some());
 }
@@ -306,7 +309,7 @@ fn no_requests_without_categories() {
 #[test]
 fn single_episode_default_searches_imdb_then_names() {
     let chain = generator().search_requests(&single_episode(SearchMode::Default));
-    assert_eq!(chain.tier_count(), 2);
+    assert_eq!(chain.tiers(), 2);
     assert_eq!(
         urls(&chain, 0),
         vec![format!(
@@ -327,12 +330,12 @@ fn single_episode_default_searches_imdb_then_names() {
 #[test]
 fn single_episode_search_modes() {
     let chain = generator().search_requests(&single_episode(SearchMode::SearchId));
-    assert_eq!(chain.tier_count(), 2);
+    assert_eq!(chain.tiers(), 2);
     assert_eq!(urls(&chain, 0).len(), 1);
     assert!(urls(&chain, 1).is_empty());
 
     let chain = generator().search_requests(&single_episode(SearchMode::SearchTitle));
-    assert_eq!(chain.tier_count(), 2);
+    assert_eq!(chain.tiers(), 2);
     let tier0 = urls(&chain, 0);
     assert_eq!(tier0.len(), 2);
     assert!(tier0.iter().all(|u| u.contains("type=name")));
@@ -347,7 +350,7 @@ fn names_only_when_no_imdb_id() {
     }
     let chain = generator().search_requests(&criteria);
     // the first tier stays empty, so no second tier is started
-    assert_eq!(chain.tier_count(), 1);
+    assert_eq!(chain.tiers(), 1);
     assert_eq!(urls(&chain, 0).len(), 2);
 }
 
@@ -378,7 +381,7 @@ fn anime_episode_search_tiers() {
         is_season_search: false,
     });
     let chain = generator().search_requests(&criteria);
-    assert_eq!(chain.tier_count(), 4);
+    assert_eq!(chain.tiers(), 4);
     assert_eq!(
         urls(&chain, 0),
         vec![format!(
@@ -404,7 +407,7 @@ fn anime_season_search_tiers() {
         season_scene_titles: vec![],
     });
     let chain = generator().search_requests(&criteria);
-    assert_eq!(chain.tier_count(), 2);
+    assert_eq!(chain.tiers(), 2);
     assert_eq!(
         urls(&chain, 0),
         vec![format!(

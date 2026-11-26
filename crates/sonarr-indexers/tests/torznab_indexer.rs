@@ -8,8 +8,10 @@ use std::time::Duration;
 
 use chrono::{TimeZone, Utc};
 use newznab_common::*;
-use sonarr_indexers::newznab::{is_valid, IndexerDefinition, NewznabCapabilitiesProvider};
+use sonarr_indexers::common::is_valid;
+use sonarr_indexers::newznab::NewznabCapabilitiesProvider;
 use sonarr_indexers::torznab::{Torznab, TorznabSettings, JACKETT_ALL_WARNING};
+use sonarr_indexers::IndexerDefinition;
 use sonarr_indexers::{DownloadProtocol, Indexer, IndexerError, IndexerFlags};
 use wiremock::MockServer;
 
@@ -186,7 +188,7 @@ async fn should_use_pagesize_over_100_if_reported_in_caps() {
 fn url_and_api_not_jackett_all() {
     let mut settings = TorznabSettings::new("http://localhost:9117/");
     settings.newznab.api_path = "/api".into();
-    assert!(is_valid(&settings.validate()));
+    assert!(is_valid(settings.validate()));
 }
 
 #[tokio::test]
@@ -197,7 +199,7 @@ async fn jackett_all_url_should_not_validate() {
             s.newznab.base_url = format!("{}{path}", server.uri())
         });
 
-        let warnings = subject.test_with_warnings().await.unwrap();
+        let warnings = subject.test().await.unwrap();
         assert_eq!(warnings.len(), 1, "{path}");
         assert!(warnings[0].is_warning);
         assert_eq!(warnings[0].error_message, JACKETT_ALL_WARNING);
@@ -211,7 +213,7 @@ async fn jackett_all_api_should_not_validate() {
         let server = server_with(CAPS, &fixture("torznab/torznab_tpb.xml")).await;
         let subject = subject_with(&server, |s| s.newznab.api_path = path.to_string());
 
-        let warnings = subject.test_with_warnings().await.unwrap();
+        let warnings = subject.test().await.unwrap();
         assert_eq!(warnings.len(), 1, "{path}");
         assert!(warnings[0].is_warning);
         subject.test().await.unwrap();

@@ -134,6 +134,10 @@ mod tests {
 
     #[test]
     fn decodes_entities() {
+        assert_eq!(
+            html_decode("a &amp;amp; &#65;&#x42; &bogus;"),
+            "a &amp; AB &bogus;"
+        );
         assert_eq!(html_decode("a &amp; b"), "a & b");
         assert_eq!(html_decode("&lt;x&gt; &quot;"), "<x> \"");
         assert_eq!(html_decode("&#65;&#x42;"), "AB");

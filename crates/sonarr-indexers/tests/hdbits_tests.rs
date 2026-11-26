@@ -4,15 +4,15 @@ use std::time::Duration;
 
 use chrono::{NaiveDate, TimeZone, Utc};
 use serde_json::{json, Value};
-use sonarr_indexers::hdbits::{
-    HdBits, HdBitsRequestGenerator, HdBitsSettings, HttpMethod, IndexerDefinition, RequestChain,
-};
+use sonarr_indexers::common::HttpMethod;
+use sonarr_indexers::hdbits::{HdBits, HdBitsRequestGenerator, HdBitsSettings};
 use sonarr_indexers::{
     AnimeEpisodeSearchCriteria, AnimeSeasonSearchCriteria, DailyEpisodeSearchCriteria,
     DailySeasonSearchCriteria, DownloadProtocol, Indexer, IndexerError, IndexerFlags,
     SearchCriteria, SearchCriteriaBase, SearchEpisodeInfo, SeasonSearchCriteria, SeriesSearchInfo,
     SingleEpisodeSearchCriteria, SpecialEpisodeSearchCriteria,
 };
+use sonarr_indexers::{IndexerDefinition, RequestChain, RequestGenerator};
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -34,9 +34,9 @@ fn indexer(server: &MockServer) -> HdBits {
         base_url: server.uri(),
         ..Default::default()
     };
-    HdBits::new(definition(), settings)
-        .unwrap()
-        .with_rate_limit(Duration::ZERO)
+    let indexer = HdBits::new(definition(), settings, reqwest::Client::new());
+    indexer.set_rate_limit(Duration::ZERO);
+    indexer
 }
 
 fn json_response(body: &str) -> ResponseTemplate {
@@ -227,7 +227,7 @@ fn settings_defaults_names_and_validation() {
     let d = HdBitsSettings::default();
     assert_eq!(d.base_url, "https://hdbits.org");
     assert_eq!(d.categories, vec![2, 3]);
-    assert!(d.validate().iter().any(|f| f.property_name == "apiKey"));
+    assert!(d.validate().iter().any(|f| f.property_name == "ApiKey"));
 
     let s: HdBitsSettings = serde_json::from_str(
         r#"{"baseUrl":"https://hdbits.org","username":"u","apiKey":"k","categories":[1],"codecs":[5],"mediums":[6],"minimumSeeders":2}"#,
@@ -354,10 +354,36 @@ fn should_search_anime_season_per_season() {
     assert!(names[0].contains(r#""season":1}"#));
 }
 
+// Upstream builds these queries but never adds them to the chain, so it
+// sends nothing for anime episode searches; the fix searches per episode.
 #[test]
-fn should_not_search_anime_episodes_or_specials_like_upstream() {
+fn should_search_anime_episodes_per_episode() {
     let criteria = SearchCriteria::AnimeEpisode(AnimeEpisodeSearchCriteria {
-        base: base(TVDB_ID, vec![(1, 1)]),
+        base: base(TVDB_ID, vec![(1, 1), (1, 2)]),
+        season_number: 1,
+        episode_number: 1,
+        absolute_episode_number: 1,
+        is_season_search: false,
+    });
+    let chain = generator().search_requests(&criteria);
+    assert_eq!(chain.tiers(), 1);
+    let names = queried_names(&chain, 0);
+    assert_eq!(names.len(), 2);
+    assert!(
+        names[0].contains(&format!(
+            r#""tvdb":{{"id":{TVDB_ID},"season":1,"episode":1}}"#
+        )),
+        "{}",
+        names[0]
+    );
+    assert!(
+        names[1].contains(r#""season":1,"episode":2}"#),
+        "{}",
+        names[1]
+    );
+
+    let criteria = SearchCriteria::AnimeEpisode(AnimeEpisodeSearchCriteria {
+        base: base(0, vec![(1, 1)]),
         season_number: 1,
         episode_number: 1,
         absolute_episode_number: 1,
@@ -365,9 +391,13 @@ fn should_not_search_anime_episodes_or_specials_like_upstream() {
     });
     assert_eq!(
         generator().search_requests(&criteria).all_tiers().count(),
-        0
+        0,
+        "no tvdb id, no search"
     );
+}
 
+#[test]
+fn should_not_search_specials_like_upstream() {
     let criteria = SearchCriteria::Special(SpecialEpisodeSearchCriteria {
         base: base(TVDB_ID, vec![(0, 1)]),
         episode_query_titles: vec!["x".into()],

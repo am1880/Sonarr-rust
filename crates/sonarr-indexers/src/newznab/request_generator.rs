@@ -2,8 +2,10 @@
 //! `NewznabRequestGenerator.cs`.
 
 use super::capabilities::NewznabCapabilities;
-use super::fetch::{IndexerRequest, PageableRequest, PageableRequestChain};
 use super::settings::NewznabSettings;
+use crate::common::{
+    escape_data_string, IndexerRequest, PageableRequest, PageableRequestChain, RequestGenerator,
+};
 use crate::{
     AnimeEpisodeSearchCriteria, AnimeSeasonSearchCriteria, DailyEpisodeSearchCriteria,
     DailySeasonSearchCriteria, SearchCriteria, SearchCriteriaBase, SearchMode,
@@ -476,7 +478,7 @@ impl<'a> NewznabRequestGenerator<'a> {
         }
 
         if self.page_size == 0 {
-            return vec![IndexerRequest::new(format!("{base_url}{parameters}"))];
+            return vec![IndexerRequest::rss(format!("{base_url}{parameters}"))];
         }
 
         let page_size = i64::from(self.page_size);
@@ -485,7 +487,7 @@ impl<'a> NewznabRequestGenerator<'a> {
                 let offset = i64::try_from(page)
                     .unwrap_or(i64::MAX)
                     .saturating_mul(page_size);
-                IndexerRequest::new(format!(
+                IndexerRequest::rss(format!(
                     "{base_url}&offset={offset}&limit={page_size}{parameters}"
                 ))
             })
@@ -516,20 +518,6 @@ fn newznabify_season_number(season: i32) -> String {
     }
 }
 
-/// .NET `Uri.EscapeDataString`: percent-encodes everything except RFC 3986
-/// unreserved characters, with upper-case hex.
-pub(crate) fn escape_data_string(value: &str) -> String {
-    let mut out = String::with_capacity(value.len());
-    for b in value.bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') {
-            out.push(char::from(b));
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
-}
-
 /// .NET `HttpUtility.UrlEncode`: spaces become `+`, lower-case hex, and
 /// `-_.!*()` are left alone.
 pub(crate) fn url_encode_form(value: &str) -> String {
@@ -545,6 +533,16 @@ pub(crate) fn url_encode_form(value: &str) -> String {
         }
     }
     out
+}
+
+impl RequestGenerator for NewznabRequestGenerator<'_> {
+    fn recent_requests(&self) -> PageableRequestChain {
+        NewznabRequestGenerator::recent_requests(self)
+    }
+
+    fn search_requests(&self, criteria: &SearchCriteria) -> PageableRequestChain {
+        NewznabRequestGenerator::search_requests(self, criteria)
+    }
 }
 
 #[cfg(test)]

@@ -1,10 +1,11 @@
 //! Port of upstream `TorrentRssSettingsDetectorFixture`.
 
-use sonarr_indexers::rss_util::{IndexerRequest, IndexerResponse, RssError};
+use sonarr_indexers::common::{IndexerRequest, IndexerResponse};
 use sonarr_indexers::torrent_rss::{
     DetectTorrentRssSettings, TorrentRssIndexerParserSettings, TorrentRssIndexerSettings,
     TorrentRssSettingsDetector,
 };
+use sonarr_indexers::IndexerError;
 use wiremock::matchers::method;
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -26,7 +27,7 @@ fn settings(allow_zero_size: bool) -> TorrentRssIndexerSettings {
 fn detect(
     file: &str,
     allow_zero_size: bool,
-) -> Result<Option<TorrentRssIndexerParserSettings>, RssError> {
+) -> Result<Option<TorrentRssIndexerParserSettings>, IndexerError> {
     let response = IndexerResponse::ok(IndexerRequest::rss(INDEXER_URL), fixture(file));
     TorrentRssSettingsDetector::detect_from_response(&response, &settings(allow_zero_size))
 }
@@ -165,7 +166,7 @@ fn should_reject_recent_feed_with_invalid_downloadurl() {
     )
     .unwrap_err();
     assert!(
-        matches!(&err, RssError::UnsupportedFeed(m) if m.contains("download url")),
+        matches!(&err, IndexerError::UnsupportedFeed(m) if m.contains("download url")),
         "{err:?}"
     );
 }
@@ -174,7 +175,7 @@ fn should_reject_recent_feed_with_invalid_downloadurl() {
 fn should_reject_recent_feed_without_pub_date() {
     let err = detect("torrent_rss/invalid/TorrentDay_NoPubDate.xml", false).unwrap_err();
     assert!(
-        matches!(&err, RssError::UnsupportedFeed(m) if m.contains("RSS feed must have a pubDate")),
+        matches!(&err, IndexerError::UnsupportedFeed(m) if m.contains("RSS feed must have a pubDate")),
         "{err:?}"
     );
 }
@@ -204,7 +205,7 @@ fn should_reject_feed_without_size() {
     ] {
         let err = detect(file, false).unwrap_err();
         assert!(
-            matches!(&err, RssError::UnsupportedFeed(m) if m.contains("content size")),
+            matches!(&err, IndexerError::UnsupportedFeed(m) if m.contains("content size")),
             "{file}: {err:?}"
         );
     }

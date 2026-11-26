@@ -2,7 +2,7 @@
 
 use chrono::{TimeZone, Utc};
 use sonarr_indexers::iptorrents::{IPTorrents, IPTorrentsSettings};
-use sonarr_indexers::rss_util::{IndexerContext, RssIndexerCore};
+use sonarr_indexers::IndexerDefinition;
 use sonarr_indexers::{DownloadProtocol, Indexer, IndexerError};
 use wiremock::matchers::method;
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -61,10 +61,12 @@ async fn should_parse_recent_feed_from_iptorrents() {
         .mount(&server)
         .await;
 
-    let indexer = IPTorrents::with_core(
+    let indexer = IPTorrents::new(
+        IndexerDefinition::new(1, "IPTorrents"),
         settings(&format!("{}/", server.uri())),
-        RssIndexerCore::with_client(reqwest::Client::new(), IndexerContext::new(1, "IPTorrents")),
+        reqwest::Client::new(),
     );
+    indexer.set_rate_limit(std::time::Duration::ZERO);
     let releases = indexer.fetch_recent().await.unwrap();
 
     assert_eq!(releases.len(), 5);
@@ -99,10 +101,12 @@ async fn should_map_http_errors() {
         .respond_with(ResponseTemplate::new(429).insert_header("Retry-After", "30"))
         .mount(&server)
         .await;
-    let indexer = IPTorrents::with_core(
+    let indexer = IPTorrents::new(
+        IndexerDefinition::new(1, "IPTorrents"),
         settings(&format!("{}/", server.uri())),
-        RssIndexerCore::with_client(reqwest::Client::new(), IndexerContext::new(1, "IPTorrents")),
+        reqwest::Client::new(),
     );
+    indexer.set_rate_limit(std::time::Duration::ZERO);
     let result = indexer.fetch_recent().await;
     assert!(
         matches!(
@@ -117,10 +121,12 @@ async fn should_map_http_errors() {
         .respond_with(ResponseTemplate::new(403))
         .mount(&server)
         .await;
-    let indexer = IPTorrents::with_core(
+    let indexer = IPTorrents::new(
+        IndexerDefinition::new(1, "IPTorrents"),
         settings(&format!("{}/", server.uri())),
-        RssIndexerCore::with_client(reqwest::Client::new(), IndexerContext::new(1, "IPTorrents")),
+        reqwest::Client::new(),
     );
+    indexer.set_rate_limit(std::time::Duration::ZERO);
     assert!(matches!(
         indexer.fetch_recent().await,
         Err(IndexerError::HttpStatus { status: 403, .. })

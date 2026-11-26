@@ -3,39 +3,35 @@
 //! generation for every [`crate::SearchCriteria`] variant, and RSS/XML
 //! response parsing (`newznab:attr` elements, API error codes).
 //!
-//! The protocol pieces (capabilities, request generator, paging, XML) are
-//! shared with [`crate::torznab`].
+//! The protocol pieces (capabilities, request generator, provider core) are
+//! shared with [`crate::torznab`]; the HTTP plumbing lives in
+//! [`crate::common`].
 
 mod capabilities;
 mod category_options;
-mod fetch;
 mod parser;
 pub(crate) mod provider;
 mod request_generator;
-pub(crate) mod rss;
 mod settings;
-pub(crate) mod xml;
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use async_trait::async_trait;
 
 pub use capabilities::{NewznabCapabilities, NewznabCapabilitiesProvider, NewznabCategory};
 pub use category_options::{category_field_select_options, CategoryFieldSelectOption};
-pub use fetch::{
-    IndexerDefinition, IndexerRequest, PageableRequest, PageableRequestChain,
-    MAX_NUM_RESULTS_PER_QUERY,
-};
 pub use parser::parse_newznab_response;
 pub use request_generator::{NewznabRequestGenerator, DEFAULT_MAX_PAGES};
-pub use rss::IndexerResponse;
-pub use settings::{fail_downloads, is_valid, NewznabSettings, ValidationFailure};
+pub use settings::{fail_downloads, NewznabSettings};
 
-pub(crate) use parser::post_process;
+pub(crate) use parser::pre_process_unless_xml;
 
 use self::provider::ProviderCore;
-use crate::{DownloadProtocol, Indexer, IndexerError, ReleaseInfo, SearchCriteria};
+use crate::common::{HttpIndexerBase, ValidationFailure, ValidationResult};
+use crate::{
+    delegate_to_base, DownloadProtocol, Indexer, IndexerDefinition, IndexerError, ReleaseInfo,
+    SearchCriteria,
+};
 
 /// A Newznab indexer (upstream `Newznab`).
 #[derive(Debug)]
@@ -47,6 +43,7 @@ pub struct Newznab {
 impl Newznab {
     /// Upstream implementation name.
     pub const IMPLEMENTATION: &'static str = "Newznab";
+    pub const DISPLAY_NAME: &'static str = "Newznab";
 
     /// Creates an indexer. `capabilities` should be shared between all
     /// Newznab/Torznab indexers so `t=caps` results are cached.
@@ -56,56 +53,41 @@ impl Newznab {
         client: reqwest::Client,
         capabilities: Arc<NewznabCapabilitiesProvider>,
     ) -> Self {
-        Self {
-            core: ProviderCore::new(definition, client, capabilities, DownloadProtocol::Usenet),
+        Self::from_base(
+            HttpIndexerBase::new(definition, client, DownloadProtocol::Usenet),
             settings,
-        }
+            capabilities,
+        )
     }
 
-    /// Creates an indexer with the default HTTP client and its own
-    /// capabilities cache.
-    pub fn with_defaults(
+    /// Creates an indexer with its own capabilities cache.
+    pub fn with_default_capabilities(
         definition: IndexerDefinition,
         settings: NewznabSettings,
-    ) -> Result<Self, IndexerError> {
-        let client = crate::common::http_client()?;
+        client: reqwest::Client,
+    ) -> Self {
         let caps = Arc::new(NewznabCapabilitiesProvider::new(client.clone()));
-        Ok(Self::new(definition, settings, client, caps))
+        Self::new(definition, settings, client, caps)
+    }
+
+    pub fn from_base(
+        base: HttpIndexerBase,
+        settings: NewznabSettings,
+        capabilities: Arc<NewznabCapabilitiesProvider>,
+    ) -> Self {
+        Self {
+            core: ProviderCore::new(base, capabilities),
+            settings,
+        }
     }
 
     pub fn settings(&self) -> &NewznabSettings {
         &self.settings
     }
 
-    pub fn definition(&self) -> &IndexerDefinition {
-        &self.core.definition
-    }
-
-    /// Minimum interval between requests to this indexer (default 2s).
-    pub fn set_rate_limit(&self, interval: Duration) {
-        self.core.rate_limiter.set_interval(interval);
-    }
-
     /// Maximum pages fetched per query (default 30).
     pub fn set_max_pages(&mut self, max_pages: usize) {
         self.core.max_pages = max_pages;
-    }
-
-    /// The newest release seen by the last RSS sync (upstream
-    /// `IndexerStatus.LastRssSyncReleaseInfo`), used to stop paging.
-    pub fn last_rss_release(&self) -> Option<ReleaseInfo> {
-        self.core
-            .last_rss_release
-            .lock()
-            .ok()
-            .and_then(|g| g.clone())
-    }
-
-    /// Restores the RSS sync state (e.g. from the indexer status table).
-    pub fn set_last_rss_release(&self, release: Option<ReleaseInfo>) {
-        if let Ok(mut g) = self.core.last_rss_release.lock() {
-            *g = release;
-        }
     }
 
     /// Page size from the indexer's capabilities (upstream `PageSize`).
@@ -133,16 +115,17 @@ impl Newznab {
         };
         category_field_select_options(categories.as_ref().map(|c| c.categories.as_slice()))
     }
-
-    /// Settings validation (upstream `NewznabSettingsValidator`).
-    pub fn validate(&self) -> Vec<ValidationFailure> {
-        self.settings.validate()
-    }
 }
 
 #[async_trait]
 impl Indexer for Newznab {
+    delegate_to_base!(core.base);
+
     fn name(&self) -> &str {
+        Self::DISPLAY_NAME
+    }
+
+    fn implementation(&self) -> &'static str {
         Self::IMPLEMENTATION
     }
 
@@ -172,9 +155,17 @@ impl Indexer for Newznab {
             .await
     }
 
-    async fn test(&self) -> Result<(), IndexerError> {
+    /// Upstream `NewznabSettingsValidator`.
+    fn validate(&self) -> ValidationResult {
+        self.settings.validate()
+    }
+
+    /// Upstream `Newznab.Test`: `TestConnection`, then `TestCapabilities`.
+    async fn test(&self) -> Result<Vec<ValidationFailure>, IndexerError> {
         self.core
-            .test(&self.settings, &parse_newznab_response)
-            .await
+            .test_connection(&self.settings, &parse_newznab_response)
+            .await?;
+        self.core.test_capabilities(&self.settings).await?;
+        Ok(Vec::new())
     }
 }

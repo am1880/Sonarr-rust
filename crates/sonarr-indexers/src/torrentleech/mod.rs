@@ -4,14 +4,16 @@
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
-use crate::rss_util::settings::{
-    null_as_default, validate_root_url, ValidationFailure, MINIMUM_SEEDERS,
+use crate::common::validation::{validate_not_empty, validate_root_url};
+use crate::common::{
+    null_as_default, HttpIndexerBase, IndexerRequest, IndexerResponse, RequestChain,
+    RequestGenerator, RssParser, SeedCriteriaSettings, ValidationFailure, ValidationResult,
+    MINIMUM_SEEDERS,
 };
-use crate::rss_util::{
-    IndexerContext, IndexerRequest, RequestChain, RequestGenerator, RssIndexerCore, RssParser,
-    SeedCriteriaSettings, ValidationResult,
+use crate::{
+    delegate_to_base, DownloadProtocol, Indexer, IndexerDefinition, IndexerError, ReleaseInfo,
+    SearchCriteria,
 };
-use crate::{DownloadProtocol, Indexer, IndexerError, ReleaseInfo, SearchCriteria};
 
 /// Upstream `TorrentleechSettings` (stored JSON uses these camelCase
 /// names).
@@ -67,13 +69,8 @@ impl TorrentleechSettings {
     pub fn validate(&self) -> ValidationResult {
         let mut result = ValidationResult::default();
         validate_root_url("BaseUrl", &self.base_url, &mut result);
-        if self.api_key.trim().is_empty() {
-            result.push(ValidationFailure::error(
-                "ApiKey",
-                "'Api Key' must not be empty.",
-            ));
-        }
-        result.extend(self.seed_criteria.validate());
+        validate_not_empty("ApiKey", &self.api_key, &mut result);
+        result.extend_nested("SeedCriteria", self.seed_criteria.validate());
         result
     }
 }
@@ -103,8 +100,8 @@ impl RequestGenerator for TorrentleechRequestGenerator {
 
 /// Upstream `Torrentleech` indexer ("TorrentLeech").
 pub struct Torrentleech {
+    base: HttpIndexerBase,
     settings: TorrentleechSettings,
-    core: RssIndexerCore,
 }
 
 impl Torrentleech {
@@ -112,17 +109,18 @@ impl Torrentleech {
     pub const DISPLAY_NAME: &'static str = "TorrentLeech";
 
     pub fn new(
+        definition: IndexerDefinition,
         settings: TorrentleechSettings,
-        context: IndexerContext,
-    ) -> Result<Self, IndexerError> {
-        Ok(Self {
+        client: reqwest::Client,
+    ) -> Self {
+        Self::from_base(
+            HttpIndexerBase::new(definition, client, DownloadProtocol::Torrent),
             settings,
-            core: RssIndexerCore::new(context)?,
-        })
+        )
     }
 
-    pub fn with_core(settings: TorrentleechSettings, core: RssIndexerCore) -> Self {
-        Self { settings, core }
+    pub fn from_base(base: HttpIndexerBase, settings: TorrentleechSettings) -> Self {
+        Self { base, settings }
     }
 
     pub fn settings(&self) -> &TorrentleechSettings {
@@ -147,7 +145,13 @@ impl Torrentleech {
 
 #[async_trait]
 impl Indexer for Torrentleech {
+    delegate_to_base!(base);
+
     fn name(&self) -> &str {
+        Self::DISPLAY_NAME
+    }
+
+    fn implementation(&self) -> &'static str {
         Self::IMPLEMENTATION
     }
 
@@ -164,12 +168,10 @@ impl Indexer for Torrentleech {
     }
 
     async fn fetch_recent(&self) -> Result<Vec<ReleaseInfo>, IndexerError> {
-        self.core
-            .fetch(
-                &self.request_generator().recent_requests(),
-                &Self::parser(),
-                self.protocol(),
-            )
+        let parser = Self::parser();
+        let parse = |r: &IndexerResponse| parser.parse_response(r);
+        self.base
+            .fetch_releases(&self.request_generator().recent_requests(), 0, true, &parse)
             .await
     }
 
@@ -179,9 +181,16 @@ impl Indexer for Torrentleech {
         ))
     }
 
-    async fn test(&self) -> Result<(), IndexerError> {
-        self.core
-            .test(&self.request_generator().recent_requests(), &Self::parser())
-            .await
+    fn validate(&self) -> ValidationResult {
+        self.settings.validate()
+    }
+
+    async fn test(&self) -> Result<Vec<ValidationFailure>, IndexerError> {
+        let parser = Self::parser();
+        let parse = |r: &IndexerResponse| parser.parse_response(r);
+        self.base
+            .test_connection(&self.request_generator().recent_requests(), &parse)
+            .await?;
+        Ok(Vec::new())
     }
 }

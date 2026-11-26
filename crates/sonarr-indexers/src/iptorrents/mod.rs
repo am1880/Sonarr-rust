@@ -7,14 +7,16 @@ use async_trait::async_trait;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
-use crate::rss_util::settings::{
-    null_as_default, validate_root_url, ValidationFailure, MINIMUM_SEEDERS,
+use crate::common::validation::validate_root_url;
+use crate::common::{
+    null_as_default, HttpIndexerBase, IndexerRequest, IndexerResponse, RequestChain,
+    RequestGenerator, RssParser, SeedCriteriaSettings, ValidationFailure, ValidationResult,
+    MINIMUM_SEEDERS,
 };
-use crate::rss_util::{
-    IndexerContext, IndexerRequest, RequestChain, RequestGenerator, RssIndexerCore, RssParser,
-    SeedCriteriaSettings, ValidationResult,
+use crate::{
+    delegate_to_base, DownloadProtocol, Indexer, IndexerDefinition, IndexerError, ReleaseInfo,
+    SearchCriteria,
 };
-use crate::{DownloadProtocol, Indexer, IndexerError, ReleaseInfo, SearchCriteria};
 
 /// Upstream `IPTorrentsSettings` (stored JSON uses these camelCase names).
 /// `base_url` is the full feed URL including the user's passkey.
@@ -77,7 +79,7 @@ impl IPTorrentsSettings {
             ));
         }
 
-        result.extend(self.seed_criteria.validate());
+        result.extend_nested("SeedCriteria", self.seed_criteria.validate());
         result
     }
 }
@@ -102,8 +104,8 @@ impl RequestGenerator for IPTorrentsRequestGenerator {
 
 /// Upstream `IPTorrents` indexer ("IP Torrents").
 pub struct IPTorrents {
+    base: HttpIndexerBase,
     settings: IPTorrentsSettings,
-    core: RssIndexerCore,
 }
 
 impl IPTorrents {
@@ -111,17 +113,18 @@ impl IPTorrents {
     pub const DISPLAY_NAME: &'static str = "IP Torrents";
 
     pub fn new(
+        definition: IndexerDefinition,
         settings: IPTorrentsSettings,
-        context: IndexerContext,
-    ) -> Result<Self, IndexerError> {
-        Ok(Self {
+        client: reqwest::Client,
+    ) -> Self {
+        Self::from_base(
+            HttpIndexerBase::new(definition, client, DownloadProtocol::Torrent),
             settings,
-            core: RssIndexerCore::new(context)?,
-        })
+        )
     }
 
-    pub fn with_core(settings: IPTorrentsSettings, core: RssIndexerCore) -> Self {
-        Self { settings, core }
+    pub fn from_base(base: HttpIndexerBase, settings: IPTorrentsSettings) -> Self {
+        Self { base, settings }
     }
 
     pub fn settings(&self) -> &IPTorrentsSettings {
@@ -145,7 +148,13 @@ impl IPTorrents {
 
 #[async_trait]
 impl Indexer for IPTorrents {
+    delegate_to_base!(base);
+
     fn name(&self) -> &str {
+        Self::DISPLAY_NAME
+    }
+
+    fn implementation(&self) -> &'static str {
         Self::IMPLEMENTATION
     }
 
@@ -162,12 +171,10 @@ impl Indexer for IPTorrents {
     }
 
     async fn fetch_recent(&self) -> Result<Vec<ReleaseInfo>, IndexerError> {
-        self.core
-            .fetch(
-                &self.request_generator().recent_requests(),
-                &Self::parser(),
-                self.protocol(),
-            )
+        let parser = Self::parser();
+        let parse = |r: &IndexerResponse| parser.parse_response(r);
+        self.base
+            .fetch_releases(&self.request_generator().recent_requests(), 0, true, &parse)
             .await
     }
 
@@ -177,9 +184,16 @@ impl Indexer for IPTorrents {
         ))
     }
 
-    async fn test(&self) -> Result<(), IndexerError> {
-        self.core
-            .test(&self.request_generator().recent_requests(), &Self::parser())
-            .await
+    fn validate(&self) -> ValidationResult {
+        self.settings.validate()
+    }
+
+    async fn test(&self) -> Result<Vec<ValidationFailure>, IndexerError> {
+        let parser = Self::parser();
+        let parse = |r: &IndexerResponse| parser.parse_response(r);
+        self.base
+            .test_connection(&self.request_generator().recent_requests(), &parse)
+            .await?;
+        Ok(Vec::new())
     }
 }

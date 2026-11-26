@@ -16,12 +16,16 @@ pub use detector::{
 };
 pub use factory::TorrentRssParserFactory;
 
-use crate::rss_util::settings::{null_as_default, validate_root_url, MINIMUM_SEEDERS};
-use crate::rss_util::{
-    IndexerContext, IndexerRequest, RequestChain, RequestGenerator, RssIndexerCore,
-    SeedCriteriaSettings, ValidationResult,
+use crate::common::fetch::map_test_error;
+use crate::common::validation::validate_root_url;
+use crate::common::{
+    null_as_default, HttpIndexerBase, IndexerRequest, IndexerResponse, RequestChain,
+    RequestGenerator, SeedCriteriaSettings, ValidationFailure, ValidationResult, MINIMUM_SEEDERS,
 };
-use crate::{DownloadProtocol, Indexer, IndexerError, ReleaseInfo, SearchCriteria};
+use crate::{
+    delegate_to_base, DownloadProtocol, Indexer, IndexerDefinition, IndexerError, ReleaseInfo,
+    SearchCriteria,
+};
 
 /// Upstream `TorrentRssIndexerSettings` (stored JSON uses these camelCase
 /// names).
@@ -68,7 +72,7 @@ impl TorrentRssIndexerSettings {
     pub fn validate(&self) -> ValidationResult {
         let mut result = ValidationResult::default();
         validate_root_url("BaseUrl", &self.base_url, &mut result);
-        result.extend(self.seed_criteria.validate());
+        result.extend_nested("SeedCriteria", self.seed_criteria.validate());
         result
     }
 }
@@ -101,8 +105,8 @@ impl RequestGenerator for TorrentRssIndexerRequestGenerator {
 
 /// Upstream `TorrentRssIndexer` ("Torrent RSS Feed").
 pub struct TorrentRssIndexer {
+    base: HttpIndexerBase,
     settings: TorrentRssIndexerSettings,
-    core: RssIndexerCore,
     factory: Arc<TorrentRssParserFactory>,
 }
 
@@ -112,31 +116,39 @@ impl TorrentRssIndexer {
     /// Upstream display name.
     pub const DISPLAY_NAME: &'static str = "Torrent RSS Feed";
 
-    /// Uses the default HTTP client and a private parser factory.
+    /// `factory` may be shared between indexers so detection results are
+    /// cached across them.
     pub fn new(
+        definition: IndexerDefinition,
         settings: TorrentRssIndexerSettings,
-        context: IndexerContext,
-    ) -> Result<Self, IndexerError> {
-        let core = RssIndexerCore::new(context)?;
-        let detector = Arc::new(TorrentRssSettingsDetector::new(core.client.clone()));
-        let factory = Arc::new(TorrentRssParserFactory::new(detector));
-        Ok(Self {
+        client: reqwest::Client,
+        factory: Arc<TorrentRssParserFactory>,
+    ) -> Self {
+        Self::from_base(
+            HttpIndexerBase::new(definition, client, DownloadProtocol::Torrent),
             settings,
-            core,
             factory,
-        })
+        )
     }
 
-    /// Uses the given client and a parser factory that may be shared between
-    /// indexers (so detection results are cached across them).
-    pub fn with_factory(
+    /// Uses a private parser factory detecting with `client`.
+    pub fn with_default_factory(
+        definition: IndexerDefinition,
         settings: TorrentRssIndexerSettings,
-        core: RssIndexerCore,
+        client: reqwest::Client,
+    ) -> Self {
+        let factory = Arc::new(TorrentRssParserFactory::with_client(client.clone()));
+        Self::new(definition, settings, client, factory)
+    }
+
+    pub fn from_base(
+        base: HttpIndexerBase,
+        settings: TorrentRssIndexerSettings,
         factory: Arc<TorrentRssParserFactory>,
     ) -> Self {
         Self {
+            base,
             settings,
-            core,
             factory,
         }
     }
@@ -154,7 +166,13 @@ impl TorrentRssIndexer {
 
 #[async_trait]
 impl Indexer for TorrentRssIndexer {
+    delegate_to_base!(base);
+
     fn name(&self) -> &str {
+        Self::DISPLAY_NAME
+    }
+
+    fn implementation(&self) -> &'static str {
         Self::IMPLEMENTATION
     }
 
@@ -172,12 +190,9 @@ impl Indexer for TorrentRssIndexer {
 
     async fn fetch_recent(&self) -> Result<Vec<ReleaseInfo>, IndexerError> {
         let parser = self.factory.get_parser(&self.settings).await?;
-        self.core
-            .fetch(
-                &self.request_generator().recent_requests(),
-                &parser,
-                self.protocol(),
-            )
+        let parse = |r: &IndexerResponse| parser.parse_response(r);
+        self.base
+            .fetch_releases(&self.request_generator().recent_requests(), 0, true, &parse)
             .await
     }
 
@@ -187,14 +202,20 @@ impl Indexer for TorrentRssIndexer {
         ))
     }
 
-    async fn test(&self) -> Result<(), IndexerError> {
+    fn validate(&self) -> ValidationResult {
+        self.settings.validate()
+    }
+
+    async fn test(&self) -> Result<Vec<ValidationFailure>, IndexerError> {
         let parser = self
             .factory
             .get_parser(&self.settings)
             .await
-            .map_err(crate::rss_util::http::test_failure)?;
-        self.core
-            .test(&self.request_generator().recent_requests(), &parser)
-            .await
+            .map_err(map_test_error)?;
+        let parse = |r: &IndexerResponse| parser.parse_response(r);
+        self.base
+            .test_connection(&self.request_generator().recent_requests(), &parse)
+            .await?;
+        Ok(Vec::new())
     }
 }

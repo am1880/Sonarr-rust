@@ -9,6 +9,12 @@ publish.workspace = true
 [dependencies]
 sonarr-parser.workspace = true
 sonarr-metadata.workspace = true
+sonarr-db.workspace = true
+sonarr-indexers.workspace = true
+sonarr-download.workspace = true
+sonarr-notify.workspace = true
+reqwest.workspace = true
+sqlx.workspace = true
 chrono.workspace = true
 serde.workspace = true
 serde_json.workspace = true

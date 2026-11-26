@@ -31,10 +31,10 @@ serde.workspace = true
 quick-xml.workspace = true
 thiserror.workspace = true
 uuid.workspace = true
+reqwest.workspace = true
 
 [dev-dependencies]
 tokio.workspace = true
-reqwest.workspace = true
 wiremock.workspace = true
 insta.workspace = true
 tempfile.workspace = true

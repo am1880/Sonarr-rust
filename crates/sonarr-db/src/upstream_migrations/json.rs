@@ -440,7 +440,7 @@ pub(crate) fn newtonsoft_double(v: f64) -> String {
 
 /// .NET Core 3.0+ `double.ToString("R")`: the shortest representation that
 /// round-trips, in scientific notation (`1E+15`, `1.5E-05`) when the decimal
-/// exponent is at least 15 or below -5.
+/// exponent is at least 15 or below -4 (as .NET: `0.0001`, but `1E-05`).
 fn dotnet_round_trip(v: f64) -> String {
     if v == 0.0 {
         return if v.is_sign_negative() { "-0" } else { "0" }.to_owned();
@@ -450,7 +450,7 @@ fn dotnet_round_trip(v: f64) -> String {
         Some((m, e)) => (m.to_owned(), e.parse::<i32>().unwrap_or(0)),
         None => (sci.clone(), 0),
     };
-    if !(-5..15).contains(&exp) {
+    if !(-4..15).contains(&exp) {
         let sign = if exp < 0 { '-' } else { '+' };
         format!("{mantissa}E{sign}{:02}", exp.abs())
     } else {
@@ -505,14 +505,8 @@ fn is_separator(c: char) -> bool {
     // .NET char.IsSeparator: Unicode categories Zs, Zl and Zp.
     matches!(
         c,
-        ' ' | '\u{a0}'
-            | '\u{1680}'
-            | '\u{2000}'..='\u{200a}'
-            | '\u{2028}'
-            | '\u{2029}'
-            | '\u{202f}'
-            | '\u{205f}'
-            | '\u{3000}'
+        ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}'
     )
 }
 
@@ -627,17 +621,34 @@ mod tests {
 
     #[test]
     fn string_escaping() {
-        let v = Value::String("a+b <c> & 'd' \"e\" é \u{1F600}\n\u{1}".to_owned());
-        assert_eq!(
-            to_stj_compact(&v),
-            r#""a+b <c> & 'd' "e" é 😀\n\u0001""#
+        let v = Value::String("a+b <c> & 'd' \"e\" \u{e9} \u{1F600}\n\u{1}".to_owned());
+        // `\uXXXX` built at run time to keep the escapes readable here.
+        let u = |hex: &str| format!("{}u{hex}", '\\');
+        let expected_stj = format!(
+            "\"a{}b {}c{} {} {}d{} {}e{} {} {}{}{}n{}\"",
+            u("002B"),
+            u("003C"),
+            u("003E"),
+            u("0026"),
+            u("0027"),
+            u("0027"),
+            u("0022"),
+            u("0022"),
+            u("00E9"),
+            u("D83D"),
+            u("DE00"),
+            '\\',
+            u("0001"),
         );
-        assert_eq!(
-            to_newtonsoft_indented(&v),
-            "\"a+b <c> & 'd' \\\"e\\\" é \u{1F600}\\n\\u0001\""
+        assert_eq!(to_stj_compact(&v), expected_stj);
+        let expected_newtonsoft = format!(
+            "\"a+b <c> & 'd' \\\"e\\\" \u{e9} \u{1F600}\\n{}\"",
+            u("0001")
         );
-        let parsed = parse(r#""é😀\/""#).unwrap();
-        assert_eq!(parsed, Value::String("é\u{1F600}/".to_owned()));
+        assert_eq!(to_newtonsoft_indented(&v), expected_newtonsoft);
+        let source = format!("\"{}{}{}\\/\"", u("00e9"), u("d83d"), u("de00"));
+        let parsed = parse(&source).unwrap();
+        assert_eq!(parsed, Value::String("\u{e9}\u{1F600}/".to_owned()));
     }
 
     #[test]

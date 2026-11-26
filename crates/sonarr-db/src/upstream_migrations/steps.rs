@@ -49,7 +49,11 @@ fn newtonsoft_int(value: &Value, column: &'static str, id: i64) -> DbResult<Opti
                 }
             }
         },
-        Value::String(s) => s.trim().parse::<i32>().map(|n| Some(i64::from(n))).map_err(|_| fail()),
+        Value::String(s) => s
+            .trim()
+            .parse::<i32>()
+            .map(|n| Some(i64::from(n)))
+            .map_err(|_| fail()),
         Value::Array(_) | Value::Object(_) => Err(fail()),
     }
 }
@@ -443,12 +447,8 @@ pub(crate) async fn release_profile_indexer_ids(conn: &mut SqliteConnection) -> 
     for row in rows {
         let id: i64 = row.try_get(0)?;
         let indexer: Option<i64> = row.try_get(1)?;
-        let indexer = indexer.ok_or_else(|| {
-            bad(
-                "ReleaseProfiles.IndexerId",
-                format!("row {id}: NULL"),
-            )
-        })?;
+        let indexer =
+            indexer.ok_or_else(|| bad("ReleaseProfiles.IndexerId", format!("row {id}: NULL")))?;
         let ids = if indexer > 0 {
             vec![Value::int(indexer)]
         } else {
@@ -523,7 +523,10 @@ fn migrate_media_info(text: &str, id: i64) -> DbResult<MediaInfoChange> {
         // JsonSerializer.Deserialize<JsonObject>("null") returns null, and
         // upstream then dereferences it.
         Ok(Value::Null) => {
-            return Err(bad(MEDIA_INFO, format!("episode file {id}: MediaInfo is JSON null")))
+            return Err(bad(
+                MEDIA_INFO,
+                format!("episode file {id}: MediaInfo is JSON null"),
+            ))
         }
         Ok(_) | Err(_) => {
             tracing::warn!(
@@ -540,13 +543,19 @@ fn migrate_media_info(text: &str, id: i64) -> DbResult<MediaInfoChange> {
     if matches!(present(&info, "audioStreams"), Some(Value::Array(_)))
         && matches!(present(&info, "subtitleStreams"), Some(Value::Array(_)))
     {
-        tracing::warn!(episode_file = id, "media info already has stream lists; skipping");
+        tracing::warn!(
+            episode_file = id,
+            "media info already has stream lists; skipping"
+        );
         return Ok(MediaInfoChange::Keep);
     }
     let audio = present(&info, "audioLanguages");
     let subtitles = present(&info, "subtitles");
     if audio.is_none() && subtitles.is_none() {
-        tracing::warn!(episode_file = id, "media info has no language lists; skipping");
+        tracing::warn!(
+            episode_file = id,
+            "media info has no language lists; skipping"
+        );
         return Ok(MediaInfoChange::Keep);
     }
     let (Some(Value::Array(audio)), Some(Value::Array(subtitles))) = (audio, subtitles) else {
@@ -587,7 +596,10 @@ fn migrate_media_info(text: &str, id: i64) -> DbResult<MediaInfoChange> {
             string_value(&info, "audioChannelPositions", id)?,
         );
     }
-    let subtitle_streams = subtitles.iter().map(language).collect::<DbResult<Vec<_>>>()?;
+    let subtitle_streams = subtitles
+        .iter()
+        .map(language)
+        .collect::<DbResult<Vec<_>>>()?;
 
     info.set_ci("audioStreams", Value::Array(audio_streams));
     info.set_ci("subtitleStreams", Value::Array(subtitle_streams));
@@ -603,7 +615,9 @@ fn migrate_media_info(text: &str, id: i64) -> DbResult<MediaInfoChange> {
     ] {
         info.remove_ci(key);
     }
-    Ok(MediaInfoChange::Set(json::to_stj_compact(&Value::Object(info))))
+    Ok(MediaInfoChange::Set(json::to_stj_compact(&Value::Object(
+        info,
+    ))))
 }
 
 /// `mediaInfo[key]?.GetValue<string>()`.
@@ -754,7 +768,10 @@ pub(crate) async fn pending_releases_season_numbers(conn: &mut SqliteConnection)
         let title: Option<String> = row.try_get(1)?;
         let info: Option<String> = row.try_get(2)?;
         let (Some(title), Some(info)) = (title, info) else {
-            return Err(bad(COLUMN, format!("row {id}: NULL Title or ParsedEpisodeInfo")));
+            return Err(bad(
+                COLUMN,
+                format!("row {id}: NULL Title or ParsedEpisodeInfo"),
+            ));
         };
         let mut info = parse_object(&info, COLUMN, id)?;
         let Some(season) = info.get("seasonNumber").cloned() else {

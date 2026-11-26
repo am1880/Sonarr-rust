@@ -218,7 +218,10 @@ pub(crate) const UPSTREAM_MIGRATIONS: &[(i64, &str)] = &[
     (211, "add_custom_colon_replacement_to_naming_config"),
     (212, "add_minium_upgrade_format_score_to_quality_profiles"),
     (214, "add_blurary576p_quality_in_profiles"),
-    (215, "add_blurary576p_quality_in_profiles_with_grouped_blurary480p"),
+    (
+        215,
+        "add_blurary576p_quality_in_profiles_with_grouped_blurary480p",
+    ),
     (217, "add_mal_and_anilist_ids"),
     (218, "telegram_link_preview"),
     (219, "nzb_su_url_to_nzb_life"),

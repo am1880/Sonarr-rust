@@ -178,8 +178,8 @@ impl Database {
                     });
                 }
                 Plan::Upgrade(steps) => {
-                    backup_path = upgrade_upstream(&pool, kind, version, &steps, backup_target)
-                        .await?;
+                    backup_path =
+                        upgrade_upstream(&pool, kind, version, &steps, backup_target).await?;
                     SchemaOrigin::Upgraded { from: version }
                 }
             },

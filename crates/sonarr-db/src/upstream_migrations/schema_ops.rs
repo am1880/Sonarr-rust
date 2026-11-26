@@ -101,7 +101,10 @@ pub(crate) async fn add_column(
 
 /// Read a table back like upstream's `SqliteSchemaDumper`: columns without
 /// their defaults, plus its (non-automatic) indexes in creation order.
-async fn read_table(conn: &mut SqliteConnection, table: &str) -> DbResult<(Vec<Column>, Vec<Index>)> {
+async fn read_table(
+    conn: &mut SqliteConnection,
+    table: &str,
+) -> DbResult<(Vec<Column>, Vec<Index>)> {
     let sql: Option<String> =
         sqlx::query_scalar("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?")
             .bind(table)
@@ -110,10 +113,11 @@ async fn read_table(conn: &mut SqliteConnection, table: &str) -> DbResult<(Vec<C
     let sql = sql.ok_or_else(|| schema_error(format!("table {table} does not exist")))?;
     let autoincrement = sql.to_uppercase().contains("AUTOINCREMENT");
 
-    let rows = sqlx::query("SELECT name, type, \"notnull\", pk FROM pragma_table_info(?) ORDER BY cid")
-        .bind(table)
-        .fetch_all(&mut *conn)
-        .await?;
+    let rows =
+        sqlx::query("SELECT name, type, \"notnull\", pk FROM pragma_table_info(?) ORDER BY cid")
+            .bind(table)
+            .fetch_all(&mut *conn)
+            .await?;
     let mut columns = Vec::with_capacity(rows.len());
     for row in rows {
         let sql_type: String = row.try_get("type")?;
@@ -188,11 +192,12 @@ async fn rebuild(
     let mut temp = format!("{table}_temp");
     let mut uid = 0;
     loop {
-        let exists: i64 =
-            sqlx::query_scalar("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?")
-                .bind(&temp)
-                .fetch_one(&mut *conn)
-                .await?;
+        let exists: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?",
+        )
+        .bind(&temp)
+        .fetch_one(&mut *conn)
+        .await?;
         if exists == 0 {
             break;
         }
@@ -200,10 +205,18 @@ async fn rebuild(
         uid += 1;
     }
 
-    let defs = columns.iter().map(Column::ddl).collect::<Vec<_>>().join(", ");
+    let defs = columns
+        .iter()
+        .map(Column::ddl)
+        .collect::<Vec<_>>()
+        .join(", ");
     exec(conn, &format!("CREATE TABLE {} ({defs})", q(&temp))).await?;
 
-    let names = columns.iter().map(|c| q(&c.name)).collect::<Vec<_>>().join(", ");
+    let names = columns
+        .iter()
+        .map(|c| q(&c.name))
+        .collect::<Vec<_>>()
+        .join(", ");
     exec(
         conn,
         &format!(

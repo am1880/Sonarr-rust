@@ -179,10 +179,7 @@ mod tests {
     #[test]
     fn develop_databases() {
         assert_eq!(plan(&applied(241, &[])), Plan::UpToDate);
-        assert_eq!(
-            plan(&applied(236, &[])),
-            Plan::Upgrade(vec![237, 240, 241])
-        );
+        assert_eq!(plan(&applied(236, &[])), Plan::Upgrade(vec![237, 240, 241]));
     }
 
     #[test]

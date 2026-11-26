@@ -3,8 +3,8 @@
 use std::path::{Path, PathBuf};
 
 use sonarr_db::{
-    Database, DbError, DbKind, SchemaOrigin, UPSTREAM_MIGRATION_COUNT,
-    UPSTREAM_MIN_SCHEMA_VERSION, UPSTREAM_SCHEMA_VERSION,
+    Database, DbError, DbKind, SchemaOrigin, UPSTREAM_MIGRATION_COUNT, UPSTREAM_MIN_SCHEMA_VERSION,
+    UPSTREAM_SCHEMA_VERSION,
 };
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::SqliteConnectOptions;

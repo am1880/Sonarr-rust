@@ -585,6 +585,12 @@ pub async fn reprocess_item(env: &ImportEnv, r: &ReprocessRequest) -> ImportResu
     Ok(process_file(env, &root_folder, &root_folder, &r.path, download_id, Some(series)).await)
 }
 
+/// `ManualImportController.AddQualityWeight`: the default definition's
+/// weight plus `real * 10 + version`.
+pub fn quality_weight(q: &QualityModel) -> i32 {
+    sonarr_parser::quality::default_weight(q.quality) + q.revision.real * 10 + q.revision.version
+}
+
 // ---- API JSON values of the command ----------------------------------------
 
 /// A `QualityModel` resource (`{"quality":{"id":..},"revision":{..}}`).

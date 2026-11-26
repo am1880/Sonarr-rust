@@ -1,0 +1,77 @@
+[
+ {
+  "mappingId": "s-5ff34ab202a31eed604226de",
+  "tvdbId": 72879,
+  "title": "Animaniacs",
+  "searchTitle": "Animaniacs",
+  "season": 6,
+  "sceneSeasonNumber": 6,
+  "sceneOrigin": "tvdb",
+  "comment": "NTb/CHX/BTW",
+  "filterRegex": "-(?:NTb|CHX|BTW)$"
+ },
+ {
+  "mappingId": "s-5ffb1dff02a31eed60430fb3",
+  "tvdbId": 252133,
+  "title": "The Dead Files",
+  "searchTitle": "The Dead Files",
+  "season": -1,
+  "sceneSeasonNumber": -1,
+  "sceneOrigin": "tvdb",
+  "comment": "BOOP/DEEP",
+  "filterRegex": "-(?:DEEP|BOOP)$"
+ },
+ {
+  "mappingId": "s-5f5a9e36739961395c42ec52",
+  "tvdbId": 386515,
+  "title": "Murder 24-7",
+  "searchTitle": "Murder 24-7",
+  "season": -1,
+  "comment": "DBRETAiL",
+  "filterRegex": "(?i)-DBRETAiL"
+ },
+ {
+  "mappingId": "s-5720278f2bf49c4c282c490a",
+  "tvdbId": 80132,
+  "title": "Italian Food Safari",
+  "searchTitle": "Italian Food Safari",
+  "season": 4,
+  "sceneSeasonNumber": 1
+ },
+ {
+  "mappingId": "s-520ae42706cb171054fcd4c2",
+  "tvdbId": 152831,
+  "title": "Adventure Time With Finn and Jake",
+  "searchTitle": "Adventure Time",
+  "season": -1
+ },
+ {
+  "mappingId": "s-520ae42706cb171054fcd4c3",
+  "tvdbId": 76235,
+  "title": "Americas Funniest Home Videos",
+  "searchTitle": "Americas Funniest Home Videos",
+  "season": -1
+ },
+ {
+  "mappingId": "s-520ae42706cb171054fcd4c4",
+  "tvdbId": 83774,
+  "title": "Antiques Roadshow UK",
+  "searchTitle": "Antiques Roadshow UK",
+  "season": -1
+ },
+ {
+  "mappingId": "s-520ae42706cb171054fcd4c5",
+  "tvdbId": 77120,
+  "title": "Aqua Something You Know Whatever",
+  "searchTitle": "Aqua Something You Know Whatever",
+  "season": 9
+ },
+ {
+  "mappingId": "s-520ae42706cb171054fcd51d",
+  "tvdbId": 262148,
+  "title": "Mayday",
+  "searchTitle": "Mayday",
+  "season": -1,
+  "filterRegex": "(?i)Mayday\\.S01E"
+ }
+]

@@ -1,0 +1,28 @@
+---
+source: crates/sonarr-core/tests/svc_extras_metadata.rs
+expression: "read(&f, \"Season 1/Series Title - S01E01-E02.xml\").await"
+---
+<details>
+  <id>1</id>
+  <title>Series Title - 1x01 - Episode 1</title>
+  <series_name>Series Title</series_name>
+  <episode_name>Episode 1</episode_name>
+  <season_number>01</season_number>
+  <episode_number>01</episode_number>
+  <firstaired>2020-01-01</firstaired>
+  <genre>Drama / Comedy</genre>
+  <actor>Actor One - Hero / Actor Two - Villain</actor>
+  <overview>Overview 1</overview>
+</details>
+<details>
+  <id>1</id>
+  <title>Series Title - 1x02 - Episode 2</title>
+  <series_name>Series Title</series_name>
+  <episode_name>Episode 2</episode_name>
+  <season_number>01</season_number>
+  <episode_number>02</episode_number>
+  <firstaired>2020-01-02</firstaired>
+  <genre>Drama / Comedy</genre>
+  <actor>Actor One - Hero / Actor Two - Villain</actor>
+  <overview>Overview 2</overview>
+</details>

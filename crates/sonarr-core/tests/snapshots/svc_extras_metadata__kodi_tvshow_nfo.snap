@@ -1,0 +1,33 @@
+---
+source: crates/sonarr-core/tests/svc_extras_metadata.rs
+expression: "read(&f, \"tvshow.nfo\").await"
+---
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<tvshow>
+  <title>Series Title</title>
+  <rating>8.4</rating>
+  <plot>A show about &lt;things&gt; &amp; stuff.</plot>
+  <mpaa>TV-14</mpaa>
+  <id>1234</id>
+  <uniqueid type="tvdb" default="true">1234</uniqueid>
+  <uniqueid type="imdb">tt0123456</uniqueid>
+  <uniqueid type="tmdb">55</uniqueid>
+  <uniqueid type="tvmaze">66</uniqueid>
+  <genre>Drama</genre>
+  <genre>Comedy</genre>
+  <tag>kids</tag>
+  <status>Ended</status>
+  <premiered>2020-01-01</premiered>
+  <enddate>2021-05-02</enddate>
+  <studio>Network</studio>
+  <actor>
+    <name>Actor One</name>
+    <role>Hero</role>
+    <thumb>https://img/actor1.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Actor Two</name>
+    <role>Villain</role>
+  </actor>
+  <episodeguide>{"tvdb":"1234","tvmaze":"66","tvrage":"66","tmdb":"55","imdb":"tt0123456"}</episodeguide>
+</tvshow>

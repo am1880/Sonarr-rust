@@ -138,7 +138,27 @@ pub async fn convert_to_local_urls(
         }
         return;
     }
-    for cover in covers {
+    // One blocking task stats every cover file (rather than one
+    // `tokio::fs::metadata` hop per cover).
+    let paths: Vec<Option<PathBuf>> = covers
+        .iter()
+        .map(|c| {
+            (c.cover_type != MediaCoverType::Unknown)
+                .then(|| cover_path(ctx, series_id, c.cover_type, None))
+        })
+        .collect();
+    let modified: Vec<Option<SystemTime>> = tokio::task::spawn_blocking(move || {
+        paths
+            .iter()
+            .map(|p| {
+                let meta = std::fs::metadata(p.as_ref()?).ok()?;
+                meta.is_file().then(|| meta.modified().ok()).flatten()
+            })
+            .collect()
+    })
+    .await
+    .unwrap_or_default();
+    for (i, cover) in covers.iter_mut().enumerate() {
         if cover.cover_type == MediaCoverType::Unknown {
             continue;
         }
@@ -147,13 +167,8 @@ pub async fn convert_to_local_urls(
             cover_type_name(cover.cover_type),
             cover_extension(cover.cover_type)
         );
-        let path = cover_path(ctx, series_id, cover.cover_type, None);
-        if let Ok(meta) = tokio::fs::metadata(&path).await {
-            if meta.is_file() {
-                if let Ok(modified) = meta.modified() {
-                    url.push_str(&format!("?lastWrite={}", ticks(modified)));
-                }
-            }
+        if let Some(Some(modified)) = modified.get(i) {
+            url.push_str(&format!("?lastWrite={}", ticks(*modified)));
         }
         cover.url = Some(url);
     }

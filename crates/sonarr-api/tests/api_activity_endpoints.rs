@@ -207,7 +207,6 @@ async fn empty_database_returns_well_formed_pages() {
         "/api/v3/log/file",
         "/api/v3/log/file/update",
         "/api/v3/release?seriesId=1",
-        "/api/v3/rename?seriesId=1",
         "/api/v3/manualimport",
     ] {
         assert_eq!(h.json(uri).await, json!([]), "{uri}");

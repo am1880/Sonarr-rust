@@ -1,11 +1,11 @@
 //! `Sonarr.Api.V3/Queue/*`: `GET /queue`, `GET /queue/details`,
-//! `GET /queue/status`, `DELETE /queue/{id}`, `DELETE /queue/bulk`,
-//! `POST /queue/grab/{id}`, `POST /queue/grab/bulk`.
+//! `GET /queue/status`, `DELETE /queue/{id}`, `DELETE /queue/bulk`.
+//! `POST /queue/grab/{id}` and `/queue/grab/bulk` live in the releases area.
 
 use std::cmp::Ordering;
 
 use axum::extract::State;
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get};
 use axum::Router;
 use sonarr_core::services::activity::queue::{QueueEntry, QueueService, RemoveOptions};
 
@@ -28,8 +28,6 @@ pub fn routes() -> Router<AppState> {
         .route("/queue/status", get(status))
         .route("/queue/bulk", delete(remove_bulk))
         .route("/queue/{id}", delete(remove))
-        .route("/queue/grab/bulk", post(grab_bulk))
-        .route("/queue/grab/{id}", post(grab))
 }
 
 fn tracked_state(s: sonarr_core::decision::ports::TrackedDownloadState) -> TrackedDownloadState {
@@ -386,27 +384,6 @@ async fn remove_bulk(
         .remove_many(&body.ids.unwrap_or_default(), remove_options(&q)?)
         .await
         .map_err(api_error)?;
-    Ok(ApiJson::ok(serde_json::json!({})))
-}
-
-async fn grab(
-    State(state): State<AppState>,
-    IdPath(id): IdPath,
-) -> ApiResult<ApiJson<serde_json::Value>> {
-    let ctx = state.core()?;
-    QueueService::new(ctx).grab(id).await.map_err(api_error)?;
-    Ok(ApiJson::ok(serde_json::json!({})))
-}
-
-async fn grab_bulk(
-    State(state): State<AppState>,
-    ApiJsonBody(body): ApiJsonBody<QueueBulkResource>,
-) -> ApiResult<ApiJson<serde_json::Value>> {
-    let ctx = state.core()?;
-    let service = QueueService::new(ctx);
-    for id in body.ids.unwrap_or_default() {
-        service.grab(id).await.map_err(api_error)?;
-    }
     Ok(ApiJson::ok(serde_json::json!({})))
 }
 

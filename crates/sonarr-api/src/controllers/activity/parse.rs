@@ -1,13 +1,11 @@
 //! `Parse/ParseController.cs` (`GET /parse`), plus minimal versions of
-//! `GET /release` (interactive search is not available yet: always an empty
-//! list), `GET /manualimport` (the video files of a folder with their
-//! parse results; no import decisions). `GET /rename` is in the library
-//! controllers.
+//! `GET /manualimport` (the video files of a folder with their parse
+//! results; no import decisions). `GET /rename` is in the library
+//! controllers and `GET /release` in the releases area.
 
 use axum::extract::State;
 use axum::routing::get;
 use axum::Router;
-use serde_json::Value;
 use sonarr_core::models::ParsedEpisodeInfo;
 use sonarr_core::services::activity::parse::{manual_import_candidates, parse};
 
@@ -24,7 +22,6 @@ use crate::state::AppState;
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/parse", get(parse_title))
-        .route("/release", get(releases))
         .route("/manualimport", get(manual_import))
 }
 
@@ -95,10 +92,6 @@ async fn parse_title(
         (None, None) => {}
     }
     Ok(ApiJson::ok(Some(resource)))
-}
-
-async fn releases() -> ApiJson<Vec<Value>> {
-    ApiJson::ok(Vec::new())
 }
 
 async fn manual_import(

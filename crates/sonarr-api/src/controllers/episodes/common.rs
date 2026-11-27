@@ -8,7 +8,7 @@ use axum::http::StatusCode;
 use serde::Serialize;
 use sonarr_core::app::{AppContext, ResourceAction, ResourceEvent};
 use sonarr_core::ids::{EpisodeFileId, SeriesId};
-use sonarr_core::models::{Episode, EpisodeFile, Series};
+use sonarr_core::models::{CustomFormat, Episode, EpisodeFile, Series};
 use sonarr_core::naming::media_info_format as mif;
 use sonarr_core::services::episodes::{
     EpisodeError, EpisodeFileCalculator, EpisodeFileService, EpisodeService, PagingSpec,
@@ -84,6 +84,20 @@ fn media_info_formats(file: &EpisodeFile) -> Option<MediaInfoFormats> {
     })
 }
 
+/// `CustomFormatResourceMapper.ToResource(includeDetails: false)`: id and
+/// name only.
+pub fn custom_format_refs(formats: &[CustomFormat]) -> Vec<CustomFormatResource> {
+    formats
+        .iter()
+        .map(|cf| CustomFormatResource {
+            id: cf.id.get(),
+            name: Some(cf.name.clone()),
+            include_custom_format_when_renaming: None,
+            specifications: None,
+        })
+        .collect()
+}
+
 /// `EpisodeFileResourceMapper.ToResource(series, upgradableSpecification,
 /// formatCalculator)`.
 pub fn file_resource(
@@ -94,16 +108,7 @@ pub fn file_resource(
     let details = calc.details(file, series);
     let extras = EpisodeFileExtras {
         quality_cutoff_not_met: details.quality_cutoff_not_met,
-        custom_formats: details
-            .custom_formats
-            .iter()
-            .map(|cf| CustomFormatResource {
-                id: cf.id.get(),
-                name: Some(cf.name.clone()),
-                include_custom_format_when_renaming: None,
-                specifications: None,
-            })
-            .collect(),
+        custom_formats: custom_format_refs(&details.custom_formats),
         custom_format_score: details.custom_format_score,
         media_info: media_info_formats(file),
     };

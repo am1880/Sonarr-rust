@@ -380,19 +380,154 @@ impl<T> ApiJson<T> {
     }
 }
 
+/// Writes a whole-number `f64` / `f32` without a fraction, as .NET's
+/// `System.Text.Json` does (`1.0` is written `1`, `24.5` stays `24.5`).
+/// Upstream's `double` properties (`audioChannels`, `videoFps`, quality
+/// definition sizes, `percentOfEpisodes`, ...) therefore read as integers
+/// whenever they are whole, and typed clients rely on that.
+fn write_dotnet_float<W: ?Sized + std::io::Write>(
+    writer: &mut W,
+    value: f64,
+) -> std::io::Result<bool> {
+    // Below 2^53 every whole double is an exact integer; larger values keep
+    // serde_json's own formatting.
+    if value.is_finite() && value.fract() == 0.0 && value.abs() < 9_007_199_254_740_992.0 {
+        // `-0.0` is written `-0` by .NET; `0` reads the same everywhere.
+        write!(writer, "{}", value as i64)?;
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+/// Compact JSON with [`write_dotnet_float`].
+struct DotNetCompact;
+
+impl serde_json::ser::Formatter for DotNetCompact {
+    fn write_f64<W: ?Sized + std::io::Write>(
+        &mut self,
+        writer: &mut W,
+        value: f64,
+    ) -> std::io::Result<()> {
+        if !write_dotnet_float(writer, value)? {
+            serde_json::ser::CompactFormatter.write_f64(writer, value)?;
+        }
+        Ok(())
+    }
+
+    fn write_f32<W: ?Sized + std::io::Write>(
+        &mut self,
+        writer: &mut W,
+        value: f32,
+    ) -> std::io::Result<()> {
+        if !write_dotnet_float(writer, f64::from(value))? {
+            serde_json::ser::CompactFormatter.write_f32(writer, value)?;
+        }
+        Ok(())
+    }
+}
+
+/// Indented JSON (two spaces, like `WriteIndented`) with
+/// [`write_dotnet_float`].
+struct DotNetPretty(serde_json::ser::PrettyFormatter<'static>);
+
+impl serde_json::ser::Formatter for DotNetPretty {
+    fn write_f64<W: ?Sized + std::io::Write>(
+        &mut self,
+        writer: &mut W,
+        value: f64,
+    ) -> std::io::Result<()> {
+        DotNetCompact.write_f64(writer, value)
+    }
+
+    fn write_f32<W: ?Sized + std::io::Write>(
+        &mut self,
+        writer: &mut W,
+        value: f32,
+    ) -> std::io::Result<()> {
+        DotNetCompact.write_f32(writer, value)
+    }
+
+    fn begin_array<W: ?Sized + std::io::Write>(&mut self, writer: &mut W) -> std::io::Result<()> {
+        self.0.begin_array(writer)
+    }
+
+    fn end_array<W: ?Sized + std::io::Write>(&mut self, writer: &mut W) -> std::io::Result<()> {
+        self.0.end_array(writer)
+    }
+
+    fn begin_array_value<W: ?Sized + std::io::Write>(
+        &mut self,
+        writer: &mut W,
+        first: bool,
+    ) -> std::io::Result<()> {
+        self.0.begin_array_value(writer, first)
+    }
+
+    fn end_array_value<W: ?Sized + std::io::Write>(
+        &mut self,
+        writer: &mut W,
+    ) -> std::io::Result<()> {
+        self.0.end_array_value(writer)
+    }
+
+    fn begin_object<W: ?Sized + std::io::Write>(&mut self, writer: &mut W) -> std::io::Result<()> {
+        self.0.begin_object(writer)
+    }
+
+    fn end_object<W: ?Sized + std::io::Write>(&mut self, writer: &mut W) -> std::io::Result<()> {
+        self.0.end_object(writer)
+    }
+
+    fn begin_object_key<W: ?Sized + std::io::Write>(
+        &mut self,
+        writer: &mut W,
+        first: bool,
+    ) -> std::io::Result<()> {
+        self.0.begin_object_key(writer, first)
+    }
+
+    fn begin_object_value<W: ?Sized + std::io::Write>(
+        &mut self,
+        writer: &mut W,
+    ) -> std::io::Result<()> {
+        self.0.begin_object_value(writer)
+    }
+
+    fn end_object_value<W: ?Sized + std::io::Write>(
+        &mut self,
+        writer: &mut W,
+    ) -> std::io::Result<()> {
+        self.0.end_object_value(writer)
+    }
+}
+
+/// Serialises `value` the way upstream's API does (see
+/// [`write_dotnet_float`]), indented or compact.
+pub fn to_api_json_vec<T: Serialize + ?Sized>(
+    value: &T,
+    indented: bool,
+) -> serde_json::Result<Vec<u8>> {
+    // Start with room for a typical list so large bodies do not grow
+    // through many small reallocations.
+    let mut bytes = Vec::with_capacity(16 * 1024);
+    if indented {
+        let formatter = DotNetPretty(serde_json::ser::PrettyFormatter::new());
+        value.serialize(&mut serde_json::Serializer::with_formatter(
+            &mut bytes, formatter,
+        ))?;
+    } else {
+        value.serialize(&mut serde_json::Serializer::with_formatter(
+            &mut bytes,
+            DotNetCompact,
+        ))?;
+    }
+    Ok(bytes)
+}
+
 impl<T: Serialize> IntoResponse for ApiJson<T> {
     fn into_response(self) -> Response {
-        // Start with room for a typical list so large bodies do not grow
-        // through many small reallocations.
-        let mut bytes = Vec::with_capacity(16 * 1024);
-        let written = if self.indented {
-            self.body
-                .serialize(&mut serde_json::Serializer::pretty(&mut bytes))
-        } else {
-            self.body
-                .serialize(&mut serde_json::Serializer::new(&mut bytes))
-        };
-        match written.map(|()| bytes) {
+        let written = to_api_json_vec(&self.body, self.indented);
+        match written {
             Ok(bytes) => {
                 let mut res = (self.status, bytes).into_response();
                 res.headers_mut().insert(
@@ -420,6 +555,21 @@ mod tests {
             SecondThing = ("secondThing", 0),
             Negative = ("negative", -1),
         }
+    }
+
+    /// Real Sonarr 4.0.20 writes `"audioChannels": 1`, `"minSize": 2`,
+    /// `"percentOfEpisodes": 0`; serde_json alone writes `1.0`.
+    #[test]
+    fn whole_doubles_are_written_like_dotnet() {
+        let value = serde_json::json!({"a": 1.0, "b": 24.5, "c": 0.0, "d": [100.0, -3.0], "e": 7, "f": 1e300});
+        let compact = String::from_utf8(to_api_json_vec(&value, false).unwrap()).unwrap();
+        assert_eq!(
+            compact,
+            r#"{"a":1,"b":24.5,"c":0,"d":[100,-3],"e":7,"f":1e+300}"#
+        );
+        let pretty = String::from_utf8(to_api_json_vec(&value, true).unwrap()).unwrap();
+        assert!(pretty.contains("\"a\": 1,\n"), "{pretty}");
+        assert!(pretty.starts_with("{\n  \"a\""), "{pretty}");
     }
 
     #[test]

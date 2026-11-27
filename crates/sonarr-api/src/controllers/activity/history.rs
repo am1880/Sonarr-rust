@@ -9,9 +9,11 @@ use sonarr_core::ids::SeriesId;
 use sonarr_core::services::activity::failed::mark_as_failed_history;
 use sonarr_core::services::activity::history::{EpisodeHistory, HistoryService, HistoryWithSeries};
 use sonarr_core::services::activity::lookup::DbSeriesFinder;
+use sonarr_core::services::episodes::EpisodeFileCalculator;
 use sonarr_db::repositories::media::HistoryFilter;
 
 use super::common::{api_error, count_i32, db_spec, episode, ids, languages, quality, series};
+use crate::controllers::episodes::common::custom_format_refs;
 use crate::error::{ApiError, ApiResult};
 use crate::extract::IdPath;
 use crate::json::{parse_utc, ApiJson};
@@ -28,9 +30,8 @@ pub fn routes() -> Router<AppState> {
         .route("/history/failed/{id}", post(mark_failed))
 }
 
-/// `HistoryResourceMapper.ToResource`. Custom formats and the cutoff flag
-/// need quality profiles and custom format calculation, which this slice
-/// does not load: they are empty / `false`.
+/// `HistoryResourceMapper.ToResource` without the values that need the
+/// series (custom formats, score, cutoff): empty / `0` / `false`.
 pub fn history_resource(h: &EpisodeHistory) -> HistoryResource {
     HistoryResource {
         id: h.id,
@@ -51,12 +52,20 @@ pub fn history_resource(h: &EpisodeHistory) -> HistoryResource {
     }
 }
 
+/// `HistoryController.MapToResource`: custom formats and score from
+/// `ParseCustomFormat(history, series)`, `qualityCutoffNotMet` from the
+/// series' quality profile.
 fn with_relations(
     h: &HistoryWithSeries,
+    calc: &EpisodeFileCalculator,
     include_series: bool,
     include_episode: bool,
 ) -> HistoryResource {
     let mut r = history_resource(&h.history);
+    let details = calc.history_details(&h.history, &h.series);
+    r.custom_formats = Some(custom_format_refs(&details.custom_formats));
+    r.custom_format_score = details.custom_format_score;
+    r.quality_cutoff_not_met = details.quality_cutoff_not_met;
     if include_series {
         r.series = Some(series(&h.series));
     }
@@ -112,6 +121,7 @@ async fn list(
         languages: ids(&q, "languages")?,
         qualities: ids(&q, "quality")?,
     };
+    let calc = EpisodeFileCalculator::load(ctx).await?;
     let page = HistoryService::new(ctx)
         .paged(&db_spec(&spec), &filter)
         .await
@@ -119,7 +129,7 @@ async fn list(
     let records = page
         .records
         .iter()
-        .map(|h| with_relations(h, include_series, include_episode))
+        .map(|h| with_relations(h, &calc, include_series, include_episode))
         .collect();
     Ok(ApiJson::ok(
         spec.into_resource(count_i32(page.total_records), records),
@@ -137,6 +147,7 @@ async fn since(
     };
     let include_series = q.bool("includeSeries", false)?;
     let include_episode = q.bool("includeEpisode", false)?;
+    let calc = EpisodeFileCalculator::load(ctx).await?;
     let items = HistoryService::new(ctx)
         .since(date, event_type(&q, "eventType")?)
         .await
@@ -144,7 +155,7 @@ async fn since(
     Ok(ApiJson::ok(
         items
             .iter()
-            .map(|h| with_relations(h, include_series, include_episode))
+            .map(|h| with_relations(h, &calc, include_series, include_episode))
             .collect(),
     ))
 }
@@ -169,6 +180,7 @@ async fn by_series(
             "Series with ID {series_id} does not exist"
         )));
     }
+    let calc = EpisodeFileCalculator::load(ctx).await?;
     let service = HistoryService::new(ctx);
     let sid = SeriesId::new(series_id);
     let items = match season_number {
@@ -179,7 +191,7 @@ async fn by_series(
     Ok(ApiJson::ok(
         items
             .iter()
-            .map(|h| with_relations(h, include_series, include_episode))
+            .map(|h| with_relations(h, &calc, include_series, include_episode))
             .collect(),
     ))
 }

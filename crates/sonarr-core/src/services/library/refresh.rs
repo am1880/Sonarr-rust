@@ -32,6 +32,10 @@ use crate::services::series::{
     CollectingEvents, DbEpisodeStore, DbTranslationStore, ManagedCommandQueue, SeriesError,
     SeriesService,
 };
+use crate::services::maintenance::health::HealthEvent;
+use crate::services::maintenance::notifications::{
+    dispatch_in_background, raise_health_event, NotificationDispatcher,
+};
 use crate::services::settings::ConfigService;
 use crate::tv::commands::RefreshSeriesCommand;
 use crate::tv::events::TvEvent;
@@ -151,8 +155,20 @@ async fn handle_event(ctx: &AppContext, event: TvEvent) {
             ensure_covers(ctx, &series).await;
             publish_series(ctx, ResourceAction::Updated, &series).await;
         }
-        TvEvent::SeriesEdited { series, .. } | TvEvent::SeriesMoved { series, .. } => {
+        TvEvent::SeriesEdited { series, .. } => {
             publish_series(ctx, ResourceAction::Updated, &series).await;
+        }
+        TvEvent::SeriesMoved { series, .. } => {
+            publish_series(ctx, ResourceAction::Updated, &series).await;
+            raise_health_event(ctx, HealthEvent::SeriesMoved);
+        }
+        TvEvent::SeriesRefreshComplete => {
+            raise_health_event(ctx, HealthEvent::SeriesRefreshComplete);
+        }
+        TvEvent::SeriesAddCompleted(series) => {
+            // `NotificationService.Handle(SeriesAddCompletedEvent)`.
+            let dispatcher = NotificationDispatcher::new(ctx);
+            dispatch_in_background(ctx, async move { dispatcher.on_series_add(&series).await });
         }
         TvEvent::SeriesBulkEdited(list) => {
             for series in &list {

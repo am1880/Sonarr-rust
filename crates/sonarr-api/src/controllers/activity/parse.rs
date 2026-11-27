@@ -60,7 +60,6 @@ pub fn parsed_resource(p: &ParsedEpisodeInfo) -> ParsedEpisodeInfoResource {
         is_possible_special_episode: p.is_possible_special_episode(),
         is_possible_scene_season_special: p.is_possible_scene_season_special(),
         release_type: crate::resources::mappers::release_type_to_api(p.release_type()),
-        ..Default::default()
     }
 }
 

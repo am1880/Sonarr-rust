@@ -193,6 +193,9 @@ impl EpisodeFileService {
                 | DeleteMediaFileReason::MissingFromDisk
         );
         self.repo().delete(file.id.get()).await?;
+        // Upstream `ExtraService.Handle(EpisodeFileDeletedEvent)`: the file's
+        // subtitles and metadata go with it.
+        crate::services::extras::on_episode_file_deleted(&self.ctx, file, reason).await;
 
         let episodes = EpisodeRepository::new(self.pool());
         let mut detached = Vec::new();
@@ -225,8 +228,21 @@ impl EpisodeFileService {
         .await
         .map_err(|e| EpisodeError::Disk(format!("Disk task failed: {e}")))??;
 
-        self.delete_record(file, DeleteMediaFileReason::Manual)
-            .await
+        let episodes = self.episodes_of(file.id).await?;
+        let detached = self
+            .delete_record(file, DeleteMediaFileReason::Manual)
+            .await?;
+        // Upstream `EpisodeFileDeletedEvent` -> notifications, then
+        // `DeleteCompletedEvent` flushes the media-server update queues.
+        crate::services::imports::events::notify_episode_file_deleted(
+            &self.ctx,
+            series,
+            episodes,
+            file,
+            DeleteMediaFileReason::Manual,
+        );
+        crate::services::imports::events::delete_completed(&self.ctx);
+        Ok(detached)
     }
 
     /// Episodes linked to a file.

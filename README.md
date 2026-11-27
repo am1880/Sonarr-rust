@@ -4,27 +4,37 @@ A Rust rewrite of the [Sonarr](https://github.com/Sonarr/Sonarr) backend. Sonarr
 
 The goal is a drop-in replacement for an existing Sonarr container: same port, same `/config` volume, same database, same API, and upstream's own v4 web UI. You change the `image:` line and nothing else.
 
-> **Status: early, partly usable, not a replacement yet.**
-> The server runs, serves upstream's v4 web UI and opens an existing Sonarr v4 `/config` (after a one-way database upgrade, see below). You can browse and manage your library and settings. It does **not yet download anything by itself**: RSS sync, searching, grabbing and importing are still being written. Keep upstream Sonarr for real use, and try this on a **copy** of your `/config`.
+> **Status: feature-complete on paper, unproven in real use.**
+> The server runs, serves upstream's v4 web UI and opens an existing Sonarr v4 `/config` (after a one-way database upgrade, see below). The whole pipeline is implemented and tested against mock services: RSS sync, search, grabbing, importing, renaming, notifications. **It has not yet been run against a real indexer, download client or media library.** Importing moves and deletes files, so try it on a **copy** of your `/config` and a copy of some media first, and keep upstream Sonarr for real use until it has proven itself.
 
 ## What works
 
 | Area | State |
 |---|---|
-| Startup | `config.xml` (port, URL base, API key, authentication), `SONARR__SECTION__KEY` overrides, upstream's command-line arguments and exit codes, graceful shutdown on SIGTERM |
-| Existing data | Opens upstream's `sonarr.db` and `logs.db`; v4 databases are upgraded to schema 241 after a backup copy (see below). The API key stays the same |
+| Startup | `config.xml` (port, URL base, API key, authentication), `SONARR__SECTION__KEY` overrides, upstream's command-line arguments and exit codes, single-instance check, graceful shutdown on SIGTERM |
+| HTTPS | `EnableSsl` serves HTTPS on `SslPort` next to HTTP, with a PKCS#12 (`.pfx`) or PEM certificate |
+| Existing data | Opens upstream's `sonarr.db` and `logs.db`; v4 databases are upgraded to schema 241 after a backup copy (see below). The API key and existing logins stay the same |
 | Web UI | Upstream's unmodified v4 frontend (built from [`frontend/`](frontend/)), Forms / Basic / external authentication, live updates over SignalR |
-| API v3 | Series, episodes, episode files, calendar, wanted, root folders, settings (quality profiles and definitions, custom formats, delay / release profiles, naming, tags, remote path mappings, auto tagging, UI / media management / indexer / download client config, host config), indexers, download clients, notifications, import lists, metadata (CRUD, schema, test), commands and scheduled tasks, history, blocklist, queue, logs, disk space, file system browser, health, backups, system status, shutdown and restart |
-| Library | Adding a series fetches its episodes and images from SkyHook; refresh, rename and move work |
-| Health checks | Upstream's checks (indexers, download clients, root folders, remote path mappings, removed series, read-only mounts, recycle bin, import lists, notifications, proxy, system time, API key, allowed hosts, ...) with upstream's messages and wiki links; re-run on start-up, every 6 hours, on the relevant changes and on demand |
-| Notifications | 22 connection types (Webhook, Discord, Slack, Telegram, Email, Plex, Emby / Jellyfin, Kodi, Pushover, ntfy, Gotify, Apprise, Notifiarr, ...). Health issue / restored notifications are sent; the other events follow as the features that raise them land |
-| Backups | Manual and scheduled backups (`BackupFolder`, `BackupInterval`, `BackupRetention`), named and laid out as upstream's; download, delete and restore (from the list or an upload) |
-| Building blocks | Release parsing with upstream's test cases, the decision engine, custom formats, file naming, indexer clients (Newznab, Torznab, RSS and others), download clients (SABnzbd, NZBGet, qBittorrent, Transmission, Deluge, rTorrent and others), metadata (SkyHook, scene mappings, TheXEM) |
+| API v3 | Series, episodes, episode files, calendar, wanted, root folders, all settings pages, indexers, download clients, notifications, import lists, metadata, commands and scheduled tasks, history, blocklist, queue, releases (interactive search and grab), manual import, rename preview, logs, disk space, file system browser, health, backups, system status, shutdown and restart |
+| Library | Adding a series fetches its episodes and images from SkyHook; refresh, disk scan, rename and move |
+| Releases | RSS sync; episode, season, series, missing and cutoff-unmet searches; interactive search; delay profiles and pending releases; grabbing through the indexer to the download client |
+| Importing | Completed download handling (move, copy or hardlink), upgrades into the recycle bin, failed download handling with blocklist and re-search, manual import |
+| Extras | Subtitles and other extra files follow their video on import, rename and delete; metadata files for Kodi, Plex, Roksbox and WDTV |
+| Import lists | Another Sonarr instance, Plex watchlist, Trakt (list, popular, user), IMDb list, Simkl, MyAnimeList, custom list; sync and clean-up |
+| Notifications | 22 connection types (Webhook, Discord, Slack, Telegram, Email, Plex, Emby / Jellyfin, Kodi, Pushover, ntfy, Gotify, Apprise, Notifiarr, ...), sent on grab, import, upgrade, rename, series add / delete, file delete, health issue / restored and manual interaction required |
+| Health checks | Upstream's checks with upstream's messages and wiki links; re-run on start-up, every 6 hours, on the relevant changes and on demand |
+| Backups | Manual and scheduled backups, named and laid out as upstream's; download, delete and restore |
+| Indexers | Newznab, Torznab, Torrent RSS, Nyaa, IPTorrents, Torrentleech, Fanzub, BroadcasTheNet, HDBits, FileList |
+| Download clients | SABnzbd, NZBGet, blackhole, qBittorrent, Transmission, Vuze, Deluge, rTorrent, uTorrent, Flood, Aria2, Download Station, Hadouken |
 
 ## What does not work yet
 
-- **In progress**: RSS sync, automatic and interactive search, grabbing releases, and importing completed downloads (and with them the grab / import notifications).
-- Not started: import lists syncing, metadata / extra files, updates (the image is the update), PostgreSQL (refused at start-up), HTTPS (`EnableSsl` is ignored with a warning), OIDC login.
+- Not implemented: AniList and Plex RSS import lists, script import, updates (the image is the update), PostgreSQL (refused at start-up), OIDC login, backup of anything but the database and `config.xml`.
+- Known differences from upstream are noted in the code where they are deliberate; anything else that differs is a bug.
+
+## Performance
+
+Measured once against official Sonarr 4.0.20 on the same 4-core machine with the same 10 series: about 35 to 55 times faster to start, about 7 times less memory, and equal or faster on every API request measured. The harness, numbers and caveats are in [`bench/`](bench/).
 
 ## Existing databases: a one-way upgrade
 
@@ -42,7 +52,7 @@ docker build -t sonarr .
 
 The image runs the static binary on Alpine as a non-root user, with port `8989`, the `/config` volume, the `PUID`, `PGID`, `UMASK` and `TZ` variables and a `HEALTHCHECK` against `/ping`, like the common Sonarr images. A sample [`docker-compose.yml`](docker-compose.yml) is included; coming from `linuxserver/sonarr`, `hotio/sonarr` or the official image, only the `image:` line changes. Keep `restart: unless-stopped` (or `always`): *System → Restart* in the UI exits the process and relies on the restart policy to start it again, as upstream's Docker images do.
 
-The image is intended to be published as `ghcr.io/am1880/sonarr`; nothing has been published yet.
+The image is built for `linux/amd64` and `linux/arm64` and published as `ghcr.io/am1880/sonarr` (`latest` from `main`, version tags from `v*` tags) by the Docker workflow.
 
 ## Building and running locally
 

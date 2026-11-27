@@ -72,26 +72,25 @@ impl ResourceContext {
         url_base: &str,
         series: &[Series],
     ) -> Result<Self, ApiError> {
-        let statistics = match series {
-            [] => HashMap::new(),
-            [one] => std::iter::once((one.id, svc.statistics(one.id).await.map_err(api_error)?))
-                .collect(),
-            _ => svc.statistics_all().await.map_err(api_error)?,
+        let statistics = async {
+            Ok(match series {
+                [] => HashMap::new(),
+                [one] => std::iter::once((one.id, svc.statistics(one.id).await?)).collect(),
+                _ => svc.statistics_all().await?,
+            })
         };
         let mut tvdb_ids: Vec<i32> = series.iter().map(|s| s.tvdb_id).collect();
         tvdb_ids.sort_unstable();
         tvdb_ids.dedup();
-        let alternate_titles = svc
-            .alternate_titles_for(&tvdb_ids)
-            .await
-            .map_err(api_error)?;
-        let root_folders = sonarr_core::services::series::RootFolderService::new(svc.context())
-            .all()
-            .await
-            .map_err(api_error)?
-            .into_iter()
-            .map(|r| r.path)
-            .collect();
+        let root_folders = sonarr_core::services::series::RootFolderService::new(svc.context());
+        // Independent reads: run them side by side on the pool.
+        let (statistics, alternate_titles, root_folders) = tokio::try_join!(
+            statistics,
+            svc.alternate_titles_for(&tvdb_ids),
+            root_folders.all(),
+        )
+        .map_err(api_error)?;
+        let root_folders = root_folders.into_iter().map(|r| r.path).collect();
         Ok(Self {
             url_base: url_base.to_string(),
             statistics,

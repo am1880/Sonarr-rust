@@ -302,10 +302,17 @@ impl DownloadClient for FakeClient {
     async fn get_items(&self) -> Result<Vec<DownloadClientItem>, DownloadClientError> {
         Ok(self.items.lock().unwrap().clone())
     }
-    async fn remove_item(&self, _: &DownloadClientItem, _: bool) -> Result<(), DownloadClientError> {
+    async fn remove_item(
+        &self,
+        _: &DownloadClientItem,
+        _: bool,
+    ) -> Result<(), DownloadClientError> {
         Ok(())
     }
-    async fn mark_item_as_imported(&self, _: &DownloadClientItem) -> Result<(), DownloadClientError> {
+    async fn mark_item_as_imported(
+        &self,
+        _: &DownloadClientItem,
+    ) -> Result<(), DownloadClientError> {
         Ok(())
     }
     async fn get_status(&self) -> Result<DownloadClientInfo, DownloadClientError> {
@@ -414,7 +421,10 @@ async fn a_completed_download_sends_download_and_import_complete() {
         s(&f.series_path().join("Season 1"))
     );
 
-    assert!(refresh_debounce_pending(&f.ctx), "imports refresh the queue");
+    assert!(
+        refresh_debounce_pending(&f.ctx),
+        "imports refresh the queue"
+    );
 }
 
 #[tokio::test]

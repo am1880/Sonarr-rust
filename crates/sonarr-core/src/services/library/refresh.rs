@@ -26,15 +26,15 @@ use crate::models::{Series, SeriesStatus};
 use crate::services::commands::{
     types, CommandBody, CommandError, CommandModel, CommandQueueManager, CommandTrigger,
 };
+use crate::services::maintenance::health::HealthEvent;
+use crate::services::maintenance::notifications::{
+    dispatch_in_background, raise_health_event, NotificationDispatcher,
+};
 use crate::services::series::commands::tv_trigger;
 use crate::services::series::events::publish_series;
 use crate::services::series::{
     CollectingEvents, DbEpisodeStore, DbTranslationStore, ManagedCommandQueue, SeriesError,
     SeriesService,
-};
-use crate::services::maintenance::health::HealthEvent;
-use crate::services::maintenance::notifications::{
-    dispatch_in_background, raise_health_event, NotificationDispatcher,
 };
 use crate::services::settings::ConfigService;
 use crate::tv::commands::RefreshSeriesCommand;

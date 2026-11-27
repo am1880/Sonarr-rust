@@ -38,8 +38,8 @@ use crate::services::activity::tracked::protocol_from_client;
 use crate::services::episodes::{DeleteMediaFileReason, EpisodeFileService};
 use crate::services::maintenance::health::HealthEvent;
 use crate::services::maintenance::notifications::{
-    client_ref, dispatch_in_background, raise_health_event, DownloadInput,
-    EpisodeFileDeleteInput, NotificationDispatcher,
+    client_ref, dispatch_in_background, raise_health_event, DownloadInput, EpisodeFileDeleteInput,
+    NotificationDispatcher,
 };
 
 /// A change the UI should hear about.
@@ -382,7 +382,10 @@ pub async fn episode_imported(env: &ImportEnv, event: EpisodeImportedEvent<'_>) 
                 .filter(|d| !d.trim().is_empty()),
         };
         let dispatcher = NotificationDispatcher::new(&env.ctx);
-        dispatch_in_background(&env.ctx, async move { dispatcher.on_download(&input).await });
+        dispatch_in_background(
+            &env.ctx,
+            async move { dispatcher.on_download(&input).await },
+        );
     }
 }
 

@@ -389,7 +389,9 @@ pub const REFRESH_DEBOUNCE: std::time::Duration = std::time::Duration::from_secs
 #[derive(Default)]
 struct RefreshDebounce(Mutex<Option<tokio::task::JoinHandle<()>>>);
 
-fn lock_debounce(d: &RefreshDebounce) -> std::sync::MutexGuard<'_, Option<tokio::task::JoinHandle<()>>> {
+fn lock_debounce(
+    d: &RefreshDebounce,
+) -> std::sync::MutexGuard<'_, Option<tokio::task::JoinHandle<()>>> {
     match d.0.lock() {
         Ok(g) => g,
         Err(p) => p.into_inner(),

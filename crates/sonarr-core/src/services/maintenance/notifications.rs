@@ -1076,7 +1076,9 @@ where
         tracing::debug!("No runtime; notification not sent");
         return;
     }
-    let queue = ctx.extensions().get_or_init(BackgroundNotifications::default);
+    let queue = ctx
+        .extensions()
+        .get_or_init(BackgroundNotifications::default);
     queue.pending.fetch_add(1, Ordering::SeqCst);
     let mut last = lock_last(&queue);
     let previous = last.take();

@@ -9,7 +9,6 @@ use std::collections::BTreeSet;
 
 use serde_json::{json, Value};
 use sonarr_core::app::{AppContext, ResourceAction};
-use sonarr_db::repositories::profiles::{TagRepository, TagRow};
 use sonarr_core::services::activity::tracked::refresh_debounce_pending;
 use sonarr_core::services::commands::CommandQueueManager;
 use sonarr_core::services::maintenance::notifications::wait_for_background_notifications;
@@ -18,6 +17,7 @@ use sonarr_core::services::providers::{
 };
 use sonarr_core::services::releases::handlers::rss_sync;
 use sonarr_core::services::releases::Progress;
+use sonarr_db::repositories::profiles::{TagRepository, TagRow};
 use svc_releases_support::*;
 use wiremock::matchers::method;
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
@@ -38,7 +38,13 @@ fn every_event() -> NotificationExtra {
     }
 }
 
-async fn webhook(ctx: &AppContext, name: &str, url: String, tags: &[i32], extra: NotificationExtra) {
+async fn webhook(
+    ctx: &AppContext,
+    name: &str,
+    url: String,
+    tags: &[i32],
+    extra: NotificationExtra,
+) {
     NotificationService::new(ctx)
         .create(ProviderDefinition {
             name: name.into(),
@@ -153,7 +159,10 @@ async fn the_debounced_refresh_is_queued_once_after_five_seconds() {
     tokio::time::sleep(std::time::Duration::from_secs(1)).await;
     queue_refresh_debounced(&h.ctx);
     tokio::time::sleep(std::time::Duration::from_secs(4)).await;
-    assert!(queued(&h.ctx).is_empty(), "the second call restarted the wait");
+    assert!(
+        queued(&h.ctx).is_empty(),
+        "the second call restarted the wait"
+    );
     let mut found = Vec::new();
     for _ in 0..40 {
         found = queued(&h.ctx);

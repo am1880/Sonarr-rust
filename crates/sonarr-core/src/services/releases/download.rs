@@ -18,11 +18,15 @@ use crate::models::{DownloadProtocol, RemoteEpisode};
 use crate::services::activity::download_history::DownloadHistoryService;
 use crate::services::activity::history::{EpisodeGrabbed, HistoryService};
 use crate::services::activity::queue::publish_queue_changed;
-use crate::services::commands::types::RefreshMonitoredDownloads;
-use crate::services::commands::{
-    CommandBody, CommandPriority, CommandQueueManager, CommandTrigger,
+use crate::services::activity::tracked::queue_refresh_debounced;
+use crate::services::imports::events::{render, ImportNotification};
+use crate::services::maintenance::health::{HealthEvent, ProviderType};
+use crate::services::maintenance::notifications::{
+    dispatch_in_background, raise_health_event, DownloadClientRef, GrabInput,
+    NotificationDispatcher,
 };
 use crate::services::providers::ports::indexer_seed_configuration;
+use crate::services::providers::status::StatusRow;
 use crate::services::providers::{
     DownloadClientService, IndexerService, LiveDownloadClient, ProviderStatusService,
 };
@@ -231,13 +235,20 @@ async fn send_to_client(
     let indexer_status = ProviderStatusService::indexers(ctx);
     let download_id = match client.client.download(&request).await {
         Ok(id) => {
-            if let Err(e) = ProviderStatusService::download_clients(ctx)
-                .record_success(client.definition.id)
-                .await
+            if let Err(e) = record_provider_success(
+                ctx,
+                &ProviderStatusService::download_clients(ctx),
+                ProviderType::DownloadClient,
+                client.definition.id,
+            )
+            .await
             {
                 error!("Unable to record download client success: {e}");
             }
-            if let Err(e) = indexer_status.record_success(indexer_id).await {
+            if let Err(e) =
+                record_provider_success(ctx, &indexer_status, ProviderType::Indexer, indexer_id)
+                    .await
+            {
                 error!("Unable to record indexer success: {e}");
             }
             id
@@ -280,18 +291,64 @@ async fn on_episode_grabbed(ctx: &AppContext, event: &EpisodeGrabbed<'_>) {
     {
         error!("Unable to remove grabbed pending releases: {e}");
     }
-    match CommandBody::from_typed(&RefreshMonitoredDownloads {}) {
-        Ok(body) => {
-            if let Err(e) = CommandQueueManager::for_context(ctx)
-                .push(body, CommandPriority::Normal, CommandTrigger::Unspecified)
-                .await
-            {
-                error!("Unable to queue a download refresh: {e}");
-            }
-        }
-        Err(e) => error!("Unable to queue a download refresh: {e}"),
-    }
+    // `DownloadMonitoringService.Handle(EpisodeGrabbedEvent)`.
+    queue_refresh_debounced(ctx);
     publish_queue_changed(ctx).await;
+    publish_grabbed_episodes(ctx, event.remote_episode).await;
+
+    // `NotificationService.Handle(EpisodeGrabbedEvent)`.
+    let input = GrabInput {
+        remote_episode: event.remote_episode.clone(),
+        download_client: Some(DownloadClientRef {
+            name: event.download_client_name.clone(),
+            type_name: event.download_client.clone(),
+        }),
+        download_id: event.download_id.clone(),
+    };
+    let dispatcher = NotificationDispatcher::new(ctx);
+    dispatch_in_background(ctx, async move { dispatcher.on_grab(&input).await });
+}
+
+/// `EpisodeControllerWithSignalR.Handle(EpisodeGrabbedEvent)`: an `episode`
+/// update per grabbed episode, with `grabbed: true`.
+async fn publish_grabbed_episodes(ctx: &AppContext, remote: &RemoteEpisode) {
+    let notification = ImportNotification::EpisodesUpdated {
+        episode_ids: remote.episodes.iter().map(|e| e.id).collect(),
+    };
+    for mut event in render(ctx, &notification).await {
+        if let Some(Value::Object(resource)) = event.resource.as_mut() {
+            resource.insert("grabbed".into(), Value::Bool(true));
+        }
+        ctx.events().publish(event);
+    }
+}
+
+/// Records a provider success; reports `ProviderStatusChangedEvent` to the
+/// health checks when it changed the status (upstream publishes only when
+/// the escalation level was above 0).
+pub(crate) async fn record_provider_success<R: StatusRow>(
+    ctx: &AppContext,
+    status: &ProviderStatusService<R>,
+    kind: ProviderType,
+    provider_id: i32,
+) -> crate::services::providers::ProviderResult<()> {
+    if provider_id <= 0 {
+        return Ok(());
+    }
+    let before = status.status(provider_id).await?.escalation_level();
+    status.record_success(provider_id).await?;
+    if before > 0 {
+        raise_health_event(ctx, HealthEvent::ProviderStatusChanged(kind));
+    }
+    Ok(())
+}
+
+/// Reports `ProviderStatusChangedEvent` after a recorded failure (upstream
+/// publishes it on every failure).
+pub(crate) fn provider_failure_recorded(ctx: &AppContext, kind: ProviderType, provider_id: i32) {
+    if provider_id > 0 {
+        raise_health_event(ctx, HealthEvent::ProviderStatusChanged(kind));
+    }
 }
 
 async fn map_client_error(
@@ -321,8 +378,9 @@ async fn map_client_error(
             ReleaseError::Rejected(m)
         }
         DownloadClientError::ReleaseDownload(m) => {
-            if let Err(e) = status.record_failure(indexer_id, None).await {
-                error!("Unable to record indexer failure: {e}");
+            match status.record_failure(indexer_id, None).await {
+                Ok(()) => provider_failure_recorded(ctx, ProviderType::Indexer, indexer_id),
+                Err(e) => error!("Unable to record indexer failure: {e}"),
             }
             ReleaseError::ReleaseDownload(m)
         }
@@ -330,8 +388,9 @@ async fn map_client_error(
             message,
             retry_after,
         } => {
-            if let Err(e) = status.record_failure(indexer_id, retry_after).await {
-                error!("Unable to record indexer failure: {e}");
+            match status.record_failure(indexer_id, retry_after).await {
+                Ok(()) => provider_failure_recorded(ctx, ProviderType::Indexer, indexer_id),
+                Err(e) => error!("Unable to record indexer failure: {e}"),
             }
             ReleaseError::ReleaseDownload(message)
         }

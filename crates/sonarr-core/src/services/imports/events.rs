@@ -105,13 +105,18 @@ pub fn fallback_events(notification: &ImportNotification) -> Vec<ResourceEvent> 
     }
 }
 
+/// The UI messages of a notification (rendered by the installed renderer,
+/// else id-only), without publishing them.
+pub async fn render(ctx: &AppContext, notification: &ImportNotification) -> Vec<ResourceEvent> {
+    match RENDERER.get() {
+        Some(renderer) => renderer.render(ctx, notification).await,
+        None => fallback_events(notification),
+    }
+}
+
 /// Publishes a notification to the UI.
 pub async fn notify(ctx: &AppContext, notification: ImportNotification) {
-    let events = match RENDERER.get() {
-        Some(renderer) => renderer.render(ctx, &notification).await,
-        None => fallback_events(&notification),
-    };
-    for event in events {
+    for event in render(ctx, &notification).await {
         ctx.events().publish(event);
     }
 }

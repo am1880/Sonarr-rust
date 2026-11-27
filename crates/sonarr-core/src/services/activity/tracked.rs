@@ -382,6 +382,65 @@ async fn process_client(
     out
 }
 
+/// Upstream `DownloadMonitoringService`'s refresh debounce.
+pub const REFRESH_DEBOUNCE: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// The pending debounced refresh.
+#[derive(Default)]
+struct RefreshDebounce(Mutex<Option<tokio::task::JoinHandle<()>>>);
+
+fn lock_debounce(d: &RefreshDebounce) -> std::sync::MutexGuard<'_, Option<tokio::task::JoinHandle<()>>> {
+    match d.0.lock() {
+        Ok(g) => g,
+        Err(p) => p.into_inner(),
+    }
+}
+
+/// `DownloadMonitoringService._refreshDebounce.Execute()` (on
+/// `EpisodeGrabbedEvent`, `EpisodeImportedEvent` and
+/// `ManualInteractionRequiredEvent`): queues `RefreshMonitoredDownloads`
+/// (high priority) [`REFRESH_DEBOUNCE`] after the last call.
+pub fn queue_refresh_debounced(ctx: &AppContext) {
+    if tokio::runtime::Handle::try_current().is_err() {
+        return;
+    }
+    let debounce = ctx.extensions().get_or_init(RefreshDebounce::default);
+    let mut pending = lock_debounce(&debounce);
+    if let Some(previous) = pending.take() {
+        previous.abort();
+    }
+    let ctx = ctx.clone();
+    *pending = Some(tokio::spawn(async move {
+        tokio::time::sleep(REFRESH_DEBOUNCE).await;
+        let body = match crate::services::commands::CommandBody::from_typed(
+            &crate::services::commands::types::RefreshMonitoredDownloads {},
+        ) {
+            Ok(b) => b,
+            Err(e) => {
+                tracing::error!("Unable to queue a download refresh: {e}");
+                return;
+            }
+        };
+        if let Err(e) = crate::services::commands::CommandQueueManager::for_context(&ctx)
+            .push(
+                body,
+                crate::services::commands::CommandPriority::High,
+                crate::services::commands::CommandTrigger::Unspecified,
+            )
+            .await
+        {
+            tracing::error!("Unable to queue a download refresh: {e}");
+        }
+    }));
+}
+
+/// Whether a debounced refresh is waiting to be queued (tests).
+pub fn refresh_debounce_pending(ctx: &AppContext) -> bool {
+    ctx.extensions()
+        .get::<RefreshDebounce>()
+        .is_some_and(|d| lock_debounce(&d).as_ref().is_some_and(|h| !h.is_finished()))
+}
+
 /// `DownloadMonitoringService.Refresh` (`RefreshMonitoredDownloadsCommand`):
 /// polls every enabled client, tracks its items (failed and completed
 /// checks), rebuilds the queue and queues `ProcessMonitoredDownloads`.

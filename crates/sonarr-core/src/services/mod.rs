@@ -7,6 +7,8 @@ pub mod activity;
 pub mod auth;
 pub mod commands;
 pub mod episodes;
+pub mod extras;
+pub mod import_lists;
 pub mod imports;
 pub mod library;
 pub mod maintenance;

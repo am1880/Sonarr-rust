@@ -335,6 +335,8 @@ async fn seed_and_recover(core: &sonarr_core::app::AppContext) -> anyhow::Result
         .await
         .map_err(|e| anyhow::anyhow!("failed to initialise providers: {e}"))?;
     services::activity::on_startup(core).await;
+    services::import_lists::start(core).await;
+    services::extras::start(core).await;
     services::commands::CommandRuntime::on_startup(core)
         .await
         .map_err(|e| anyhow::anyhow!("failed to recover the command queue: {e}"))?;
@@ -401,6 +403,8 @@ fn command_handlers() -> sonarr_core::services::commands::HandlerRegistry {
     sonarr_core::services::releases::register_handlers(&mut registry);
     sonarr_core::services::imports::register_handlers(&mut registry);
     sonarr_core::services::maintenance::register_handlers(&mut registry);
+    sonarr_core::services::import_lists::register_handlers(&mut registry);
+    sonarr_core::services::extras::register_handlers(&mut registry);
     registry
 }
 

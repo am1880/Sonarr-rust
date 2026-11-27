@@ -68,6 +68,49 @@ pub fn episode_from_row(row: &EpisodeRow) -> Episode {
     }
 }
 
+/// [`episode_from_row`] consuming the row (no copies of its strings and
+/// documents), for bulk reads.
+pub fn episode_from_owned_row(row: EpisodeRow) -> Episode {
+    Episode {
+        id: EpisodeId::new(row.id),
+        series_id: SeriesId::new(row.series_id),
+        tvdb_id: row.tvdb_id,
+        episode_file_id: EpisodeFileId::new(row.episode_file_id),
+        season_number: row.season_number,
+        episode_number: row.episode_number,
+        title: row.title.unwrap_or_default(),
+        air_date: row.air_date,
+        air_date_utc: row.air_date_utc,
+        overview: row.overview,
+        monitored: row.monitored,
+        absolute_episode_number: row.absolute_episode_number,
+        scene_absolute_episode_number: row.scene_absolute_episode_number,
+        scene_season_number: row.scene_season_number,
+        scene_episode_number: row.scene_episode_number,
+        aired_after_season_number: row.aired_after_season_number,
+        aired_before_season_number: row.aired_before_season_number,
+        aired_before_episode_number: row.aired_before_episode_number,
+        unverified_scene_numbering: row.unverified_scene_numbering,
+        ratings: owned_doc(row.ratings, "Episodes.Ratings"),
+        images: owned_doc(row.images, "Episodes.Images"),
+        last_search_time: row.last_search_time,
+        runtime: row.runtime,
+        finale_type: row.finale_type,
+        absolute_episode_number_added: false,
+    }
+}
+
+/// [`doc`] taking the value.
+fn owned_doc<T: DeserializeOwned + Default>(value: Option<Value>, what: &str) -> T {
+    match value {
+        None | Some(Value::Null) => T::default(),
+        Some(v) => serde_json::from_value(v).unwrap_or_else(|e| {
+            tracing::warn!("Unable to read embedded {what} document: {e}");
+            T::default()
+        }),
+    }
+}
+
 /// Model → `Episodes` row.
 pub fn episode_to_row(e: &Episode) -> EpisodeRow {
     EpisodeRow {
@@ -267,6 +310,7 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(episode_from_row(&episode_to_row(&e)), e);
+        assert_eq!(episode_from_owned_row(episode_to_row(&e)), e);
     }
 
     #[test]

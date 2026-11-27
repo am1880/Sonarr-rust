@@ -63,17 +63,34 @@ pub struct ResourceContext {
 }
 
 impl ResourceContext {
-    /// Loads statistics, scene mappings and root folders once.
-    pub async fn load(svc: &SeriesService, url_base: &str) -> Result<Self, ApiError> {
-        let statistics = svc.statistics_all().await.map_err(api_error)?;
-        let alternate_titles = svc.alternate_titles().await.map_err(api_error)?;
-        let root_folders = sonarr_core::services::series::RootFolderService::new(svc.context())
-            .all()
-            .await
-            .map_err(api_error)?
-            .into_iter()
-            .map(|r| r.path)
-            .collect();
+    /// Loads what resources of `series` need, once: statistics (of the one
+    /// series when there is only one, as upstream's `GetResourceById` does,
+    /// else of every series), the scene mappings of their TVDB ids and the
+    /// root folders.
+    pub async fn load(
+        svc: &SeriesService,
+        url_base: &str,
+        series: &[Series],
+    ) -> Result<Self, ApiError> {
+        let statistics = async {
+            Ok(match series {
+                [] => HashMap::new(),
+                [one] => std::iter::once((one.id, svc.statistics(one.id).await?)).collect(),
+                _ => svc.statistics_all().await?,
+            })
+        };
+        let mut tvdb_ids: Vec<i32> = series.iter().map(|s| s.tvdb_id).collect();
+        tvdb_ids.sort_unstable();
+        tvdb_ids.dedup();
+        let root_folders = sonarr_core::services::series::RootFolderService::new(svc.context());
+        // Independent reads: run them side by side on the pool.
+        let (statistics, alternate_titles, root_folders) = tokio::try_join!(
+            statistics,
+            svc.alternate_titles_for(&tvdb_ids),
+            root_folders.all(),
+        )
+        .map_err(api_error)?;
+        let root_folders = root_folders.into_iter().map(|r| r.path).collect();
         Ok(Self {
             url_base: url_base.to_string(),
             statistics,
@@ -81,19 +98,6 @@ impl ResourceContext {
             root_folders,
         })
     }
-}
-
-/// Strips members upstream v4's `SeriesResource` does not have (the
-/// generated DTO follows develop's openapi).
-pub fn v4_shape(r: &mut SeriesResource) {
-    r.language = None;
-    r.translations = None;
-    r.season_types = None;
-    r.season_type = None;
-    r.pending_path = None;
-    r.folders = None;
-    r.original_title = None;
-    r.clean_original_title = None;
 }
 
 /// `SeasonStatisticsResourceMapper.ToResource`.
@@ -166,10 +170,10 @@ pub async fn base_resource(
     series: &Series,
     include_season_images: bool,
 ) -> SeriesResource {
-    let mut series = series.clone();
-    media_covers::convert_to_local_urls(ctx, url_base, series.id.get(), &mut series.images).await;
-    let mut resource = mappers::series_resource(&series, include_season_images);
-    v4_shape(&mut resource);
+    let mut images = series.images.clone();
+    media_covers::convert_to_local_urls(ctx, url_base, series.id.get(), &mut images).await;
+    let mut resource = mappers::series_resource(series, include_season_images);
+    resource.images = Some(images.iter().map(mappers::media_cover).collect());
     resource
 }
 
@@ -202,7 +206,7 @@ pub async fn load_series_resource(
     series: &Series,
     include_season_images: bool,
 ) -> Result<SeriesResource, ApiError> {
-    let rc = ResourceContext::load(svc, url_base).await?;
+    let rc = ResourceContext::load(svc, url_base, std::slice::from_ref(series)).await?;
     Ok(series_resource(svc.context(), &rc, series, include_season_images).await)
 }
 

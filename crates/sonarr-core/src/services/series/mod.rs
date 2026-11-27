@@ -360,27 +360,21 @@ impl SeriesService {
 
     /// `SceneMappingService.FindByTvdbId` for every TVDB id at once.
     pub async fn alternate_titles(&self) -> SeriesResult<HashMap<i32, Vec<AlternateTitle>>> {
-        let mut out: HashMap<i32, Vec<AlternateTitle>> = HashMap::new();
-        for m in SceneMappingRepository::new(self.pool()).all().await? {
-            let comment = match m.comment.filter(|c| !c.trim().is_empty()) {
-                None if m
-                    .filter_regex
-                    .as_deref()
-                    .is_some_and(|r| !r.trim().is_empty()) =>
-                {
-                    Some("Limited matching".to_string())
-                }
-                c => c,
-            };
-            out.entry(m.tvdb_id).or_default().push(AlternateTitle {
-                title: m.title,
-                season_number: m.season_number,
-                scene_season_number: m.scene_season_number,
-                scene_origin: m.scene_origin,
-                comment,
-            });
-        }
-        Ok(out)
+        Ok(group_alternate_titles(
+            SceneMappingRepository::new(self.pool()).all().await?,
+        ))
+    }
+
+    /// [`Self::alternate_titles`] of these TVDB ids only.
+    pub async fn alternate_titles_for(
+        &self,
+        tvdb_ids: &[i32],
+    ) -> SeriesResult<HashMap<i32, Vec<AlternateTitle>>> {
+        Ok(group_alternate_titles(
+            SceneMappingRepository::new(self.pool())
+                .find_by_tvdb_ids(tvdb_ids)
+                .await?,
+        ))
     }
 
     /// `GetBestRootFolderPath` for each path.
@@ -918,4 +912,31 @@ pub async fn on_startup(ctx: &AppContext) -> SeriesResult<()> {
         tracing::info!("Cleared stale pending paths of {} series", cleared.len());
     }
     Ok(())
+}
+
+/// Scene mappings grouped by TVDB id as `AlternateTitle`s.
+fn group_alternate_titles(
+    mappings: Vec<sonarr_db::repositories::media::SceneMappingRow>,
+) -> HashMap<i32, Vec<AlternateTitle>> {
+    let mut out: HashMap<i32, Vec<AlternateTitle>> = HashMap::new();
+    for m in mappings {
+        let comment = match m.comment.filter(|c| !c.trim().is_empty()) {
+            None if m
+                .filter_regex
+                .as_deref()
+                .is_some_and(|r| !r.trim().is_empty()) =>
+            {
+                Some("Limited matching".to_string())
+            }
+            c => c,
+        };
+        out.entry(m.tvdb_id).or_default().push(AlternateTitle {
+            title: m.title,
+            season_number: m.season_number,
+            scene_season_number: m.scene_season_number,
+            scene_origin: m.scene_origin,
+            comment,
+        });
+    }
+    out
 }

@@ -14,6 +14,7 @@ const KEY: &str = "0123456789abcdef0123456789abcdef";
 
 struct App {
     router: Router,
+    ctx: AppContext,
 }
 
 struct Reply {
@@ -33,9 +34,10 @@ impl App {
             api_key: KEY.into(),
             ..Default::default()
         })
-        .with_core(ctx);
+        .with_core(ctx.clone());
         Self {
             router: router(state),
+            ctx,
         }
     }
 
@@ -208,6 +210,59 @@ async fn quality_profiles_seeded_and_crud() {
             .len(),
         6
     );
+}
+
+/// Item sizes of a stored profile, by quality id (groups flattened).
+async fn stored_sizes(app: &App, id: i64) -> Vec<(i32, Option<f64>, Option<f64>, Option<f64>)> {
+    let profile = sonarr_core::services::settings::QualityProfileService::new(&app.ctx)
+        .get(sonarr_core::ids::QualityProfileId::new(
+            i32::try_from(id).unwrap(),
+        ))
+        .await
+        .unwrap();
+    let mut out = Vec::new();
+    for item in &profile.items {
+        for i in std::iter::once(item).chain(item.items.iter()) {
+            if let Some(q) = i.quality {
+                out.push((q.id, i.min_size, i.max_size, i.preferred_size));
+            }
+        }
+    }
+    out.sort_by_key(|s| s.0);
+    out
+}
+
+/// v4's profile items carry no sizes: they are not sent, and a POST or PUT
+/// without them keeps the stored (or default) sizes.
+#[tokio::test]
+async fn quality_profile_sizes_are_not_sent_and_survive_updates() {
+    let app = App::new().await;
+    let list = app.get("/api/v3/qualityprofile").await;
+    let text = list.body.to_string();
+    for member in ["minSize", "maxSize", "preferredSize"] {
+        assert!(!text.contains(member), "{member} sent");
+    }
+
+    let id = list.body[0]["id"].as_i64().unwrap();
+    let before = stored_sizes(&app, id).await;
+    assert!(before.iter().any(|s| s.1.is_some()), "{before:?}");
+    let mut body = list.body[0].clone();
+    body["upgradeAllowed"] = json!(true);
+    let updated = app.put(&format!("/api/v3/qualityprofile/{id}"), body).await;
+    assert_eq!(updated.status, StatusCode::ACCEPTED, "{}", updated.body);
+    assert_eq!(stored_sizes(&app, id).await, before);
+
+    let mut body = app.get("/api/v3/qualityprofile/schema").await.body;
+    body["name"] = json!("Sized");
+    body["items"][1]["allowed"] = json!(true);
+    body["cutoff"] = json!(1);
+    let created = app.post("/api/v3/qualityprofile", body).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let new_id = created.body["id"].as_i64().unwrap();
+    assert!(stored_sizes(&app, new_id)
+        .await
+        .iter()
+        .any(|s| s.1.is_some()));
 }
 
 #[tokio::test]

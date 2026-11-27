@@ -1,6 +1,6 @@
 //! `SceneMappings` (upstream `DataAugmentation/Scene/SceneMappingRepository.cs`).
 
-use super::common::{media_row, Repository};
+use super::common::{id_array, media_row, Repository};
 use crate::error::DbResult;
 
 media_row! {
@@ -31,6 +31,20 @@ impl SceneMappingRepository {
     pub async fn find_by_tvdb_id(&self, tvdb_id: i32) -> DbResult<Vec<SceneMappingRow>> {
         self.query_where("\"SceneMappings\".\"TvdbId\" = ?", |q| q.bind(tvdb_id))
             .await
+    }
+
+    /// The mappings of any of these TVDB ids (one query for a whole
+    /// library instead of reading every mapping).
+    pub async fn find_by_tvdb_ids(&self, tvdb_ids: &[i32]) -> DbResult<Vec<SceneMappingRow>> {
+        if tvdb_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let ids = id_array(tvdb_ids);
+        self.query_where(
+            "\"SceneMappings\".\"TvdbId\" IN (SELECT value FROM json_each(?))",
+            |q| q.bind(ids),
+        )
+        .await
     }
 
     /// `GetAllByType`.

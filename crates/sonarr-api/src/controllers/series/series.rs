@@ -73,7 +73,7 @@ async fn list(
             .collect(),
         None => svc.all().await.map_err(api_error)?,
     };
-    let rc = ResourceContext::load(&svc, &state.config().url_base).await?;
+    let rc = ResourceContext::load(&svc, &state.config().url_base, &series).await?;
     let mut out = Vec::with_capacity(series.len());
     for s in &series {
         out.push(series_resource(svc.context(), &rc, s, include_images).await);
@@ -232,7 +232,7 @@ async fn editor_save(
         .bulk_edit(editor_changes(&body))
         .await
         .map_err(api_error)?;
-    let rc = ResourceContext::load(&svc, &state.config().url_base).await?;
+    let rc = ResourceContext::load(&svc, &state.config().url_base, &updated).await?;
     let mut out = Vec::with_capacity(updated.len());
     for s in &updated {
         let resource = series_resource(svc.context(), &rc, s, false).await;
@@ -289,7 +289,7 @@ async fn season_pass(
         .season_pass(updates, monitoring)
         .await
         .map_err(api_error)?;
-    let rc = ResourceContext::load(&svc, &state.config().url_base).await?;
+    let rc = ResourceContext::load(&svc, &state.config().url_base, &updated).await?;
     for s in &updated {
         let resource = series_resource(svc.context(), &rc, s, false).await;
         publish(&state, ResourceAction::Updated, &resource);

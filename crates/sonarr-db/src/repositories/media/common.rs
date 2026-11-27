@@ -11,7 +11,9 @@ use sqlx::query::Query;
 use sqlx::sqlite::{Sqlite, SqliteArguments, SqliteRow};
 use sqlx::{Row, SqliteConnection, SqlitePool};
 
-use crate::encoding::{DbBool, DbDateTime, Json, StringList};
+use serde_json::Value;
+
+use crate::encoding::{parse_bool_text, parse_datetime, DbBool, DbDateTime, Json, StringList};
 use crate::error::{DbError, DbResult};
 
 /// A runtime-checked SQLite query with positional binds.
@@ -31,6 +33,12 @@ pub trait ColumnValue: Sized {
     fn decode_column(row: &SqliteRow, column: &str) -> Result<Self, sqlx::Error>;
     /// Bind this value as the next positional parameter.
     fn bind_value<'q>(&self, query: SqliteQuery<'q>) -> SqliteQuery<'q>;
+    /// Read the column from the JSON value SQLite's `json_array()` made of
+    /// it (see [`Repository::fetch_bulk`]): INTEGER and REAL become numbers,
+    /// TEXT a string, NULL `null`.
+    fn decode_json(value: Value) -> Result<Self, String>;
+    /// Whether the column holds an embedded JSON document.
+    const DOCUMENT: bool;
 }
 
 /// A non-nullable column type; `ColumnValue` is derived for it and `Option` of it.
@@ -39,9 +47,21 @@ pub trait Scalar: Sized + Default {
     fn decode_opt(row: &SqliteRow, column: &str) -> Result<Option<Self>, sqlx::Error>;
     /// Bind `value` (`None` binds NULL).
     fn bind_opt<'q>(value: Option<&Self>, query: SqliteQuery<'q>) -> SqliteQuery<'q>;
+    /// [`ColumnValue::decode_json`] of a non-null value.
+    fn from_json(value: Value) -> Result<Self, String>;
+    /// Whether the column holds an embedded JSON document (see
+    /// [`MediaRow::DOCUMENTS`]).
+    const DOCUMENT: bool = false;
+    /// Like [`Scalar::from_json`], `None` where [`Scalar::decode_opt`]
+    /// reads a non-null value as `None` (blank documents).
+    fn decode_json_opt(value: Value) -> Result<Option<Self>, String> {
+        Self::from_json(value).map(Some)
+    }
 }
 
 impl<T: Scalar> ColumnValue for T {
+    const DOCUMENT: bool = T::DOCUMENT;
+
     fn decode_column(row: &SqliteRow, column: &str) -> Result<Self, sqlx::Error> {
         Ok(T::decode_opt(row, column)?.unwrap_or_default())
     }
@@ -49,9 +69,18 @@ impl<T: Scalar> ColumnValue for T {
     fn bind_value<'q>(&self, query: SqliteQuery<'q>) -> SqliteQuery<'q> {
         T::bind_opt(Some(self), query)
     }
+
+    fn decode_json(value: Value) -> Result<Self, String> {
+        match value {
+            Value::Null => Ok(T::default()),
+            v => T::from_json(v),
+        }
+    }
 }
 
 impl<T: Scalar> ColumnValue for Option<T> {
+    const DOCUMENT: bool = T::DOCUMENT;
+
     fn decode_column(row: &SqliteRow, column: &str) -> Result<Self, sqlx::Error> {
         T::decode_opt(row, column)
     }
@@ -59,10 +88,59 @@ impl<T: Scalar> ColumnValue for Option<T> {
     fn bind_value<'q>(&self, query: SqliteQuery<'q>) -> SqliteQuery<'q> {
         T::bind_opt(self.as_ref(), query)
     }
+
+    fn decode_json(value: Value) -> Result<Self, String> {
+        match value {
+            Value::Null => Ok(None),
+            v => T::decode_json_opt(v),
+        }
+    }
+}
+
+fn json_i64(value: &Value) -> Result<i64, String> {
+    match value {
+        Value::Number(n) => n
+            .as_i64()
+            // SQLite reads a REAL into an integer column by truncation.
+            .or_else(|| n.as_f64().map(|f| f as i64))
+            .ok_or_else(|| format!("invalid integer {n}")),
+        Value::String(s) => s
+            .trim()
+            .parse::<i64>()
+            .map_err(|_| format!("invalid integer {s:?}")),
+        other => Err(format!("invalid integer {other}")),
+    }
+}
+
+/// Text of a TEXT column; numbers are written as SQLite would cast them.
+fn json_text(value: Value) -> Result<String, String> {
+    match value {
+        Value::String(s) => Ok(s),
+        Value::Number(n) => Ok(n.to_string()),
+        other => Err(format!("invalid text {other}")),
+    }
+}
+
+/// An embedded document: blank text reads as "no document". The bulk read
+/// hands over a JSON object or array already parsed by SQLite (see
+/// [`MediaRow::DOCUMENTS`]); anything else is the column's text.
+fn json_document<T: DeserializeOwned>(value: Value) -> Result<Option<T>, String> {
+    if value.is_object() || value.is_array() {
+        return serde_json::from_value(value)
+            .map(Some)
+            .map_err(|e| e.to_string());
+    }
+    let text = json_text(value)?;
+    if text.trim().is_empty() {
+        return Ok(None);
+    }
+    serde_json::from_str(&text)
+        .map(Some)
+        .map_err(|e| e.to_string())
 }
 
 macro_rules! plain_scalar {
-    ($($ty:ty),*) => {$(
+    ($($ty:ty => $json:expr),*) => {$(
         impl Scalar for $ty {
             fn decode_opt(row: &SqliteRow, column: &str) -> Result<Option<Self>, sqlx::Error> {
                 row.try_get::<Option<$ty>, _>(column)
@@ -71,11 +149,27 @@ macro_rules! plain_scalar {
             fn bind_opt<'q>(value: Option<&Self>, query: SqliteQuery<'q>) -> SqliteQuery<'q> {
                 query.bind(value.cloned())
             }
+
+            fn from_json(value: Value) -> Result<Self, String> {
+                $json(value)
+            }
         }
     )*};
 }
 
-plain_scalar!(i32, i64, f64, String);
+plain_scalar!(
+    i32 => |v: Value| {
+        let n = json_i64(&v)?;
+        i32::try_from(n).map_err(|_| format!("integer {n} out of range"))
+    },
+    i64 => |v: Value| json_i64(&v),
+    f64 => |v: Value| match &v {
+        Value::Number(n) => n.as_f64().ok_or_else(|| format!("invalid real {n}")),
+        Value::String(s) => s.trim().parse::<f64>().map_err(|_| format!("invalid real {s:?}")),
+        other => Err(format!("invalid real {other}")),
+    },
+    String => json_text
+);
 
 /// Booleans are decoded tolerantly (`0`/`1` and `'true'`/`'false'` text) and
 /// written as `0`/`1`.
@@ -87,6 +181,14 @@ impl Scalar for bool {
     fn bind_opt<'q>(value: Option<&Self>, query: SqliteQuery<'q>) -> SqliteQuery<'q> {
         query.bind(value.map(|b| DbBool(*b)))
     }
+
+    fn from_json(value: Value) -> Result<Self, String> {
+        match &value {
+            Value::String(s) => parse_bool_text(s).ok_or_else(|| format!("invalid boolean {s:?}")),
+            Value::Bool(b) => Ok(*b),
+            v => json_i64(v).map(|n| n != 0),
+        }
+    }
 }
 
 /// Date-times use upstream's `yyyy-MM-dd HH:mm:ss.fffffffZ` text.
@@ -97,6 +199,11 @@ impl Scalar for DateTime<Utc> {
 
     fn bind_opt<'q>(value: Option<&Self>, query: SqliteQuery<'q>) -> SqliteQuery<'q> {
         query.bind(value.map(|d| DbDateTime(*d)))
+    }
+
+    fn from_json(value: Value) -> Result<Self, String> {
+        let text = json_text(value)?;
+        parse_datetime(&text).ok_or_else(|| format!("unrecognised date-time value {text:?}"))
     }
 }
 
@@ -117,6 +224,16 @@ where
 
     fn bind_opt<'q>(value: Option<&Self>, query: SqliteQuery<'q>) -> SqliteQuery<'q> {
         query.bind(value.cloned())
+    }
+
+    const DOCUMENT: bool = true;
+
+    fn from_json(value: Value) -> Result<Self, String> {
+        Ok(json_document::<T>(value)?.map(Json).unwrap_or_default())
+    }
+
+    fn decode_json_opt(value: Value) -> Result<Option<Self>, String> {
+        json_document::<T>(value).map(|d| d.map(Json))
     }
 }
 
@@ -139,6 +256,16 @@ impl Scalar for serde_json::Value {
     fn bind_opt<'q>(value: Option<&Self>, query: SqliteQuery<'q>) -> SqliteQuery<'q> {
         query.bind(value.map(|v| Json(v.clone())))
     }
+
+    const DOCUMENT: bool = true;
+
+    fn from_json(value: Value) -> Result<Self, String> {
+        Ok(json_document::<Value>(value)?.unwrap_or_default())
+    }
+
+    fn decode_json_opt(value: Value) -> Result<Option<Self>, String> {
+        json_document::<Value>(value)
+    }
 }
 
 impl Scalar for StringList {
@@ -148,6 +275,10 @@ impl Scalar for StringList {
 
     fn bind_opt<'q>(value: Option<&Self>, query: SqliteQuery<'q>) -> SqliteQuery<'q> {
         query.bind(value.cloned())
+    }
+
+    fn from_json(value: Value) -> Result<Self, String> {
+        StringList::parse(&json_text(value)?).map_err(|e| e.to_string())
     }
 }
 
@@ -226,6 +357,9 @@ pub trait MediaRow: Sized + Send + Sync + Unpin {
     const COLUMNS: &'static [&'static str];
     /// Entity name for `NotFound` errors.
     const ENTITY: &'static str;
+    /// For each of [`MediaRow::COLUMNS`], whether it holds an embedded JSON
+    /// document (`Json<T>` / `serde_json::Value` fields).
+    const DOCUMENTS: &'static [bool];
 
     /// The row's `Id` (0 = not yet inserted).
     fn id(&self) -> i32;
@@ -239,6 +373,20 @@ pub trait MediaRow: Sized + Send + Sync + Unpin {
     /// Decode a row selected with [`select_list`] without prefix.
     fn from_row(row: &SqliteRow) -> Result<Self, sqlx::Error> {
         Self::from_row_prefixed(row, "")
+    }
+
+    /// Decode a row from the values of `json_array("Id", <COLUMNS>)`
+    /// (see [`Repository::fetch_bulk`]), with the same leniency as
+    /// [`MediaRow::from_row`].
+    fn from_json_values(values: Vec<Value>) -> Result<Self, sqlx::Error>;
+}
+
+/// A decode error of `column` in a bulk read.
+#[doc(hidden)]
+pub fn json_column_error(column: &str, message: String) -> sqlx::Error {
+    sqlx::Error::ColumnDecode {
+        index: column.to_owned(),
+        source: message.into(),
     }
 }
 
@@ -262,18 +410,6 @@ pub fn select_list<T: MediaRow>(prefix: Option<&str>) -> String {
         })
         .collect::<Vec<_>>()
         .join(", ")
-}
-
-/// Decode an optional left-joined row: `None` when its `Id` is NULL.
-pub(crate) fn optional_joined<T: MediaRow>(
-    row: &SqliteRow,
-    prefix: &str,
-) -> Result<Option<T>, sqlx::Error> {
-    let id: Option<i32> = row.try_get(col(prefix, "Id").as_ref())?;
-    match id {
-        None => Ok(None),
-        Some(_) => T::from_row_prefixed(row, prefix).map(Some),
-    }
 }
 
 /// Defines a row struct and its [`MediaRow`] implementation.
@@ -302,6 +438,9 @@ macro_rules! media_row {
             const TABLE: &'static str = $table;
             const COLUMNS: &'static [&'static str] = &[$($column),*];
             const ENTITY: &'static str = $entity;
+            const DOCUMENTS: &'static [bool] = &[
+                $(<$ty as $crate::repositories::media::common::ColumnValue>::DOCUMENT),*
+            ];
 
             fn id(&self) -> i32 {
                 self.id
@@ -349,6 +488,22 @@ macro_rules! media_row {
                     id: sqlx::Row::try_get(row, col(prefix, "Id").as_ref())?,
                     $(
                         $field: ColumnValue::decode_column(row, col(prefix, $column).as_ref())?,
+                    )*
+                })
+            }
+
+            fn from_json_values(values: Vec<serde_json::Value>) -> Result<Self, sqlx::Error> {
+                use $crate::repositories::media::common::{json_column_error, ColumnValue};
+                let mut values = values.into_iter();
+                let mut next = |column: &'static str| {
+                    values.next().ok_or_else(|| json_column_error(column, "missing column".into()))
+                };
+                Ok(Self {
+                    id: <i32 as ColumnValue>::decode_json(next("Id")?)
+                        .map_err(|e| json_column_error("Id", e))?,
+                    $(
+                        $field: ColumnValue::decode_json(next($column)?)
+                            .map_err(|e| json_column_error($column, e))?,
                     )*
                 })
             }
@@ -427,8 +582,59 @@ impl<T: MediaRow> Repository<T> {
     where
         F: for<'q> FnOnce(SqliteQuery<'q>) -> SqliteQuery<'q>,
     {
-        let sql = Self::select_sql(&format!("WHERE {clause}"));
-        self.fetch(bind(sqlx::query(&sql))).await
+        self.fetch_bulk(&format!("WHERE {clause}"), bind).await
+    }
+
+    /// The rows of `SELECT <columns> FROM "T" <rest>` (joins, where, order,
+    /// limit), read as one value.
+    ///
+    /// sqlx's SQLite driver hands every row from its connection thread to
+    /// the async task as a separate channel message (with a task wake-up
+    /// and a copy of each column value), which costs more than the query
+    /// itself for a few hundred rows. Here SQLite aggregates the rows into
+    /// one JSON array (`json_group_array(json_array(…))`, in the order of
+    /// `rest`), so a read is one message, and each row is decoded from its
+    /// JSON values with the same rules as [`MediaRow::from_row`]. A BLOB
+    /// value (which JSON cannot hold) is read as text, as the TEXT columns
+    /// would read it.
+    pub(crate) async fn fetch_bulk<F>(&self, rest: &str, bind: F) -> DbResult<Vec<T>>
+    where
+        F: for<'q> FnOnce(SqliteQuery<'q>) -> SqliteQuery<'q>,
+    {
+        let values = std::iter::once(("Id", false))
+            .chain(T::COLUMNS.iter().copied().zip(T::DOCUMENTS.iter().copied()))
+            .map(|(c, document)| {
+                if document {
+                    // Well-formed object / array documents are embedded as
+                    // JSON (parsed once, by SQLite) rather than as text.
+                    format!(
+                        "iif(json_valid(\"{c}\") AND substr(ltrim(\"{c}\"), 1, 1) IN ('{{', '['), \
+                         json(\"{c}\"), iif(typeof(\"{c}\") = 'blob', CAST(\"{c}\" AS TEXT), \"{c}\"))"
+                    )
+                } else {
+                    format!("iif(typeof(\"{c}\") = 'blob', CAST(\"{c}\" AS TEXT), \"{c}\")")
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        let sql = format!(
+            "SELECT json_group_array(json_array({values})) FROM ({}) AS \"Rows\"",
+            Self::select_sql(rest)
+        );
+        let text: Option<String> = bind(sqlx::query(&sql))
+            .fetch_one(&self.pool)
+            .await?
+            .try_get(0)?;
+        let rows: Vec<Vec<Value>> = match text.as_deref() {
+            None | Some("") => return Ok(Vec::new()),
+            Some(text) => serde_json::from_str(text).map_err(|e| DbError::InvalidValue {
+                column: T::TABLE,
+                message: format!("unreadable bulk result: {e}"),
+            })?,
+        };
+        rows.into_iter()
+            .map(|r| T::from_json_values(r).map_err(DbError::from))
+            .collect()
     }
 
     /// `DELETE FROM "T" WHERE <clause>`; returns rows affected.
@@ -445,8 +651,7 @@ impl<T: MediaRow> Repository<T> {
 
     /// Every row (`All`).
     pub async fn all(&self) -> DbResult<Vec<T>> {
-        let sql = Self::select_sql("");
-        self.fetch(sqlx::query(&sql)).await
+        self.fetch_bulk("", |q| q).await
     }
 
     /// Number of rows (`Count`).

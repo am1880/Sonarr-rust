@@ -4,10 +4,10 @@
 use std::collections::{BTreeSet, HashMap};
 
 use chrono::{DateTime, NaiveDate, Utc};
-use sqlx::{Row, SqlitePool};
+use sqlx::SqlitePool;
 
 use crate::encoding::{parse_datetime, DbDateTime};
-use crate::error::DbResult;
+use crate::error::{DbError, DbResult};
 
 /// One season's statistics (upstream `SeasonStatistics`). The `*_string`
 /// fields are the raw aggregates; use the accessor methods for parsed values.
@@ -104,12 +104,12 @@ pub struct SeriesStatisticsRepository {
 const EPISODES_SELECT: &str = "SELECT \"Episodes\".\"SeriesId\" AS SeriesId, \
     \"Episodes\".\"SeasonNumber\" AS SeasonNumber, \
     COUNT(*) AS TotalEpisodeCount, \
-    SUM(CASE WHEN \"AirDateUtc\" <= ?1 OR \"EpisodeFileId\" > 0 THEN 1 ELSE 0 END) AS AvailableEpisodeCount, \
-    SUM(CASE WHEN (\"Monitored\" = 1 AND \"AirDateUtc\" <= ?1) OR \"EpisodeFileId\" > 0 THEN 1 ELSE 0 END) AS EpisodeCount, \
+    SUM(CASE WHEN +\"AirDateUtc\" <= ?1 OR \"EpisodeFileId\" > 0 THEN 1 ELSE 0 END) AS AvailableEpisodeCount, \
+    SUM(CASE WHEN (\"Monitored\" = 1 AND +\"AirDateUtc\" <= ?1) OR \"EpisodeFileId\" > 0 THEN 1 ELSE 0 END) AS EpisodeCount, \
     SUM(CASE WHEN \"EpisodeFileId\" > 0 THEN 1 ELSE 0 END) AS EpisodeFileCount, \
     SUM(CASE WHEN \"Monitored\" = 1 THEN 1 ELSE 0 END) AS MonitoredEpisodeCount, \
-    MIN(CASE WHEN \"AirDateUtc\" < ?1 OR \"Monitored\" = 0 THEN NULL ELSE \"AirDateUtc\" END) AS NextAiringString, \
-    MAX(CASE WHEN \"AirDateUtc\" >= ?1 OR \"Monitored\" = 0 THEN NULL ELSE \"AirDateUtc\" END) AS PreviousAiringString, \
+    MIN(CASE WHEN +\"AirDateUtc\" < ?1 OR \"Monitored\" = 0 THEN NULL ELSE \"AirDateUtc\" END) AS NextAiringString, \
+    MAX(CASE WHEN +\"AirDateUtc\" >= ?1 OR \"Monitored\" = 0 THEN NULL ELSE \"AirDateUtc\" END) AS PreviousAiringString, \
     MAX(\"AirDate\") AS LastAiredString \
     FROM \"Episodes\"";
 
@@ -121,6 +121,61 @@ const FILES_SELECT: &str = "SELECT \"SeriesId\", \"SeasonNumber\", \
     FROM \"EpisodeFiles\"";
 
 const GROUP_BY: &str = "GROUP BY \"SeriesId\", \"SeasonNumber\"";
+
+/// A row of the episode aggregate: series, season, total, available,
+/// episode, file and monitored counts, next / previous airing, last aired.
+type EpisodeStatsJson = (
+    i32,
+    i32,
+    Option<i64>,
+    Option<i64>,
+    Option<i64>,
+    Option<i64>,
+    Option<i64>,
+    Option<JsonText>,
+    Option<JsonText>,
+    Option<JsonText>,
+);
+
+/// A row of the file aggregate: series, season, size, release groups,
+/// release types, qualities.
+type FileStatsJson = (
+    i32,
+    i32,
+    Option<i64>,
+    Option<JsonText>,
+    Option<JsonText>,
+    Option<JsonText>,
+);
+
+/// A TEXT aggregate as JSON: normally a string, but a numeric value (e.g.
+/// a lone `ReleaseType`) is written as a number, as `GROUP_CONCAT` of one
+/// integer stays an integer.
+#[derive(Debug, serde::Deserialize)]
+#[serde(untagged)]
+enum JsonText {
+    Text(String),
+    Number(serde_json::Number),
+}
+
+impl JsonText {
+    fn into_string(self) -> String {
+        match self {
+            JsonText::Text(s) => s,
+            JsonText::Number(n) => n.to_string(),
+        }
+    }
+}
+
+fn parse_rows<T: serde::de::DeserializeOwned>(json: Option<&str>) -> DbResult<Vec<T>> {
+    match json {
+        None | Some("") => Ok(Vec::new()),
+        Some(text) => serde_json::from_str(text).map_err(|e| DbError::InvalidValue {
+            column: "SeriesStatistics",
+            message: format!("unreadable statistics: {e}"),
+        }),
+    }
+}
 
 struct FileStats {
     size_on_disk: i64,
@@ -165,53 +220,74 @@ impl SeriesStatisticsRepository {
             None => ("", ""),
         };
 
+        // Each query's rows come back as one JSON array (one message from
+        // sqlx's connection thread instead of one per row, see
+        // `Repository::fetch_bulk`); the two run concurrently.
         let ep_sql = format!(
-            "{EPISODES_SELECT} {ep_where} GROUP BY \"Episodes\".\"SeriesId\", \"Episodes\".\"SeasonNumber\""
+            "SELECT json_group_array(json_array(SeriesId, SeasonNumber, TotalEpisodeCount, \
+             AvailableEpisodeCount, EpisodeCount, EpisodeFileCount, MonitoredEpisodeCount, \
+             NextAiringString, PreviousAiringString, LastAiredString)) FROM \
+             ({EPISODES_SELECT} {ep_where} GROUP BY \"Episodes\".\"SeriesId\", \"Episodes\".\"SeasonNumber\") AS \"S\""
         );
-        let mut ep_query = sqlx::query(&ep_sql).bind(DbDateTime(now));
+        let mut ep_query = sqlx::query_scalar::<_, Option<String>>(&ep_sql).bind(DbDateTime(now));
         if let Some(id) = series_id {
             ep_query = ep_query.bind(id);
         }
-        let ep_rows = ep_query.fetch_all(&self.pool).await?;
 
-        let file_sql = format!("{FILES_SELECT} {file_where} {GROUP_BY}");
-        let mut file_query = sqlx::query(&file_sql);
+        let file_sql = format!(
+            "SELECT json_group_array(json_array(SeriesId, SeasonNumber, SizeOnDisk, \
+             ReleaseGroupsString, ReleaseTypesString, EpisodeFileQualitiesString)) FROM \
+             ({FILES_SELECT} {file_where} {GROUP_BY}) AS \"F\""
+        );
+        let mut file_query = sqlx::query_scalar::<_, Option<String>>(&file_sql);
         if let Some(id) = series_id {
             file_query = file_query.bind(id);
         }
-        let file_rows = file_query.fetch_all(&self.pool).await?;
+        let (ep_json, file_json) = tokio::try_join!(
+            ep_query.fetch_one(&self.pool),
+            file_query.fetch_one(&self.pool)
+        )?;
+        let ep_rows: Vec<EpisodeStatsJson> = parse_rows(ep_json.as_deref())?;
+        let file_rows: Vec<FileStatsJson> = parse_rows(file_json.as_deref())?;
 
         let mut files: HashMap<(i32, i32), FileStats> = HashMap::new();
-        for r in &file_rows {
+        for (series_id, season_number, size, groups, types, qualities) in file_rows {
             files.insert(
-                (r.try_get("SeriesId")?, r.try_get("SeasonNumber")?),
+                (series_id, season_number),
                 FileStats {
-                    size_on_disk: r.try_get::<Option<i64>, _>("SizeOnDisk")?.unwrap_or(0),
-                    release_groups: r.try_get("ReleaseGroupsString")?,
-                    release_types: r.try_get("ReleaseTypesString")?,
-                    qualities: r.try_get("EpisodeFileQualitiesString")?,
+                    size_on_disk: size.unwrap_or(0),
+                    release_groups: groups.map(JsonText::into_string),
+                    release_types: types.map(JsonText::into_string),
+                    qualities: qualities.map(JsonText::into_string),
                 },
             );
         }
 
         let mut out = Vec::with_capacity(ep_rows.len());
-        for r in &ep_rows {
-            let series_id: i32 = r.try_get("SeriesId")?;
-            let season_number: i32 = r.try_get("SeasonNumber")?;
-            let count = |name: &str| -> Result<i64, sqlx::Error> {
-                Ok(r.try_get::<Option<i64>, _>(name)?.unwrap_or(0))
-            };
+        for (
+            series_id,
+            season_number,
+            total,
+            available,
+            count,
+            file_count,
+            monitored,
+            next,
+            previous,
+            last,
+        ) in ep_rows
+        {
             let mut row = SeasonStatisticsRow {
                 series_id,
                 season_number,
-                next_airing_string: r.try_get("NextAiringString")?,
-                previous_airing_string: r.try_get("PreviousAiringString")?,
-                last_aired_string: r.try_get("LastAiredString")?,
-                episode_file_count: count("EpisodeFileCount")?,
-                episode_count: count("EpisodeCount")?,
-                available_episode_count: count("AvailableEpisodeCount")?,
-                total_episode_count: count("TotalEpisodeCount")?,
-                monitored_episode_count: count("MonitoredEpisodeCount")?,
+                next_airing_string: next.map(JsonText::into_string),
+                previous_airing_string: previous.map(JsonText::into_string),
+                last_aired_string: last.map(JsonText::into_string),
+                episode_file_count: file_count.unwrap_or(0),
+                episode_count: count.unwrap_or(0),
+                available_episode_count: available.unwrap_or(0),
+                total_episode_count: total.unwrap_or(0),
+                monitored_episode_count: monitored.unwrap_or(0),
                 ..SeasonStatisticsRow::default()
             };
             if let Some(f) = files.remove(&(series_id, season_number)) {

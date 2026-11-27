@@ -61,10 +61,16 @@ impl MediaInfoProvider for FakeMediaInfo {
         } else {
             Duration::from_secs(45 * 60)
         };
+        // SD files report an SD resolution (media info outranks the name).
+        let (width, height) = if path.contains("SDTV") {
+            (720, 480)
+        } else {
+            (1280, 720)
+        };
         Some(MediaInfo {
             schema_revision: 14,
-            width: 1280,
-            height: 720,
+            width,
+            height,
             run_time,
             audio_streams: vec![MediaInfoAudioStream {
                 language: Some("eng".into()),
@@ -110,7 +116,7 @@ impl Fixture {
         std::fs::create_dir_all(&downloads).unwrap();
         let pool = ctx.main_db().pool();
         RootFolderRepository::new(pool)
-            .insert(&RootFolderRow {
+            .insert(RootFolderRow {
                 id: 0,
                 path: s(&tv),
             })

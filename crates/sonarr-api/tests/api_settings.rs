@@ -1010,3 +1010,40 @@ async fn indexer_flags_list() {
     );
     assert_eq!(r[7]["name"], "Nuked");
 }
+
+/// `[RestPutById]` routes are `{id:int?}`: the UI's settings pages save with
+/// `PUT /config/<section>` (no id), taking the id from the body.
+#[tokio::test]
+async fn put_without_route_id_uses_the_body_id() {
+    let app = App::new().await;
+    for section in [
+        "mediamanagement",
+        "naming",
+        "ui",
+        "indexer",
+        "downloadclient",
+        "importlist",
+    ] {
+        let uri = format!("/api/v3/config/{section}");
+        let v = app.get(&uri).await.body;
+        let r = app.put(&uri, v).await;
+        assert_eq!(r.status, StatusCode::ACCEPTED, "PUT {uri}: {}", r.body);
+        assert_eq!(r.body["id"], 1, "PUT {uri}");
+    }
+    let mut ui = app.get("/api/v3/config/ui").await.body;
+    ui["firstDayOfWeek"] = json!(1);
+    // Case and a trailing slash do not matter, as with ASP.NET routing.
+    let r = app.put("/api/v3/Config/UI/", ui).await;
+    assert_eq!(r.status, StatusCode::ACCEPTED);
+    assert_eq!(app.get("/api/v3/config/ui").await.body["firstDayOfWeek"], 1);
+
+    app.post("/api/v3/tag", json!({"label": "hd"})).await;
+    let r = app
+        .put("/api/v3/tag", json!({"id": 1, "label": "UHD"}))
+        .await;
+    assert_eq!(r.status, StatusCode::ACCEPTED);
+    assert_eq!(r.body["label"], "uhd");
+    // No id anywhere: upstream's `ValidId` failure.
+    let r = app.put("/api/v3/tag", json!({"label": "x"})).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+}

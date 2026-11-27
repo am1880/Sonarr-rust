@@ -80,7 +80,8 @@ async fn first_run_put_enables_forms_and_creates_the_user() {
 
     v["passwordConfirmation"] = json!("hunter22");
     v["proxyPort"] = json!(3128);
-    let r = send(&t.router, api("PUT", "/api/v3/config/host/1", Some(&v))).await;
+    // The first-run modal saves with `PUT /config/host` (no route id).
+    let r = send(&t.router, api("PUT", "/api/v3/config/host", Some(&v))).await;
     assert_eq!(r.status, StatusCode::ACCEPTED, "{}", r.text());
     assert_eq!(r.header("location"), Some("/api/v3/config/host/1"));
     let saved = r.json();

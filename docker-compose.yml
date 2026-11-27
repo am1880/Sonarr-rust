@@ -15,12 +15,17 @@ services:
       # Optional upstream-style overrides of config.xml settings:
       # - SONARR__SERVER__URLBASE=/sonarr
       # - SONARR__AUTH__APIKEY=0123456789abcdef0123456789abcdef
+      # HTTPS on 9898 next to HTTP, with a PKCS#12 (.pfx) or PEM certificate in /config:
+      # - SONARR__SERVER__ENABLESSL=true
+      # - SONARR__SERVER__SSLCERTPATH=/config/sonarr.pfx
+      # - SONARR__SERVER__SSLCERTPASSWORD=changeme
     volumes:
       - /path/to/sonarr/data:/config
       - /path/to/tvseries:/tv #optional
       - /path/to/downloadclient-downloads:/downloads #optional
     ports:
       - 8989:8989
+      # - 9898:9898 # HTTPS, with EnableSsl
     # Keep a restart policy: System > Restart in the UI exits the process and
     # relies on it to start Sonarr again, as with upstream's images.
     restart: unless-stopped

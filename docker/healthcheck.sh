@@ -1,9 +1,13 @@
 #!/bin/sh
-# Docker HEALTHCHECK: GET http://<host>:<port><urlbase>/ping.
+# Docker HEALTHCHECK: GET http://<host>:<port><urlbase>/ping, and with
+# EnableSsl https://<host>:<sslport><urlbase>/ping when HTTP does not answer.
 #
-# Port, URL base and bind address come from the SONARR__SERVER__* environment
-# overrides when set, otherwise from /config/config.xml, otherwise defaults.
-# (/ping is served under the URL base and needs no authentication.)
+# Port, SSL port, EnableSsl, URL base and bind address come from the
+# SONARR__SERVER__* environment overrides when set, otherwise from
+# /config/config.xml, otherwise defaults. (/ping is served under the URL base
+# and needs no authentication. Sonarr always serves HTTP, also with SSL
+# enabled, as upstream does; HTTPS is only a fallback here, without
+# certificate verification since the certificate names the public host.)
 
 CONFIG_FILE=/config/config.xml
 
@@ -41,4 +45,27 @@ case "$bind" in
     *) host="$bind" ;;
 esac
 
-exec wget -q -T 5 -O /dev/null "http://${host}:${port}${url_base}/ping"
+if wget -q -T 5 -O /dev/null "http://${host}:${port}${url_base}/ping"; then
+    exit 0
+fi
+
+if [ -n "${SONARR__SERVER__ENABLESSL+x}" ]; then
+    enable_ssl="$SONARR__SERVER__ENABLESSL"
+else
+    enable_ssl="$(xml_value EnableSsl)"
+fi
+case "$enable_ssl" in
+    [Tt][Rr][Uu][Ee]) ;;
+    *) exit 1 ;;
+esac
+
+if [ -n "${SONARR__SERVER__SSLPORT+x}" ]; then
+    ssl_port="$SONARR__SERVER__SSLPORT"
+else
+    ssl_port="$(xml_value SslPort)"
+fi
+case "$ssl_port" in
+    '' | *[!0-9]*) ssl_port=9898 ;;
+esac
+
+exec wget -q -T 5 --no-check-certificate -O /dev/null "https://${host}:${ssl_port}${url_base}/ping"

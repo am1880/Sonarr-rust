@@ -626,6 +626,39 @@ async fn languages_in_upstream_order() {
     );
 }
 
+/// Upstream v4 still answers the deprecated v3 language profile endpoints
+/// (captured from a real Sonarr 4.0.20); Overseerr's Sonarr test calls
+/// `GET /languageprofile` and failed on our 404.
+#[tokio::test]
+async fn deprecated_language_profile_endpoints() {
+    let profile = json!({
+        "name": "Deprecated",
+        "upgradeAllowed": true,
+        "cutoff": {"id": 1, "name": "English"},
+        "languages": [{"language": {"id": 1, "name": "English"}, "allowed": true}],
+        "id": 1
+    });
+    let r = send(app(), get_with_key("/api/v3/languageprofile")).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.json(), json!([profile.clone()]));
+    for uri in [
+        "/api/v3/languageprofile/1",
+        "/api/v3/languageprofile/schema",
+        "/api/v3/languageprofile/7",
+    ] {
+        let r = send(app(), get_with_key(uri)).await;
+        assert_eq!(r.json(), profile, "{uri}");
+    }
+    let put = Request::put("/api/v3/languageprofile/1")
+        .header("X-Api-Key", KEY)
+        .header("Content-Type", "application/json")
+        .body(Body::from(profile.to_string()))
+        .unwrap();
+    let r = send(app(), put).await;
+    assert_eq!(r.status, StatusCode::ACCEPTED);
+    assert_eq!(r.json(), profile);
+}
+
 #[tokio::test]
 async fn localization_strings() {
     let r = send(app(), get_with_key("/api/v3/localization")).await;

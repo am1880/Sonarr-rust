@@ -13,6 +13,7 @@ pub mod api_info;
 pub mod health;
 pub mod initialize;
 pub mod language;
+pub mod language_profile;
 pub mod localization;
 pub mod ping;
 pub mod system;
@@ -36,6 +37,7 @@ pub fn v3_routes() -> Router<AppState> {
     Router::new()
         .merge(health::routes())
         .merge(language::routes())
+        .merge(language_profile::routes())
         .merge(localization::routes())
         .merge(system::routes())
         .merge(series::v3_routes())

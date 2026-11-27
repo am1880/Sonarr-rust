@@ -297,6 +297,7 @@ struct FakeClient {
     definition: DownloadClientDefinition,
     items: Mutex<Vec<DownloadClientItem>>,
     removed: Mutex<Vec<String>>,
+    removed_paths: Mutex<Vec<Option<String>>>,
 }
 
 #[async_trait]
@@ -322,6 +323,10 @@ impl DownloadClient for FakeClient {
         _: bool,
     ) -> Result<(), DownloadClientError> {
         self.removed.lock().unwrap().push(item.download_id.clone());
+        self.removed_paths
+            .lock()
+            .unwrap()
+            .push(item.output_path.clone());
         Ok(())
     }
     async fn get_status(&self) -> Result<DownloadClientInfo, DownloadClientError> {
@@ -354,12 +359,20 @@ fn item(client_id: i32, id: &str, title: &str, remaining: u64) -> DownloadClient
 }
 
 async fn fake_client(ctx: &AppContext, items: Vec<DownloadClientItem>) -> (i32, Arc<FakeClient>) {
+    fake_client_with(ctx, items, serde_json::json!({})).await
+}
+
+async fn fake_client_with(
+    ctx: &AppContext,
+    items: Vec<DownloadClientItem>,
+    settings: serde_json::Value,
+) -> (i32, Arc<FakeClient>) {
     let mut row = DownloadClientRow {
         enable: true,
         name: "Fake SAB".into(),
         implementation: "Sabnzbd".into(),
         config_contract: "SabnzbdSettings".into(),
-        settings: serde_json::json!({}),
+        settings,
         priority: 1,
         remove_completed_downloads: true,
         remove_failed_downloads: true,
@@ -384,9 +397,54 @@ async fn fake_client(ctx: &AppContext, items: Vec<DownloadClientItem>) -> (i32, 
         },
         items: Mutex::new(items),
         removed: Mutex::new(Vec::new()),
+        removed_paths: Mutex::new(Vec::new()),
     });
     pin_client(ctx, id, client.clone());
     (id, client)
+}
+
+/// Real-client finding: the queue showed the client's own output path
+/// (`/downloads/...` inside its container) and queue removal passed that
+/// path to the client for data deletion; upstream clients remap output
+/// paths to local paths in `GetItems`.
+#[tokio::test]
+async fn queue_shows_and_removes_by_the_remapped_local_path() {
+    let (ctx, _dir) = context().await;
+    seed_series(&ctx).await;
+    let local = tempfile::tempdir().unwrap();
+    let local_path = local.path().to_string_lossy().to_string();
+    sonarr_core::services::settings::RemotePathMappingService::new(&ctx)
+        .add(&sonarr_core::disk::RemotePathMapping {
+            host: "sab".into(),
+            remote_path: "/downloads".into(),
+            local_path: local_path.clone(),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let mut it = item(0, "SAB_P", "Series.Title.S01E01.720p.HDTV-GRP", 30);
+    it.output_path = Some("/downloads/tv/Series.Title.S01E01.720p.HDTV-GRP".into());
+    let (_, client) = fake_client_with(&ctx, vec![it], serde_json::json!({"host": "sab"})).await;
+
+    refresh_tracked_downloads(&ctx).await.unwrap();
+
+    let queue = QueueService::new(&ctx);
+    let entries = queue.tracked_queue();
+    assert_eq!(entries.len(), 1);
+    let expected = std::path::Path::new(&local_path)
+        .join("tv/Series.Title.S01E01.720p.HDTV-GRP")
+        .to_string_lossy()
+        .to_string();
+    assert_eq!(entries[0].output_path.as_deref(), Some(expected.as_str()));
+
+    queue
+        .remove(entries[0].id, RemoveOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        client.removed_paths.lock().unwrap().as_slice(),
+        [Some(expected)]
+    );
 }
 
 #[tokio::test]

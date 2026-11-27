@@ -1,0 +1,22 @@
+---
+source: crates/sonarr-core/tests/svc_extras_metadata.rs
+expression: roksbox
+---
+<video>
+  <title>Series Title - 1x1 - Episode 1</title>
+  <year>2020-01-01</year>
+  <genre>Drama / Comedy</genre>
+  <actors>Actor One - Hero , Actor Two - Villain</actors>
+  <description>Overview 1</description>
+  <length>45</length>
+  <mpaa>TV-14</mpaa>
+</video>
+<video>
+  <title>Series Title - 1x2 - Episode 2</title>
+  <year>2020-01-02</year>
+  <genre>Drama / Comedy</genre>
+  <actors>Actor One - Hero , Actor Two - Villain</actors>
+  <description>Overview 2</description>
+  <length>45</length>
+  <mpaa>TV-14</mpaa>
+</video>

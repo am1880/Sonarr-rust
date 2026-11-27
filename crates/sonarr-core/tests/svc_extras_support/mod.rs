@@ -237,7 +237,12 @@ impl Fixture {
     }
 
     /// Defines a metadata consumer in the `Metadata` table.
-    pub async fn add_consumer(&self, implementation: &str, enable: bool, settings: serde_json::Value) {
+    pub async fn add_consumer(
+        &self,
+        implementation: &str,
+        enable: bool,
+        settings: serde_json::Value,
+    ) {
         MetadataRepository::new(self.ctx.main_db().pool())
             .insert(&mut MetadataRow {
                 id: 0,

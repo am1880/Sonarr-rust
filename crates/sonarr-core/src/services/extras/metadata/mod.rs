@@ -685,9 +685,12 @@ async fn season_images(
     out
 }
 
+/// Cleans the series' rows and loads the remaining ones. Upstream loads
+/// them before cleaning, so a deleted file whose contents did not change
+/// is only rewritten on the next run; loading after makes it immediate.
 async fn prepare(env: &ExtrasEnv, series: &Series) -> ExtrasResult<Option<Vec<MetadataFile>>> {
-    let metadata_files = MetadataFile::by_series(&env.ctx, series.id).await?;
     clean(env, series).await?;
+    let metadata_files = MetadataFile::by_series(&env.ctx, series.id).await?;
     if !env.folder_exists(&series.path).await {
         tracing::info!("Series folder does not exist, skipping metadata creation");
         return Ok(None);

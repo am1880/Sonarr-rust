@@ -1,0 +1,40 @@
+---
+source: crates/sonarr-core/tests/svc_extras_metadata.rs
+expression: "read(&f, \"Season 1/Series Title - S01E01.nfo\").await"
+---
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<episodedetails>
+  <title>Episode 1</title>
+  <season>1</season>
+  <episode>1</episode>
+  <aired>2020-01-01</aired>
+  <plot>Overview 1</plot>
+  <uniqueid type="tvdb" default="true">1001</uniqueid>
+  <uniqueid type="sonarr">1</uniqueid>
+  <thumb />
+  <watched>false</watched>
+  <fileinfo>
+    <streamdetails>
+      <video>
+        <aspect>1.7777778</aspect>
+        <bitrate>2000000</bitrate>
+        <codec>x264</codec>
+        <framerate>23.976</framerate>
+        <height>720</height>
+        <scantype>Progressive</scantype>
+        <width>1280</width>
+        <duration>45.025</duration>
+        <durationinseconds>2702</durationinseconds>
+      </video>
+      <audio>
+        <bitrate>384000</bitrate>
+        <channels>6</channels>
+        <codec>AC3</codec>
+        <language>engfre</language>
+      </audio>
+      <subtitle>
+        <language>eng</language>
+      </subtitle>
+    </streamdetails>
+  </fileinfo>
+</episodedetails>

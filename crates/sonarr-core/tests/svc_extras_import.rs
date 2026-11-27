@@ -6,11 +6,11 @@ mod svc_extras_support;
 
 use std::path::PathBuf;
 
+use sonarr_core::models::Language;
 use sonarr_core::models::{EpisodeFile, LocalEpisode};
 use sonarr_core::services::extras::files::ExtraKind;
-use sonarr_core::services::extras::{self, others, subtitles, OtherExtraFile, SubtitleFile};
 use sonarr_core::services::extras::subtitles::get_suffix;
-use sonarr_core::models::Language;
+use sonarr_core::services::extras::{self, others, subtitles, OtherExtraFile, SubtitleFile};
 use svc_extras_support::{s, write, Fixture};
 
 struct Import {
@@ -62,8 +62,7 @@ async fn should_not_import_non_subtitle_file() {
     let t = setup().await;
     let env = t.f.env().await;
     let files = t.sources(&["Series.Title.S01E01.en.nfo"]);
-    let results =
-        subtitles::import_files(&env, &t.f.series, &t.local, &t.file, &files, true).await;
+    let results = subtitles::import_files(&env, &t.f.series, &t.local, &t.file, &files, true).await;
     assert!(results.is_empty());
 }
 
@@ -72,15 +71,24 @@ async fn should_import_matching_subtitle_file() {
     let cases = [
         ("Series Title - S01E01.srt", "Series Title - S01E01.srt"),
         ("Series.Title.S01E01.en.srt", "Series Title - S01E01.en.srt"),
-        ("Series.Title.S01E01.english.srt", "Series Title - S01E01.en.srt"),
-        ("Series-Title-S01E01-fr-cc.srt", "Series Title - S01E01.fr.cc.srt"),
+        (
+            "Series.Title.S01E01.english.srt",
+            "Series Title - S01E01.en.srt",
+        ),
+        (
+            "Series-Title-S01E01-fr-cc.srt",
+            "Series Title - S01E01.fr.cc.srt",
+        ),
         (
             "Series Title S01E01_en_sdh_forced.srt",
             "Series Title - S01E01.en.sdh.forced.srt",
         ),
         ("Series_Title_S01E01 en.srt", "Series Title - S01E01.en.srt"),
         ("Subs/S01E01.en.srt", "Series Title - S01E01.en.srt"),
-        ("Subs/Series.Title.S01E01/2_en.srt", "Series Title - S01E01.en.srt"),
+        (
+            "Subs/Series.Title.S01E01/2_en.srt",
+            "Series Title - S01E01.en.srt",
+        ),
     ];
     for (source, expected) in cases {
         let t = setup().await;
@@ -89,11 +97,17 @@ async fn should_import_matching_subtitle_file() {
         let results =
             subtitles::import_files(&env, &t.f.series, &t.local, &t.file, &files, true).await;
         assert_eq!(results.len(), 1, "{source}");
-        assert_eq!(results[0].relative_path, format!("Season 1/{expected}"), "{source}");
+        assert_eq!(
+            results[0].relative_path,
+            format!("Season 1/{expected}"),
+            "{source}"
+        );
         assert!(t.season_path(expected).exists(), "{source}");
         // Read-only import: the source stays.
         assert!(PathBuf::from(&files[0]).exists());
-        let rows = SubtitleFile::by_series(&t.f.ctx, t.f.series.id).await.unwrap();
+        let rows = SubtitleFile::by_series(&t.f.ctx, t.f.series.id)
+            .await
+            .unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].episode_file_id, t.file.id);
         assert_eq!(rows[0].season_number, 1);
@@ -110,8 +124,7 @@ async fn should_import_multiple_subtitle_files_per_language() {
         "Subs/Series_Title_S01E01_en_forced.srt",
         "Subs/Series.Title.S01E01/2_fr.srt",
     ]);
-    let results =
-        subtitles::import_files(&env, &t.f.series, &t.local, &t.file, &files, true).await;
+    let results = subtitles::import_files(&env, &t.f.series, &t.local, &t.file, &files, true).await;
     let paths: Vec<_> = results.iter().map(|r| r.relative_path.as_str()).collect();
     assert_eq!(
         paths,
@@ -137,8 +150,7 @@ async fn should_import_multiple_subtitle_files_per_language_with_tags() {
         "Series.Title.S01E01.en.forced.sdh.srt",
         "Series.Title.S01E01.en.forced.default.srt",
     ]);
-    let results =
-        subtitles::import_files(&env, &t.f.series, &t.local, &t.file, &files, true).await;
+    let results = subtitles::import_files(&env, &t.f.series, &t.local, &t.file, &files, true).await;
     let paths: Vec<_> = results.iter().map(|r| r.relative_path.as_str()).collect();
     assert_eq!(
         paths,
@@ -159,7 +171,10 @@ async fn should_import_unmatching_subtitle_file_if_only_episode() {
     ] {
         let t = setup().await;
         let env = t.f.env().await;
-        write(&t.episode_folder.join("Series.Title.S01E01.sample.mkv"), "x");
+        write(
+            &t.episode_folder.join("Series.Title.S01E01.sample.mkv"),
+            "x",
+        );
         let files = t.sources(&[source]);
         let results =
             subtitles::import_files(&env, &t.f.series, &t.local, &t.file, &files, true).await;
@@ -184,7 +199,10 @@ async fn should_not_import_unmatching_subtitle_file_if_multiple_episodes() {
 #[test]
 fn subtitle_suffixes_as_upstream() {
     let tags = vec!["forced".to_string(), "sdh".to_string()];
-    assert_eq!(get_suffix(Language::ENGLISH, 1, &tags, false, None), ".en.forced.sdh");
+    assert_eq!(
+        get_suffix(Language::ENGLISH, 1, &tags, false, None),
+        ".en.forced.sdh"
+    );
     assert_eq!(get_suffix(Language::ENGLISH, 2, &[], true, None), ".2.en");
     assert_eq!(
         get_suffix(Language::FRENCH, 3, &[], true, Some("Commentary")),
@@ -213,7 +231,11 @@ async fn should_import_matching_file() {
         let results =
             others::import_files(&env, &t.f.series, &t.local, &t.file, &files, true).await;
         assert_eq!(results.len(), 1, "{source}");
-        assert_eq!(results[0].relative_path, format!("Season 1/{expected}"), "{source}");
+        assert_eq!(
+            results[0].relative_path,
+            format!("Season 1/{expected}"),
+            "{source}"
+        );
         assert!(t.season_path(expected).exists());
     }
 }
@@ -231,8 +253,12 @@ async fn should_not_import_multiple_nfo_files() {
 
 async fn rows(t: &Import) -> (Vec<SubtitleFile>, Vec<OtherExtraFile>) {
     (
-        SubtitleFile::by_series(&t.f.ctx, t.f.series.id).await.unwrap(),
-        OtherExtraFile::by_series(&t.f.ctx, t.f.series.id).await.unwrap(),
+        SubtitleFile::by_series(&t.f.ctx, t.f.series.id)
+            .await
+            .unwrap(),
+        OtherExtraFile::by_series(&t.f.ctx, t.f.series.id)
+            .await
+            .unwrap(),
     )
 }
 
@@ -276,7 +302,10 @@ async fn should_pass_subtitles_and_others_to_their_services() {
         ]
     );
     assert_eq!(others.len(), 1);
-    assert_eq!(others[0].relative_path, "Season 1/Series Title - S01E01.nfo");
+    assert_eq!(
+        others[0].relative_path,
+        "Season 1/Series Title - S01E01.nfo"
+    );
     assert_eq!(others[0].extension, ".nfo");
 }
 
@@ -296,7 +325,10 @@ async fn should_search_subfolders_only_when_importing_from_job_folder() {
     extras::import_episode(&t.f.ctx, &t.local, &t.file, true).await;
     let subs = rows(&t).await.0;
     assert_eq!(subs.len(), 1);
-    assert_eq!(subs[0].relative_path, "Season 1/Series Title - S01E01.en.srt");
+    assert_eq!(
+        subs[0].relative_path,
+        "Season 1/Series Title - S01E01.en.srt"
+    );
 }
 
 #[tokio::test]

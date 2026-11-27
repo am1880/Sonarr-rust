@@ -681,3 +681,39 @@ async fn mark_item_as_imported_is_not_supported_before_v4() {
     let item = DownloadClientItem::default();
     assert!(f.subject().mark_item_as_imported(&item).await.is_err());
 }
+
+/// Real-client finding (Transmission 4.0 in Docker): a wrong URL base makes
+/// Transmission answer `301 -> /transmission/web/`; upstream reports the
+/// redirect, not an authentication failure.
+#[tokio::test]
+async fn wrong_url_base_reports_the_redirect() {
+    use wiremock::matchers::path;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+    let server = MockServer::start().await;
+    Mock::given(path("/bad/rpc"))
+        .respond_with(ResponseTemplate::new(301).insert_header("Location", "/transmission/web/"))
+        .mount(&server)
+        .await;
+    Mock::given(path("/transmission/web/"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("<html></html>"))
+        .mount(&server)
+        .await;
+    let settings = sonarr_download::transmission::TransmissionSettings {
+        host: "127.0.0.1".to_string(),
+        port: server.address().port(),
+        url_base: Some("/bad/".to_string()),
+        ..Default::default()
+    };
+    let failures = sonarr_download::transmission::Transmission::new(settings)
+        .unwrap()
+        .validate()
+        .await;
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert_ne!(failures[0].message, "Authentication Failure");
+    assert!(
+        failures[0]
+            .message
+            .contains("Remote site redirected to /transmission/web/"),
+        "{failures:?}"
+    );
+}

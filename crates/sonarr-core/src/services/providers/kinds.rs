@@ -731,7 +731,7 @@ impl ProviderKind for NotificationKind {
 }
 
 // ---------------------------------------------------------------------------
-// Import lists (definitions only)
+// Import lists (implementations in `services::import_lists`)
 // ---------------------------------------------------------------------------
 
 /// Marker for import lists.
@@ -835,12 +835,50 @@ impl ProviderKind for ImportListKind {
         catalog::import_list_implementations()
     }
 
-    fn schema(_implementation: &str) -> Vec<ProviderField> {
-        Vec::new()
+    fn schema(implementation: &str) -> Vec<ProviderField> {
+        crate::services::import_lists::provider::find(implementation)
+            .map(|d| (d.fields)())
+            .unwrap_or_default()
     }
 
-    fn default_settings(_implementation: &str) -> Option<Value> {
-        None
+    fn default_settings(implementation: &str) -> Option<Value> {
+        crate::services::import_lists::provider::find(implementation)
+            .map(|d| (d.default_settings)())
+    }
+
+    /// Upstream `ImportListBase.DefaultDefinitions`: a fresh
+    /// `ImportListDefinition` (C# defaults) with automatic add on when the
+    /// default settings are valid.
+    fn default_definition(info: &ImplementationInfo) -> ProviderDefinition<ImportListExtra> {
+        let mut d = ProviderDefinition {
+            id: 0,
+            name: String::new(),
+            implementation: info.implementation.clone(),
+            config_contract: info.config_contract.clone(),
+            settings: Self::default_settings(&info.implementation).unwrap_or(json!({})),
+            tags: BTreeSet::new(),
+            extra: ImportListExtra {
+                enable_automatic_add: false,
+                search_for_missing_episodes: false,
+                root_folder_path: String::new(),
+                should_monitor: 0,
+                monitor_new_items: 0,
+                quality_profile_id: 0,
+                series_type: 0,
+                season_folder: false,
+                ..ImportListExtra::default()
+            },
+        };
+        d.extra.enable_automatic_add =
+            crate::services::import_lists::factory::validate_settings(&d).is_empty();
+        d
+    }
+
+    async fn validate_settings(
+        _env: &ProviderEnvironment,
+        d: &ProviderDefinition<ImportListExtra>,
+    ) -> Vec<ProviderFailure> {
+        crate::services::import_lists::factory::validate_settings(d)
     }
 
     async fn record_test_result(
@@ -857,16 +895,25 @@ impl ProviderKind for ImportListKind {
     }
 
     async fn test(
-        _env: &ProviderEnvironment,
+        env: &ProviderEnvironment,
         d: &ProviderDefinition<ImportListExtra>,
     ) -> ProviderResult<Vec<ProviderFailure>> {
-        Ok(vec![ProviderFailure::error(
-            "",
-            format!(
-                "Import list '{}' cannot be tested: {} is not supported yet",
-                d.name, d.implementation
-            ),
-        )])
+        let (_, list) = crate::services::import_lists::factory::instance(&env.ctx, d).await?;
+        Ok(list.test().await)
+    }
+
+    async fn request_action(
+        env: &ProviderEnvironment,
+        d: &ProviderDefinition<ImportListExtra>,
+        action: &str,
+        query: &[(String, String)],
+    ) -> ProviderResult<Option<Value>> {
+        let (_, list) = crate::services::import_lists::factory::instance(&env.ctx, d).await?;
+        let query: std::collections::HashMap<String, String> = query.iter().cloned().collect();
+        list.request_action(action, &query)
+            .await
+            .map(Some)
+            .map_err(crate::services::import_lists::factory::list_error)
     }
 
     async fn on_deleted(env: &ProviderEnvironment, id: i32) -> ProviderResult<()> {

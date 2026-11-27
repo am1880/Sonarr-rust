@@ -165,8 +165,9 @@ pub fn tags_match(provider_tags: &BTreeSet<i32>, tags: &BTreeSet<i32>) -> bool {
 /// `MetadataFactory.InitializeProviders`).
 ///
 /// Unlike upstream, definitions of implementations we do not know are not
-/// deleted (`RemoveMissingImplementations`): import lists, for one, have no
-/// implementations yet and must survive.
+/// deleted (`RemoveMissingImplementations`): not every upstream
+/// implementation is ported (e.g. the AniList and Plex RSS import lists),
+/// and their definitions must survive.
 pub async fn on_startup(ctx: &AppContext) -> ProviderResult<()> {
     let _ = status::runtime_start(ctx);
     MetadataService::new(ctx).initialize_defaults().await?;

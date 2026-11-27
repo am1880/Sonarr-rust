@@ -106,7 +106,7 @@ async fn schema_lists_every_implementation_with_fields() {
             NotificationService::new(&ctx).implementations().len(),
         ),
         ("metadata", 4),
-        ("importlist", 0),
+        ("importlist", 9),
     ] {
         let (status, schema) =
             call(&app, Method::GET, &format!("/api/v3/{kind}/schema"), None).await;

@@ -379,7 +379,16 @@ impl ProviderApi for ImportListApi {
             series_type: enum_or(e.series_type, SeriesTypes::from_i32, SeriesTypes::Standard),
             language,
             season_folder: e.season_folder,
-            list_type: enum_or(list_type, ImportListType::from_i32, ImportListType::Program),
+            // v4's `ImportListType` has no `Tmdb` member: 4 is Other, 5
+            // Advanced (the generated enum follows a newer schema).
+            list_type: match list_type {
+                1 => ImportListType::Plex,
+                2 => ImportListType::Trakt,
+                3 => ImportListType::Simkl,
+                4 => ImportListType::Other,
+                5 => ImportListType::Advanced,
+                _ => ImportListType::Program,
+            },
             list_order: list_type,
             min_refresh_interval: TimeSpan(refresh),
             tag_existing: enum_or(

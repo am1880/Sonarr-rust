@@ -10,7 +10,10 @@ use sqlx::SqlitePool;
 
 use super::error::{EpisodeError, EpisodeResult};
 use super::lookups;
-use super::mapping::{episode_file_from_row, episode_from_row, episode_to_row, series_from_row};
+use super::mapping::{
+    episode_file_from_row, episode_from_owned_row, episode_from_row, episode_to_row,
+    series_from_row,
+};
 use crate::app::AppContext;
 use crate::ids::{EpisodeFileId, EpisodeId, SeriesId};
 use crate::models::{Episode, EpisodeFile, QualityProfile, Series};
@@ -81,7 +84,7 @@ impl EpisodeService {
     }
 
     fn map(rows: Vec<sonarr_db::repositories::media::EpisodeRow>) -> Vec<Episode> {
-        rows.iter().map(episode_from_row).collect()
+        rows.into_iter().map(episode_from_owned_row).collect()
     }
 
     /// `GetEpisode(id)`: `NotFound` when missing.

@@ -56,7 +56,7 @@ pub fn install_hooks(state: &AppState) {
                 let rc = resource::ResourceContext {
                     url_base,
                     statistics: std::iter::once((series.id, statistics)).collect(),
-                    alternate_titles: svc.alternate_titles().await.ok()?,
+                    alternate_titles: svc.alternate_titles_for(&[series.tvdb_id]).await.ok()?,
                     root_folders: RootFolderService::new(&ctx)
                         .all()
                         .await

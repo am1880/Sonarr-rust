@@ -200,7 +200,8 @@ pub fn season_resource(s: &core::Season, include_images: bool) -> api::SeasonRes
     api::SeasonResource {
         season_number: s.season_number,
         monitored: s.monitored,
-        title: s.title.clone(),
+        // v4's `SeasonResource` has no `title`.
+        title: None,
         statistics: None,
         images: include_images.then(|| s.images.iter().map(media_cover).collect()),
     }
@@ -241,6 +242,14 @@ pub fn percent_of_episodes(episode_file_count: i32, episode_count: i32) -> f64 {
 /// `previousAiring`, `profileName`, `rootFolderPath` and `remotePoster` are
 /// filled in by the controller. `language` is omitted: the core model has no
 /// `Series.Language` yet.
+///
+/// The shape is upstream v4's (what the v4 web UI and third-party tools
+/// receive everywhere a series is embedded: series, calendar, wanted,
+/// history, queue): the generated DTO follows develop's openapi, so the
+/// develop-only members (`seasonType`, `seasonTypes`, `translations`,
+/// `pendingPath`, `originalTitle`, `cleanOriginalTitle`, `seasons[].title`)
+/// are left out. `series_from_resource` merges onto the stored series, so
+/// their stored values survive a PUT.
 pub fn series_resource(s: &core::Series, include_season_images: bool) -> api::SeriesResource {
     let status = series_status_to_api(s.status);
     api::SeriesResource {
@@ -260,23 +269,18 @@ pub fn series_resource(s: &core::Series, include_season_images: bool) -> api::Se
         language: None,
         original_language: Some(language(&s.original_language)),
         remote_poster: None,
-        season_type: s.season_type.clone(),
+        season_type: None,
         seasons: Some(
             s.seasons
                 .iter()
                 .map(|season| season_resource(season, include_season_images))
                 .collect(),
         ),
-        season_types: Some(s.season_types.iter().map(season_type_resource).collect()),
-        translations: Some(
-            s.translations
-                .iter()
-                .map(series_translation_resource)
-                .collect(),
-        ),
+        season_types: None,
+        translations: None,
         year: s.year,
         path: Some(s.path.clone()),
-        pending_path: s.pending_path.clone(),
+        pending_path: None,
         quality_profile_id: s.quality_profile_id.get(),
         season_folder: s.season_folder,
         monitored: s.monitored,
@@ -291,8 +295,8 @@ pub fn series_resource(s: &core::Series, include_season_images: bool) -> api::Se
         last_aired: s.last_aired,
         series_type: series_type_to_api(s.series_type),
         clean_title: Some(s.clean_title.clone()),
-        original_title: s.original_title.clone(),
-        clean_original_title: s.clean_original_title.clone(),
+        original_title: None,
+        clean_original_title: None,
         imdb_id: s.imdb_id.clone(),
         title_slug: Some(s.title_slug.clone()),
         root_folder_path: None,
@@ -564,6 +568,11 @@ pub fn format_runtime(d: std::time::Duration) -> String {
 // ---- Quality profiles / definitions ---------------------------------------------
 
 /// `QualityProfileQualityItem` → resource.
+///
+/// v4's `QualityProfileQualityItemResource` has no size members (sizes
+/// live on the quality definitions there), so the develop-only
+/// `minSize` / `maxSize` / `preferredSize` are not sent; the quality
+/// profile controller keeps the stored values when a PUT omits them.
 pub fn quality_profile_item_resource(
     i: &core::QualityProfileQualityItem,
 ) -> api::QualityProfileQualityItemResource {
@@ -573,9 +582,9 @@ pub fn quality_profile_item_resource(
         quality: i.quality.as_ref().map(quality_resource),
         items: Some(i.items.iter().map(quality_profile_item_resource).collect()),
         allowed: i.allowed,
-        min_size: i.min_size,
-        max_size: i.max_size,
-        preferred_size: i.preferred_size,
+        min_size: None,
+        max_size: None,
+        preferred_size: None,
     }
 }
 

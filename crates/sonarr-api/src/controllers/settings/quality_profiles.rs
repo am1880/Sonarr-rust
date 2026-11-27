@@ -1,14 +1,14 @@
 //! `Profiles/Quality/QualityProfileController.cs` (+ `QualityCutoffValidator`,
 //! `QualityItemsValidator`) and `QualityProfileSchemaController.cs`.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use axum::extract::State;
 use axum::response::Response;
 use axum::routing::get;
 use axum::Router;
 use sonarr_core::ids::{CustomFormatId, QualityProfileId};
-use sonarr_core::models::QualityProfile;
+use sonarr_core::models::{QualityProfile, QualityProfileQualityItem};
 use sonarr_core::services::settings::{CustomFormatService, QualityProfileService};
 use sonarr_core::Quality;
 
@@ -247,6 +247,42 @@ async fn validate(
     Ok(())
 }
 
+/// Sizes of an item: `(min, max, preferred)`.
+type Sizes = (Option<f64>, Option<f64>, Option<f64>);
+
+/// Item sizes keyed by `(group id, quality id)`.
+fn collect_sizes(items: &[QualityProfileQualityItem], out: &mut HashMap<(i32, i32), Sizes>) {
+    for i in items {
+        let key = (i.id, i.quality.map_or(0, |q| q.id));
+        out.insert(key, (i.min_size, i.max_size, i.preferred_size));
+        collect_sizes(&i.items, out);
+    }
+}
+
+fn apply_sizes(items: &mut [QualityProfileQualityItem], sizes: &HashMap<(i32, i32), Sizes>) {
+    for i in items {
+        if i.min_size.is_none() && i.max_size.is_none() && i.preferred_size.is_none() {
+            let key = (i.id, i.quality.map_or(0, |q| q.id));
+            if let Some((min, max, preferred)) = sizes.get(&key) {
+                i.min_size = *min;
+                i.max_size = *max;
+                i.preferred_size = *preferred;
+            }
+        }
+        apply_sizes(&mut i.items, sizes);
+    }
+}
+
+/// The resource leaves out the per-item sizes (v4 has none), so a PUT or
+/// POST from a v4 client carries none either: keep the sizes of
+/// `reference` (the stored profile, or the default profile for a new one)
+/// for items that come without any.
+fn keep_sizes(model: &mut QualityProfile, reference: &QualityProfile) {
+    let mut sizes = HashMap::new();
+    collect_sizes(&reference.items, &mut sizes);
+    apply_sizes(&mut model.items, &sizes);
+}
+
 async fn create(
     State(state): State<AppState>,
     ApiJsonBody(r): ApiJsonBody<QualityProfileResource>,
@@ -254,11 +290,14 @@ async fn create(
     let mut v = Validation::new();
     validate(&state, &r, &mut v).await?;
     v.finish()?;
-    let model = quality_profile_from_resource(&r)?;
-    let saved = QualityProfileService::new(state.core()?)
-        .add(&model)
+    let mut model = quality_profile_from_resource(&r)?;
+    let service = QualityProfileService::new(state.core()?);
+    let reference = service
+        .default_profile("", None, &[])
         .await
         .map_err(service_error)?;
+    keep_sizes(&mut model, &reference);
+    let saved = service.add(&model).await.map_err(service_error)?;
     let id = saved.id.get();
     Ok(created(
         "qualityprofile",
@@ -277,11 +316,14 @@ async fn update(
     validate(&state, &r, &mut v).await?;
     v.finish()?;
     validate_id(id)?;
-    let model = quality_profile_from_resource(&r)?;
-    QualityProfileService::new(state.core()?)
-        .update(&model)
+    let mut model = quality_profile_from_resource(&r)?;
+    let service = QualityProfileService::new(state.core()?);
+    let stored = service
+        .get(QualityProfileId::new(id))
         .await
-        .map_err(service_error)?;
+        .map_err(get_error)?;
+    keep_sizes(&mut model, &stored);
+    service.update(&model).await.map_err(service_error)?;
     Ok(accepted(
         "qualityprofile",
         r.id,

@@ -201,7 +201,40 @@ pub fn is_false(v: &bool) -> bool {
 
 /// Formats a UTC timestamp as upstream does: `yyyy-MM-ddTHH:mm:ssZ`.
 pub fn format_utc(value: &DateTime<Utc>) -> String {
-    value.format("%Y-%m-%dT%H:%M:%SZ").to_string()
+    let mut buf = [0u8; 20];
+    match utc_bytes(value, &mut buf) {
+        Some(s) => s.to_owned(),
+        None => value.format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+    }
+}
+
+/// `yyyy-MM-ddTHH:mm:ssZ` written into `buf` without going through
+/// chrono's format-string machinery (it is on the hot path of every
+/// serialised resource); `None` outside years 0–9999.
+fn utc_bytes<'a>(value: &DateTime<Utc>, buf: &'a mut [u8; 20]) -> Option<&'a str> {
+    use chrono::{Datelike, Timelike};
+    let year = u32::try_from(value.year()).ok().filter(|y| *y <= 9999)?;
+    let two = |n: u32| [b'0' + (n / 10 % 10) as u8, b'0' + (n % 10) as u8];
+    let [y1, y2] = two(year / 100);
+    let [y3, y4] = two(year);
+    let [mo1, mo2] = two(value.month());
+    let [d1, d2] = two(value.day());
+    let [h1, h2] = two(value.hour());
+    let [mi1, mi2] = two(value.minute());
+    let [s1, s2] = two(value.second());
+    *buf = [
+        y1, y2, y3, y4, b'-', mo1, mo2, b'-', d1, d2, b'T', h1, h2, b':', mi1, mi2, b':', s1, s2,
+        b'Z',
+    ];
+    std::str::from_utf8(buf).ok()
+}
+
+fn serialize_utc<S: Serializer>(value: &DateTime<Utc>, serializer: S) -> Result<S::Ok, S::Error> {
+    let mut buf = [0u8; 20];
+    match utc_bytes(value, &mut buf) {
+        Some(s) => serializer.serialize_str(s),
+        None => serializer.serialize_str(&format_utc(value)),
+    }
 }
 
 /// Parses a timestamp the way `DateTime.Parse(..).ToUniversalTime()` is
@@ -239,7 +272,7 @@ pub mod utc {
         value: &DateTime<Utc>,
         serializer: S,
     ) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&format_utc(value))
+        serialize_utc(value, serializer)
     }
 
     pub fn deserialize<'de, D: Deserializer<'de>>(
@@ -260,7 +293,7 @@ pub mod utc_opt {
         serializer: S,
     ) -> Result<S::Ok, S::Error> {
         match value {
-            Some(v) => serializer.serialize_str(&format_utc(v)),
+            Some(v) => serialize_utc(v, serializer),
             None => serializer.serialize_none(),
         }
     }
@@ -349,12 +382,17 @@ impl<T> ApiJson<T> {
 
 impl<T: Serialize> IntoResponse for ApiJson<T> {
     fn into_response(self) -> Response {
-        let bytes = if self.indented {
-            serde_json::to_vec_pretty(&self.body)
+        // Start with room for a typical list so large bodies do not grow
+        // through many small reallocations.
+        let mut bytes = Vec::with_capacity(16 * 1024);
+        let written = if self.indented {
+            self.body
+                .serialize(&mut serde_json::Serializer::pretty(&mut bytes))
         } else {
-            serde_json::to_vec(&self.body)
+            self.body
+                .serialize(&mut serde_json::Serializer::new(&mut bytes))
         };
-        match bytes {
+        match written.map(|()| bytes) {
             Ok(bytes) => {
                 let mut res = (self.status, bytes).into_response();
                 res.headers_mut().insert(
@@ -414,6 +452,24 @@ mod tests {
         #[serde(with = "utc_opt", skip_serializing_if = "Option::is_none")]
         maybe: Option<DateTime<Utc>>,
         span: TimeSpan,
+    }
+
+    #[test]
+    fn fast_utc_format_matches_chrono() {
+        for (y, mo, d, h, mi, s) in [
+            (2024, 3, 9, 7, 5, 1),
+            (1, 1, 1, 0, 0, 0),
+            (9999, 12, 31, 23, 59, 59),
+            (1999, 10, 20, 10, 9, 8),
+        ] {
+            let at = Utc.with_ymd_and_hms(y, mo, d, h, mi, s).unwrap();
+            assert_eq!(format_utc(&at), at.format("%Y-%m-%dT%H:%M:%SZ").to_string());
+        }
+        let far = Utc.with_ymd_and_hms(12000, 1, 2, 3, 4, 5).unwrap();
+        assert_eq!(
+            format_utc(&far),
+            far.format("%Y-%m-%dT%H:%M:%SZ").to_string()
+        );
     }
 
     #[test]

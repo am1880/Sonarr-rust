@@ -192,6 +192,13 @@ fn cutoff_clause(qualities_below_cutoff: &[QualitiesBelowCutoff]) -> Option<Stri
     }
 }
 
+/// `records` (fetched by id, in any order) in the order of `ids`.
+fn in_id_order<R>(ids: &[i32], records: Vec<R>, id: impl Fn(&R) -> i32) -> Vec<R> {
+    let mut by_id: std::collections::HashMap<i32, R> =
+        records.into_iter().map(|r| (id(&r), r)).collect();
+    ids.iter().filter_map(|i| by_id.remove(i)).collect()
+}
+
 impl EpisodeRepository {
     fn single(mut rows: Vec<EpisodeRow>, what: &str) -> DbResult<Option<EpisodeRow>> {
         match rows.len() {
@@ -383,16 +390,12 @@ impl EpisodeRepository {
             parts.push("\"Episodes\".\"Monitored\" = 1".to_owned());
             parts.push("\"Series\".\"Monitored\" = 1".to_owned());
         }
-        let sql = Self::select_sql(&format!(
+        let rest = format!(
             "JOIN \"Series\" ON \"Episodes\".\"SeriesId\" = \"Series\".\"Id\" {}",
             where_clause(&parts)
-        ));
-        self.fetch(
-            sqlx::query(&sql)
-                .bind(DbDateTime(start))
-                .bind(DbDateTime(end)),
-        )
-        .await
+        );
+        self.fetch_bulk(&rest, |q| q.bind(DbDateTime(start)).bind(DbDateTime(end)))
+            .await
     }
 
     /// `EpisodesWithoutFiles` (wanted/missing): episodes with no file that
@@ -421,14 +424,31 @@ impl EpisodeRepository {
 
         let tables = sort_tables();
         let order = resolve_sort(spec, "Episodes", &tables[..2])?;
-        let sql = format!(
-            "SELECT {} {from} ORDER BY {} {}",
-            joined_select(false),
+        // The page's ids first, then their rows: sorting only the ids keeps
+        // SQLite from carrying every matching joined row (series overview,
+        // images, seasons, ...) through the ORDER BY.
+        let ids_sql = format!(
+            "SELECT \"Episodes\".\"Id\" {from} ORDER BY {} {}",
             order.clause,
             spec.limit_offset()
         );
+        let count_sql = format!("SELECT COUNT(DISTINCT \"Episodes\".\"Id\") {from}");
+        let (ids, total) = tokio::try_join!(
+            sqlx::query_scalar::<_, i32>(&ids_sql)
+                .bind(now_text.clone())
+                .fetch_all(&self.pool),
+            sqlx::query_scalar::<_, i64>(&count_sql)
+                .bind(now_text.clone())
+                .fetch_one(&self.pool),
+        )?;
+
+        let sql = format!(
+            "SELECT {} FROM \"Episodes\" JOIN \"Series\" ON \"Episodes\".\"SeriesId\" = \"Series\".\"Id\" \
+             WHERE \"Episodes\".\"Id\" IN (SELECT value FROM json_each(?))",
+            joined_select(false)
+        );
         let rows = sqlx::query(&sql)
-            .bind(now_text.clone())
+            .bind(id_array(&ids))
             .fetch_all(&self.pool)
             .await?;
         let records = rows
@@ -440,12 +460,7 @@ impl EpisodeRepository {
                 })
             })
             .collect::<DbResult<Vec<_>>>()?;
-
-        let count_sql = format!("SELECT COUNT(DISTINCT \"Episodes\".\"Id\") {from}");
-        let total: i64 = sqlx::query_scalar(&count_sql)
-            .bind(now_text)
-            .fetch_one(&self.pool)
-            .await?;
+        let records = in_id_order(&ids, records, |r| r.episode.id);
         Ok(spec.page_of(order.key, records, total))
     }
 
@@ -521,12 +536,28 @@ impl EpisodeRepository {
             (order.clause, order.key)
         };
 
-        let sql = format!(
-            "SELECT {} {from} ORDER BY {order_clause} {}",
-            joined_select(true),
+        // Ids of the page first, then their rows (see `episodes_without_files`).
+        let ids_sql = format!(
+            "SELECT \"Episodes\".\"Id\" {from} ORDER BY {order_clause} {}",
             spec.limit_offset()
         );
-        let rows = sqlx::query(&sql).fetch_all(&self.pool).await?;
+        let count_sql =
+            format!("SELECT COUNT(*) FROM (SELECT \"Episodes\".\"Id\" {from}) AS \"Inner\"");
+        let (ids, total) = tokio::try_join!(
+            sqlx::query_scalar::<_, i32>(&ids_sql).fetch_all(&self.pool),
+            sqlx::query_scalar::<_, i64>(&count_sql).fetch_one(&self.pool),
+        )?;
+
+        let sql = format!(
+            "SELECT {} FROM \"Episodes\" JOIN \"Series\" ON \"Episodes\".\"SeriesId\" = \"Series\".\"Id\" \
+             LEFT JOIN \"EpisodeFiles\" ON \"Episodes\".\"EpisodeFileId\" = \"EpisodeFiles\".\"Id\" \
+             WHERE \"Episodes\".\"Id\" IN (SELECT value FROM json_each(?))",
+            joined_select(true)
+        );
+        let rows = sqlx::query(&sql)
+            .bind(id_array(&ids))
+            .fetch_all(&self.pool)
+            .await?;
         let records = rows
             .iter()
             .map(|r| {
@@ -537,12 +568,7 @@ impl EpisodeRepository {
                 })
             })
             .collect::<DbResult<Vec<_>>>()?;
-
-        let count_sql = format!(
-            "SELECT COUNT(*) FROM (SELECT {} {from}) AS \"Inner\"",
-            select_list::<EpisodeRow>(None)
-        );
-        let total: i64 = sqlx::query_scalar(&count_sql).fetch_one(&self.pool).await?;
+        let records = in_id_order(&ids, records, |r| r.episode.id);
         Ok(spec.page_of(sort_key, records, total))
     }
 

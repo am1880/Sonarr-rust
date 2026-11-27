@@ -37,9 +37,11 @@ RUN yarn build --env production \
 FROM --platform=$BUILDPLATFORM rust:${RUST_VERSION}-slim-trixie AS build
 
 ARG TARGETARCH
-# Reported by /api/v3/system/status when it is a dotted number (e.g.
-# 4.0.12.2823); anything else (e.g. "dev") reports the built-in default.
-ARG VERSION=dev
+# The version reported by /api/v3/system/status and written to package_info:
+# VERSION when it is a dotted number (e.g. 4.0.20.15), else
+# <workspace version>.<BUILD_NUMBER> (e.g. 4.0.20.0; see crates/sonarr/build.rs).
+ARG VERSION=
+ARG BUILD_NUMBER=0
 ARG ZIG_VERSION=0.15.2
 ARG CARGO_ZIGBUILD_VERSION=0.23.4
 
@@ -65,15 +67,23 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
       arm64) triple=aarch64-unknown-linux-musl ;; \
       *) echo "unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
     esac; \
-    SONARR_VERSION="${VERSION}" cargo zigbuild --release --locked -p sonarr --target "${triple}"; \
-    install -D -m 0755 "target/${triple}/release/sonarr" /out/sonarr
+    SONARR_VERSION="${VERSION}" SONARR_BUILD_NUMBER="${BUILD_NUMBER}" \
+      cargo zigbuild --release --locked -p sonarr --target "${triple}"; \
+    install -D -m 0755 "target/${triple}/release/sonarr" /out/sonarr; \
+    version="${VERSION}"; \
+    case "${version}" in \
+      [0-9]*.[0-9]*) ;; \
+      *) version="$(sed -n 's/^version = "\([0-9.]*\)"$/\1/p' Cargo.toml | head -n 1).${BUILD_NUMBER}" ;; \
+    esac; \
+    printf 'PackageVersion=%s\nPackageAuthor=[am1880](https://github.com/am1880/sonarr)\nUpdateMethod=Docker\nBranch=main\n' "${version}" \
+      > /out/package_info
 
 # ---------------------------------------------------------------------------
 # Runtime
 # ---------------------------------------------------------------------------
 FROM alpine:${ALPINE_VERSION}
 
-ARG VERSION=dev
+ARG VERSION=
 ARG REVISION=unknown
 ARG BUILD_DATE
 
@@ -102,13 +112,14 @@ COPY --chmod=0755 docker/healthcheck.sh /usr/local/bin/docker-healthcheck
 
 # package_info tells Sonarr it is managed by Docker, so built-in updates stay off
 # (upstream's DeploymentInfoProvider reads this file next to the bin folder).
-RUN ln -s /app/sonarr/bin/sonarr /usr/local/bin/sonarr \
- && printf 'PackageVersion=%s\nPackageAuthor=[am1880](https://github.com/am1880/sonarr)\nUpdateMethod=Docker\nBranch=main\n' "${VERSION}" \
-      > /app/sonarr/package_info
+COPY --from=build /out/package_info /app/sonarr/package_info
+RUN ln -s /app/sonarr/bin/sonarr /usr/local/bin/sonarr
 
 ENV TZ=Etc/UTC
 
-EXPOSE 8989
+# 8989: HTTP; 9898: HTTPS (default SslPort, only with EnableSsl and a
+# certificate under /config, e.g. SslCertPath=/config/sonarr.pfx).
+EXPOSE 8989 9898
 VOLUME /config
 WORKDIR /config
 

@@ -43,6 +43,16 @@ pub enum IndexerError {
     #[error("unsupported: {0}")]
     Unsupported(String),
 
+    /// The release file no longer exists (HTTP 404 / 410 when downloading
+    /// it; upstream `ReleaseUnavailableException`).
+    #[error("{0}")]
+    ReleaseUnavailable(String),
+
+    /// The downloaded file is not a valid torrent / NZB (upstream's
+    /// "Invalid torrent file" / `InvalidNzbException` "Invalid NZB: ...").
+    #[error("{0}")]
+    InvalidRelease(String),
+
     /// Any other failure (upstream `IndexerException`, e.g. an
     /// indexer-reported API error).
     #[error("{0}")]

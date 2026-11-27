@@ -9,7 +9,7 @@
 //! [`IndexerError::RequestLimitReached`]).
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use tokio::time::Instant;
@@ -18,6 +18,7 @@ use chrono::{DateTime, Utc};
 use reqwest::header::{ACCEPT, CONTENT_TYPE, COOKIE, RETRY_AFTER};
 
 use super::definition::IndexerDefinition;
+use super::download::{DownloadRetry, ReleaseDownload};
 use super::redact::redact;
 use super::request::{HttpMethod, IndexerRequest, IndexerResponse, RequestChain};
 use crate::{DownloadProtocol, IndexerError, ReleaseInfo};
@@ -189,6 +190,9 @@ pub struct HttpIndexerBase {
     rate_limit: Mutex<Duration>,
     rate_limits: Arc<RateLimitService>,
     last_rss_release: Mutex<Option<ReleaseInfo>>,
+    /// Release downloads handle redirects themselves (magnet detection).
+    download_client: OnceLock<reqwest::Client>,
+    download_retry: Mutex<DownloadRetry>,
 }
 
 impl HttpIndexerBase {
@@ -206,7 +210,38 @@ impl HttpIndexerBase {
             rate_limit: Mutex::new(DEFAULT_RATE_LIMIT),
             rate_limits: Arc::new(RateLimitService::new()),
             last_rss_release: Mutex::new(None),
+            download_client: OnceLock::new(),
+            download_retry: Mutex::new(DownloadRetry::default()),
         }
+    }
+
+    /// Retry timing of [`HttpIndexerBase::download`] (tests shorten it).
+    pub fn set_download_retry(&self, retry: DownloadRetry) {
+        if let Ok(mut r) = self.download_retry.lock() {
+            *r = retry;
+        }
+    }
+
+    /// Fetches a release file (upstream: the download client executing
+    /// `GetDownloadRequest(link)`); see [`super::download`]. Not rate
+    /// limited here: upstream's `DownloadService` spaces grabs per host,
+    /// which is core's job.
+    pub async fn download(
+        &self,
+        request: &IndexerRequest,
+    ) -> Result<ReleaseDownload, IndexerError> {
+        let client = match self.download_client.get() {
+            Some(client) => client,
+            None => {
+                let built = super::client_builder()
+                    .redirect(reqwest::redirect::Policy::none())
+                    .build()
+                    .map_err(|e| IndexerError::Http(e.without_url()))?;
+                self.download_client.get_or_init(|| built)
+            }
+        };
+        let retry = self.download_retry.lock().map(|r| *r).unwrap_or_default();
+        super::download::download(client, retry, request, self.protocol).await
     }
 
     /// Uses `interval` as the minimum time between requests.

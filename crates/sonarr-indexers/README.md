@@ -36,7 +36,21 @@ let releases = indexer.fetch_recent().await;              // RSS sync
 let releases = indexer.search(&criteria).await;           // search
 let warnings = indexer.test().await?;                     // "Test" button
 let validation = indexer.validate();                      // settings validation
+let file = indexer.download(&release.download_url).await; // grab: .nzb / .torrent
 ```
+
+`download` is upstream's `GetDownloadRequest` plus the fetch the download
+clients do with it (`common/download.rs`): the indexer's request
+(`download_request`; Torrent RSS adds its cookie for links on the feed's
+host), `Accept: application/x-bittorrent` for torrents, redirects followed
+by hand with a redirect to a magnet link returned as
+`ReleaseDownload::Magnet`, 5xx/408 retried twice, 404/410 →
+`IndexerError::ReleaseUnavailable`, 429 → `RequestLimitReached { retry_after }`,
+and the bytes validated (`InvalidRelease("Invalid torrent file")` /
+`InvalidRelease("Invalid NZB: ...")`). Upstream v4's providers do not override
+`GetDownloadRequest` (their download links carry the passkey / API key), so
+the others use the default. Core passes `ReleaseDownload::File` to the download
+client as `RemoteRelease::file_content` (see the `sonarr-download` README).
 
 Use one `SharedState` for all indexers so that Newznab/Torznab capabilities
 and detected Torrent RSS feed formats are cached, and so that the

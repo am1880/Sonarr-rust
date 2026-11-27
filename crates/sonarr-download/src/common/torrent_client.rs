@@ -692,6 +692,20 @@ mod tests {
         let (data, hash) = torrent();
         let adder = Recorder::default();
         let mut r = release(None, None);
+        r.file_content = Some(data.clone());
+        assert_eq!(
+            base().download(&adder, &r).await.unwrap(),
+            Some(hash.clone())
+        );
+
+        // Content core fetched through the indexer wins over the url.
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .respond_with(ResponseTemplate::new(500))
+            .expect(0)
+            .mount(&server)
+            .await;
+        let mut r = release(Some(format!("{}/t.torrent", server.uri())), None);
         r.file_content = Some(data);
         assert_eq!(base().download(&adder, &r).await.unwrap(), Some(hash));
 

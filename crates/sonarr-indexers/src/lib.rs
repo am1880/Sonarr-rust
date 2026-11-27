@@ -36,8 +36,8 @@ pub mod torznab;
 use std::time::Duration;
 
 pub use common::{
-    IndexerDefinition, IndexerRequest, IndexerResponse, RequestChain, RequestGenerator,
-    ValidationFailure, ValidationResult,
+    HttpIndexerBase, IndexerDefinition, IndexerRequest, IndexerResponse, ReleaseDownload,
+    RequestChain, RequestGenerator, ValidationFailure, ValidationResult,
 };
 pub use error::IndexerError;
 pub use registry::{
@@ -121,6 +121,36 @@ pub trait Indexer: Send + Sync {
     /// `HttpIndexerBase.RateLimit`: 2s, 5s for BroadcasTheNet). Zero
     /// disables rate limiting.
     fn set_rate_limit(&self, interval: Duration);
+
+    /// The shared HTTP plumbing, for the default [`Indexer::download`].
+    /// Every provider in this crate has one.
+    fn http_base(&self) -> Option<&common::HttpIndexerBase> {
+        None
+    }
+
+    /// Upstream `IIndexer.GetDownloadRequest(link)`: the request that
+    /// fetches a release's `.nzb` / `.torrent`. The default is a plain GET
+    /// of the link (upstream `HttpIndexerBase`); providers whose downloads
+    /// need more (Torrent RSS cookies) override it.
+    fn download_request(&self, link: &str) -> IndexerRequest {
+        IndexerRequest::get(link)
+    }
+
+    /// Fetches a release's `.nzb` / `.torrent` the way upstream's download
+    /// clients do with the indexer's download request: see
+    /// [`common::download`] (redirects, magnet links, 404 / 429 mapping,
+    /// file validation). Core passes [`ReleaseDownload::File`] to the
+    /// download client as `RemoteRelease::file_content`, and a
+    /// [`ReleaseDownload::Magnet`] as the magnet link.
+    async fn download(&self, link: &str) -> Result<ReleaseDownload, IndexerError> {
+        match self.http_base() {
+            Some(base) => base.download(&self.download_request(link)).await,
+            None => Err(IndexerError::Unsupported(format!(
+                "{} cannot download releases",
+                self.name()
+            ))),
+        }
+    }
 }
 
 /// Implements the [`Indexer`] methods that delegate to a provider's
@@ -141,6 +171,10 @@ macro_rules! delegate_to_base {
 
         fn set_rate_limit(&self, interval: std::time::Duration) {
             self.$($base).+.set_rate_limit(interval)
+        }
+
+        fn http_base(&self) -> Option<&$crate::common::HttpIndexerBase> {
+            Some(&self.$($base).+)
         }
     };
 }

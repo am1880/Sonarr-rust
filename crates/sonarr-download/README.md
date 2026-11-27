@@ -70,12 +70,44 @@ let client = create_download_client(
   stay in core: fetch the `.torrent`, inspect
   `common::torrent::file_names_from_torrent_file` and pass the bytes in
   `RemoteRelease::file_content`.
-- **Indexer download requests.** Clients fetch `download_url` themselves
-  with a plain GET (with upstream's retry on 5xx/408). Indexers that need
-  authenticated download requests (`IIndexer.GetDownloadRequest`) should be
-  fetched by core and passed in `file_content`. `ReleaseUnavailable`,
-  `ReleaseDownload` and `ReleaseRateLimited` errors tell core how to record
-  the indexer failure.
+- **Indexer download requests.** Without `file_content`, clients fetch
+  `download_url` themselves with a plain GET (with upstream's retry on
+  5xx/408), which fails for indexers whose downloads need the indexer's
+  request (upstream `IIndexer.GetDownloadRequest`, e.g. Torrent RSS
+  cookies). Core fetches through the indexer instead and passes the result
+  in; every client (all usenet clients via `fetch_nzb`, all torrent clients
+  and the torrent blackhole via `TorrentClientBase::download`) uses
+  `file_content` when it is set and never fetches `download_url` then:
+
+  ```rust
+  // in send_to_client, before building RemoteRelease, when the release has an
+  // http(s) download_url (not a magnet link) and an indexer:
+  let mut file_content = None;
+  let mut magnet_url = release.magnet_url.clone();
+  if let Some(indexer) = live_indexer /* Arc<dyn sonarr_indexers::Indexer> */ {
+      match indexer.download(&release.download_url).await {
+          Ok(sonarr_indexers::ReleaseDownload::File(bytes)) => file_content = Some(bytes),
+          // The indexer redirected to a magnet link: hand that over instead.
+          Ok(sonarr_indexers::ReleaseDownload::Magnet(link)) => magnet_url = Some(link),
+          // 404/410: upstream ReleaseUnavailableException (no indexer failure).
+          Err(sonarr_indexers::IndexerError::ReleaseUnavailable(m)) => return Err(/* unavailable */),
+          // 429: record an indexer failure with retry_after (upstream
+          // ReleaseDownloadException → IndexerStatusService.RecordFailure).
+          Err(sonarr_indexers::IndexerError::RequestLimitReached { retry_after }) => { /* .. */ }
+          // InvalidRelease ("Invalid torrent file" / "Invalid NZB: ..."),
+          // HttpStatus, Http, Other: a failed grab, as upstream.
+          Err(e) => return Err(/* release download failed: e */),
+      }
+  }
+  let request = RemoteRelease { file_content, magnet_url, /* .. */ };
+  ```
+
+  With a `Magnet` result, also clear `download_url` (or set it to the
+  magnet link) so the client does not fetch the web URL. The indexer does
+  not rate-limit this request; core's per-host wait before a grab (upstream
+  `DownloadService`) still applies. `ReleaseUnavailable`, `ReleaseDownload`
+  and `ReleaseRateLimited` errors from the clients' own fetch tell core how
+  to record the indexer failure in the same way.
 - **Failure tracking and removal policy.** Tracking downloads, failed
   download handling, `remove_failed_downloads` and when to call
   `remove_item` / `mark_item_as_imported` (which returns `NotSupported`

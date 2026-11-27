@@ -249,7 +249,10 @@ async fn fresh_start_serves_and_shuts_down_cleanly() {
         "{output}"
     );
     // WAL checkpointed and removed on close.
-    assert!(!data.join("sonarr.db-wal").exists());
+    assert!(
+        !data.join("sonarr.db-wal").exists(),
+        "WAL left behind:\n{output}"
+    );
 
     // Second start: same API key, still valid.
     let again = Sonarr::start(data, &[], &[]);
@@ -446,4 +449,261 @@ fn help_and_version_exit() {
         .unwrap();
     assert!(out.status.success());
     assert!(String::from_utf8_lossy(&out.stdout).contains("-data"));
+}
+
+/// The port of the `https://` listener from the start-up output.
+fn https_port(sonarr: &Sonarr) -> u16 {
+    sonarr
+        .output()
+        .lines()
+        .find_map(|l| {
+            l.split("Now listening on: https://")
+                .nth(1)
+                .and_then(|rest| rest.trim().rsplit(':').next())
+                .and_then(|p| p.parse().ok())
+        })
+        .expect("no https listener in the output")
+}
+
+/// A self-signed certificate for `localhost` / `127.0.0.1`.
+fn test_certificate() -> rcgen::CertifiedKey<rcgen::KeyPair> {
+    rcgen::generate_simple_self_signed(vec!["localhost".to_string(), "127.0.0.1".to_string()])
+        .unwrap()
+}
+
+fn write_pfx(path: &Path, ck: &rcgen::CertifiedKey<rcgen::KeyPair>, password: &str) {
+    let cert = p12_keystore::Certificate::from_der(ck.cert.der()).unwrap();
+    let chain =
+        p12_keystore::PrivateKeyChain::new(ck.signing_key.serialize_der(), [7u8; 20], [cert]);
+    let mut store = p12_keystore::KeyStore::new();
+    store.add_entry(
+        "sonarr",
+        p12_keystore::KeyStoreEntry::PrivateKeyChain(chain),
+    );
+    std::fs::write(path, store.writer(password).write().unwrap()).unwrap();
+}
+
+/// A client that trusts only `ck` and resolves `localhost` to 127.0.0.1.
+fn https_client(ck: &rcgen::CertifiedKey<rcgen::KeyPair>, port: u16) -> reqwest::Client {
+    reqwest::Client::builder()
+        .tls_built_in_root_certs(false)
+        .add_root_certificate(reqwest::Certificate::from_der(ck.cert.der()).unwrap())
+        .resolve("localhost", ([127, 0, 0, 1], port).into())
+        .no_proxy()
+        .build()
+        .unwrap()
+}
+
+async fn assert_https_ping(ck: &rcgen::CertifiedKey<rcgen::KeyPair>, port: u16) -> String {
+    let response = https_client(ck, port)
+        .get(format!("https://localhost:{port}/ping"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    let body = response.text().await.unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&body).unwrap(),
+        serde_json::json!({"status": "OK"})
+    );
+    body
+}
+
+#[tokio::test]
+async fn https_with_a_pfx_certificate_and_password() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path();
+    let ck = test_certificate();
+    let pfx = data.join("sonarr.pfx");
+    write_pfx(&pfx, &ck, "Pfx Secret 42");
+    let pfx = pfx.display().to_string();
+    let sonarr = Sonarr::start(
+        data,
+        &[
+            ("SONARR__SERVER__ENABLESSL", "true"),
+            ("SONARR__SERVER__SSLPORT", "0"),
+            ("SONARR__SERVER__SSLCERTPATH", &pfx),
+            ("SONARR__SERVER__SSLCERTPASSWORD", "Pfx Secret 42"),
+        ],
+        &[],
+    );
+    let port = https_port(&sonarr);
+    let body = assert_https_ping(&ck, port).await;
+    println!("GET https://localhost:{port}/ping -> {body}");
+
+    // HTTP keeps working next to HTTPS, as upstream.
+    let http = client().get(sonarr.url("/ping")).send().await.unwrap();
+    assert_eq!(http.status(), 200);
+
+    // The API works over HTTPS too.
+    let api_key = config_value(data, "ApiKey").unwrap();
+    let status = https_client(&ck, port)
+        .get(format!("https://localhost:{port}/api/v3/system/status"))
+        .header("X-Api-Key", &api_key)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(status.status(), 200);
+
+    let (status, output) = sonarr.stop();
+    assert!(status.success(), "exit {status}:\n{output}");
+    assert!(!output.contains("Pfx Secret 42"), "{output}");
+    assert!(!read_logs(data).contains("Pfx Secret 42"));
+    assert!(
+        output.contains("Sonarr has shut down completely"),
+        "{output}"
+    );
+}
+
+#[tokio::test]
+async fn https_with_a_pem_certificate() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path();
+    let ck = test_certificate();
+    let pem = data.join("sonarr.pem");
+    std::fs::write(
+        &pem,
+        format!("{}{}", ck.cert.pem(), ck.signing_key.serialize_pem()),
+    )
+    .unwrap();
+    let pem = pem.display().to_string();
+    let sonarr = Sonarr::start(
+        data,
+        &[
+            ("SONARR__SERVER__ENABLESSL", "true"),
+            ("SONARR__SERVER__SSLPORT", "0"),
+            ("SONARR__SERVER__SSLCERTPATH", &pem),
+        ],
+        &[],
+    );
+    let port = https_port(&sonarr);
+    assert_https_ping(&ck, port).await;
+    let (status, output) = sonarr.stop();
+    assert!(status.success(), "exit {status}:\n{output}");
+}
+
+#[test]
+fn missing_certificate_is_fatal() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("missing.pfx").display().to_string();
+    let (code, output) = run_failing(
+        dir.path(),
+        &[
+            ("SONARR__SERVER__PORT", "0"),
+            ("SONARR__SERVER__ENABLESSL", "true"),
+            ("SONARR__SERVER__SSLCERTPATH", &missing),
+            ("SONARR__SERVER__SSLCERTPASSWORD", "NotLogged99"),
+        ],
+    );
+    assert_eq!(code, Some(3), "{output}");
+    assert!(
+        output.contains(&format!(
+            "Sonarr failed to start: The SSL certificate file {missing} does not exist"
+        )),
+        "{output}"
+    );
+    assert!(!output.contains("NotLogged99"));
+}
+
+#[test]
+fn wrong_certificate_password_is_fatal() {
+    let dir = tempfile::tempdir().unwrap();
+    let pfx = dir.path().join("sonarr.pfx");
+    write_pfx(&pfx, &test_certificate(), "right");
+    let pfx = pfx.display().to_string();
+    let (code, output) = run_failing(
+        dir.path(),
+        &[
+            ("SONARR__SERVER__PORT", "0"),
+            ("SONARR__SERVER__ENABLESSL", "true"),
+            ("SONARR__SERVER__SSLCERTPATH", &pfx),
+            ("SONARR__SERVER__SSLCERTPASSWORD", "wrong-password"),
+        ],
+    );
+    assert_eq!(code, Some(3), "{output}");
+    assert!(output.contains("could not be opened"), "{output}");
+    assert!(!output.contains("wrong-password"));
+}
+
+#[tokio::test]
+async fn second_instance_on_the_same_data_folder_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path();
+    let first = Sonarr::start(data, &[], &[]);
+    let pid = std::fs::read_to_string(data.join("sonarr.pid")).unwrap();
+    assert_eq!(pid, first.child.id().to_string());
+
+    let (code, output) = run_failing(data, &[("SONARR__SERVER__PORT", "0")]);
+    assert_eq!(code, Some(0), "{output}");
+    assert!(
+        output.contains("Another instance of Sonarr is already running."),
+        "{output}"
+    );
+    assert!(!output.contains("Now listening"), "{output}");
+    // The first instance's PID file is untouched.
+    assert_eq!(
+        std::fs::read_to_string(data.join("sonarr.pid")).unwrap(),
+        pid
+    );
+
+    // -terminateexisting stops the first one and takes over.
+    let second = Sonarr::start(data, &[], &["-terminateexisting"]);
+    let mut first = first;
+    let status = wait(&mut first.child, Duration::from_secs(20));
+    assert!(status.success(), "{status}");
+    assert_eq!(
+        std::fs::read_to_string(data.join("sonarr.pid")).unwrap(),
+        second.child.id().to_string()
+    );
+    let (status, _) = second.stop();
+    assert!(status.success());
+    assert!(!data.join("sonarr.pid").exists());
+}
+
+#[tokio::test]
+async fn log_events_reach_the_log_database() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path();
+    let sonarr = Sonarr::start(data, &[], &[]);
+    let api_key = config_value(data, "ApiKey").unwrap();
+    let http = client();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let records = loop {
+        let page: Value = http
+            .get(sonarr.url("/api/v3/log?page=1&pageSize=50"))
+            .header("X-Api-Key", &api_key)
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        let records = page["records"].as_array().cloned().unwrap_or_default();
+        if records.iter().any(|r| {
+            r["message"]
+                .as_str()
+                .is_some_and(|m| m.contains("Now listening on"))
+        }) {
+            break records;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "no log events in logs.db: {page}"
+        );
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    };
+    let listening = records
+        .iter()
+        .find(|r| r["message"].as_str().unwrap().contains("Now listening on"))
+        .unwrap();
+    assert_eq!(listening["level"], "info");
+    assert_eq!(listening["logger"], "Microsoft.Hosting.Lifetime");
+    assert!(records
+        .iter()
+        .all(|r| r["level"] != "debug" && r["level"] != "trace"));
+    for record in &records {
+        assert!(!record["message"].as_str().unwrap().contains(&api_key));
+    }
+    let (status, _) = sonarr.stop();
+    assert!(status.success());
 }

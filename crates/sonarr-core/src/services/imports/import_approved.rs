@@ -345,6 +345,11 @@ async fn import_inner(
     let episode_ids: Vec<_> = local.episodes.iter().map(|e| e.id).collect();
     let added = add_episode_file(env, &file, &episode_ids).await?;
 
+    // Upstream `ImportApprovedEpisodes`: extras travel with a new download.
+    if new_download {
+        crate::services::extras::import_episode(&env.ctx, local, &added, copy_only).await;
+    }
+
     episode_imported(
         env,
         EpisodeImportedEvent {

@@ -126,7 +126,10 @@ pub async fn fetch_rss(ctx: &AppContext) -> ReleaseResult<Vec<ReleaseInfo>> {
         let ctx = save_ctx.clone();
         async move {
             let releases = live.indexer.fetch_recent().await?;
-            if let Err(e) = IndexerService::new(&ctx).save_rss_sync_position(&live).await {
+            if let Err(e) = IndexerService::new(&ctx)
+                .save_rss_sync_position(&live)
+                .await
+            {
                 error!(
                     "Unable to store the RSS sync position of {}: {}",
                     live.definition.name, e

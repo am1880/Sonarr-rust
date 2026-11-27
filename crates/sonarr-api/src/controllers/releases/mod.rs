@@ -180,7 +180,10 @@ async fn grab(
         Ok(()) => Ok(ApiJson::ok(release)),
         Err(ReleaseError::ReleaseDownload(m)) => {
             tracing::error!("{m}");
-            Err(client(StatusCode::CONFLICT, "Getting release from indexer failed"))
+            Err(client(
+                StatusCode::CONFLICT,
+                "Getting release from indexer failed",
+            ))
         }
         Err(e) => Err(api_error(e)),
     }
@@ -191,7 +194,10 @@ fn validate_push(r: &ReleaseResource) -> ApiResult<()> {
     let empty = |v: &Option<String>| v.as_deref().is_none_or(|s| s.trim().is_empty());
     let mut failures = Vec::new();
     if empty(&r.title) {
-        failures.push(ValidationFailure::new("Title", "'Title' must not be empty."));
+        failures.push(ValidationFailure::new(
+            "Title",
+            "'Title' must not be empty.",
+        ));
     }
     if empty(&r.download_url) && empty(&r.magnet_url) {
         failures.push(ValidationFailure::new(
@@ -249,7 +255,9 @@ async fn push(
             "Title",
             "Unable to parse",
         )
-        .with_attempted_value(Value::from(release.title.clone().unwrap_or_default()))]));
+        .with_attempted_value(Value::from(
+            release.title.clone().unwrap_or_default(),
+        ))]));
     };
 
     Ok(ApiJson::ok(

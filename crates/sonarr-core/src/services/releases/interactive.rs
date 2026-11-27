@@ -270,7 +270,10 @@ async fn resolve_push_indexer(ctx: &AppContext, release: &mut ReleaseInfo) -> Re
             }
         }
     } else {
-        debug!("Push Release {} not associated with an indexer.", release.title);
+        debug!(
+            "Push Release {} not associated with an indexer.",
+            release.title
+        );
     }
     Ok(())
 }
@@ -318,7 +321,8 @@ pub async fn push_release(
 ) -> ReleaseResult<Option<DownloadDecision>> {
     release.guid = format!("PUSH-{}", release.download_url);
     resolve_push_indexer(ctx, &mut release).await?;
-    let client_id = resolve_push_client(ctx, download_client_id, download_client, &release.title).await?;
+    let client_id =
+        resolve_push_client(ctx, download_client_id, download_client, &release.title).await?;
 
     let lock = ctx.extensions().get_or_init(PushLock::default);
     let _guard = lock.0.lock().await;

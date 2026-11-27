@@ -110,7 +110,9 @@ fn scene_episode_mappings(
         let episode_number = if ignore_scene_numbering {
             episode.episode_number
         } else {
-            episode.scene_episode_number.unwrap_or(episode.episode_number)
+            episode
+                .scene_episode_number
+                .unwrap_or(episode.episode_number)
         };
 
         out.push(SceneEpisodeMapping {
@@ -128,7 +130,9 @@ fn scene_episode_mappings(
             search_mode: SearchMode::Default,
             scene_titles: vec![series.title.clone()],
             season_number: episode.scene_season_number.unwrap_or(episode.season_number),
-            episode_number: episode.scene_episode_number.unwrap_or(episode.episode_number),
+            episode_number: episode
+                .scene_episode_number
+                .unwrap_or(episode.episode_number),
         });
     }
 
@@ -276,13 +280,25 @@ impl ReleaseSearchService {
 
         if series.series_type == SeriesType::Anime {
             return self
-                .search_anime_season(&series, &episodes, monitored_only, user_invoked, interactive)
+                .search_anime_season(
+                    &series,
+                    &episodes,
+                    monitored_only,
+                    user_invoked,
+                    interactive,
+                )
                 .await;
         }
 
         if series.series_type == SeriesType::Daily {
             return self
-                .search_daily_season(&series, &episodes, monitored_only, user_invoked, interactive)
+                .search_daily_season(
+                    &series,
+                    &episodes,
+                    monitored_only,
+                    user_invoked,
+                    interactive,
+                )
                 .await;
         }
 
@@ -336,7 +352,11 @@ impl ReleaseSearchService {
     }
 
     /// Upstream `GetSceneSeasonMappings`.
-    fn scene_season_mappings(&self, series: &Series, episodes: &[Episode]) -> Vec<SceneSeasonMapping> {
+    fn scene_season_mappings(
+        &self,
+        series: &Series,
+        episodes: &[Episode],
+    ) -> Vec<SceneSeasonMapping> {
         let scene_mappings = self.series_scene_mappings(series);
         let mut out: Vec<SceneSeasonMapping> = Vec::new();
 
@@ -426,8 +446,12 @@ impl ReleaseSearchService {
                 scene_seasons.push(scene);
             }
         }
-        let mut scene_titles =
-            get_scene_names(&self.scene_mappings, series.tvdb_id, &seasons, &scene_seasons);
+        let mut scene_titles = get_scene_names(
+            &self.scene_mappings,
+            series.tvdb_id,
+            &seasons,
+            &scene_seasons,
+        );
         let lowered = series.title.to_lowercase();
         if !scene_titles.iter().any(|t| t.to_lowercase() == lowered) {
             scene_titles.push(series.title.clone());
@@ -515,7 +539,9 @@ impl ReleaseSearchService {
                     .or(episode.absolute_episode_number)
                     .unwrap_or(0),
                 season_number: episode.scene_season_number.unwrap_or(episode.season_number),
-                episode_number: episode.scene_episode_number.unwrap_or(episode.episode_number),
+                episode_number: episode
+                    .scene_episode_number
+                    .unwrap_or(episode.episode_number),
                 is_season_search,
             },
         );
@@ -607,7 +633,10 @@ impl ReleaseSearchService {
 
         let mut seasons: Vec<SceneSeasonMapping> = Vec::new();
         for mapping in self.scene_season_mappings(series, &to_search) {
-            if !seasons.iter().any(|s| s.season_number == mapping.season_number) {
+            if !seasons
+                .iter()
+                .any(|s| s.season_number == mapping.season_number)
+            {
                 seasons.push(mapping);
             }
         }
@@ -629,8 +658,15 @@ impl ReleaseSearchService {
 
         for episode in &to_search {
             decisions.extend(
-                self.search_anime(series, episode, monitored_only, user_invoked, interactive, true)
-                    .await?,
+                self.search_anime(
+                    series,
+                    episode,
+                    monitored_only,
+                    user_invoked,
+                    interactive,
+                    true,
+                )
+                .await?,
             );
         }
 
@@ -781,9 +817,12 @@ pub fn dedupe_decisions(decisions: Vec<DownloadDecision>) -> Vec<DownloadDecisio
     groups
         .into_iter()
         .filter_map(|(_, group)| {
-            group
-                .into_iter()
-                .min_by_key(|d| (d.rejections.len(), d.remote_episode.release.indexer_priority))
+            group.into_iter().min_by_key(|d| {
+                (
+                    d.rejections.len(),
+                    d.remote_episode.release.indexer_priority,
+                )
+            })
         })
         .collect()
 }

@@ -201,7 +201,11 @@ async fn send_to_client(
             .or_else(|| remote.episodes.first().map(|e| e.season_number)),
         quality: Some(remote.parsed_episode_info.quality.quality.name.to_string()),
         release_group: remote.parsed_episode_info.release_group.clone(),
-        languages: remote.languages.iter().map(|l| l.name.to_string()).collect(),
+        languages: remote
+            .languages
+            .iter()
+            .map(|l| l.name.to_string())
+            .collect(),
         series: Some(ReleaseSeriesInfo {
             id: series.id.get(),
             tvdb_id: series.tvdb_id,
@@ -211,12 +215,12 @@ async fn send_to_client(
             network: series.network.clone(),
             tags: tag_labels,
         }),
-        seed_configuration: remote
-            .seed_configuration
-            .map(|c| sonarr_download::TorrentSeedConfiguration {
+        seed_configuration: remote.seed_configuration.map(|c| {
+            sonarr_download::TorrentSeedConfiguration {
                 ratio: c.ratio,
                 seed_time: c.seed_time,
-            }),
+            }
+        }),
         reject_blocklisted_torrent_hash: remote.release_source
             != crate::models::ReleaseSourceType::InteractiveSearch
             && indexer.as_ref().is_some_and(|i| {

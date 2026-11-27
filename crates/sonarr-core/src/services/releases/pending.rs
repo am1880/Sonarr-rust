@@ -113,7 +113,11 @@ impl PendingReleaseService {
     }
 
     /// Upstream `Add(decision, reason)`.
-    pub async fn add(&self, decision: &DownloadDecision, reason: PendingReleaseReason) -> ReleaseResult<()> {
+    pub async fn add(
+        &self,
+        decision: &DownloadDecision,
+        reason: PendingReleaseReason,
+    ) -> ReleaseResult<()> {
         self.add_many(&[(decision.clone(), reason)]).await
     }
 
@@ -153,7 +157,8 @@ impl PendingReleaseService {
 
             for (decision, reason) in group {
                 let remote = &decision.remote_episode;
-                let episode_ids: HashSet<EpisodeId> = remote.episodes.iter().map(|e| e.id).collect();
+                let episode_ids: HashSet<EpisodeId> =
+                    remote.episodes.iter().map(|e| e.id).collect();
                 let mut seen = HashSet::new();
                 let matching: Vec<usize> = already
                     .iter()
@@ -219,7 +224,11 @@ impl PendingReleaseService {
         Ok(())
     }
 
-    async fn insert(&self, remote: &RemoteEpisode, reason: PendingReleaseReason) -> ReleaseResult<()> {
+    async fn insert(
+        &self,
+        remote: &RemoteEpisode,
+        reason: PendingReleaseReason,
+    ) -> ReleaseResult<()> {
         let Some(series) = remote.series.as_ref() else {
             return Ok(());
         };

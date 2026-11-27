@@ -9,7 +9,9 @@ use sonarr_core::models::{
 };
 
 use crate::resources::mappers::{self, SpecificationSchema};
-use crate::resources::{self as api, AlternateTitleResource, ReleaseEpisodeResource, ReleaseResource};
+use crate::resources::{
+    self as api, AlternateTitleResource, ReleaseEpisodeResource, ReleaseResource,
+};
 
 fn scene_mapping_resource(m: &SceneMapping) -> AlternateTitleResource {
     AlternateTitleResource {

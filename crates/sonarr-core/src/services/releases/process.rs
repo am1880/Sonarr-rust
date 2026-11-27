@@ -85,7 +85,15 @@ async fn process_internal(
         indexer,
         remote.release.indexer_priority
     );
-    match download_report(ctx, remote, download_client_id, filter_blocked_clients, progress).await {
+    match download_report(
+        ctx,
+        remote,
+        download_client_id,
+        filter_blocked_clients,
+        progress,
+    )
+    .await
+    {
         Ok(()) => ProcessedDecisionResult::Grabbed,
         Err(ReleaseError::ReleaseUnavailable(_)) => {
             warn!(
@@ -198,7 +206,9 @@ pub async fn process_decisions(
     }
 
     if !pending_add.is_empty() {
-        PendingReleaseService::new(ctx).add_many(&pending_add).await?;
+        PendingReleaseService::new(ctx)
+            .add_many(&pending_add)
+            .await?;
     }
 
     Ok(ProcessedDecisions {

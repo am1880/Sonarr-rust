@@ -11,8 +11,8 @@ use super::error::{ReleaseError, ReleaseResult};
 use crate::app::AppContext;
 use crate::decision::ports::{DiskLookup, PortResult};
 use crate::decision::{
-    prioritize_decisions, DecisionPorts, DecisionSettings, DownloadDecision,
-    DownloadDecisionMaker, PrioritizationContext, TermMatcherService,
+    prioritize_decisions, DecisionPorts, DecisionSettings, DownloadDecision, DownloadDecisionMaker,
+    PrioritizationContext, TermMatcherService,
 };
 use crate::disk::local::LocalDiskProvider;
 use crate::disk::provider::DiskProvider;
@@ -25,7 +25,9 @@ use crate::services::activity::queue::QueueService;
 use crate::services::episodes::DbEpisodes;
 use crate::services::providers::ports::DbIndexerLookup;
 use crate::services::series::DbSeriesStore;
-use crate::services::settings::{decision_settings, DbCustomFormatCalculator, QualityProfileService};
+use crate::services::settings::{
+    decision_settings, DbCustomFormatCalculator, QualityProfileService,
+};
 
 /// Upstream `IDiskProvider.GetAvailableSpace` / `FileExists` on the local
 /// disk, off the async runtime.

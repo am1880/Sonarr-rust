@@ -79,7 +79,9 @@ impl Harness {
         let db = Database::open_in_memory(DbKind::Main).await.unwrap();
         let dir = tempfile::tempdir().unwrap();
         let ctx = AppContext::new(db, None, dir.path(), reqwest::Client::new());
-        sonarr_core::services::settings::on_startup(&ctx).await.unwrap();
+        sonarr_core::services::settings::on_startup(&ctx)
+            .await
+            .unwrap();
 
         let pool = ctx.main_db().pool();
         let series_id = SeriesRepository::new(pool)
@@ -244,7 +246,11 @@ impl Harness {
             .await
             .unwrap_or_default()
             .iter()
-            .filter(|r| r.url.query_pairs().any(|(k, v)| k == "mode" && v == "addfile"))
+            .filter(|r| {
+                r.url
+                    .query_pairs()
+                    .any(|(k, v)| k == "mode" && v == "addfile")
+            })
             .count()
     }
 }
@@ -286,7 +292,10 @@ async fn interactive_search_lists_decisions_and_post_grabs_from_the_cache() {
     assert_eq!(approved["customFormatScore"], 0);
     assert!(approved["ageMinutes"].as_f64().unwrap() >= 4.0);
     assert!(approved["qualityWeight"].as_i64().unwrap() > 0);
-    assert!(approved["guid"].as_str().unwrap().ends_with("/details/aaa111"));
+    assert!(approved["guid"]
+        .as_str()
+        .unwrap()
+        .ends_with("/details/aaa111"));
 
     let rejected = &releases[1];
     assert_eq!(rejected["title"], "Series.Title.S01E02.720p.HDTV.x264-GRP");
@@ -345,7 +354,11 @@ async fn interactive_search_lists_decisions_and_post_grabs_from_the_cache() {
 async fn season_search_and_rss_listing() {
     let h = Harness::new().await;
     let (status, body) = h
-        .send(Method::GET, "/api/v3/release?seriesId=1&seasonNumber=1", None)
+        .send(
+            Method::GET,
+            "/api/v3/release?seriesId=1&seasonNumber=1",
+            None,
+        )
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let releases = body.as_array().unwrap();
@@ -427,7 +440,11 @@ async fn pending_releases_can_be_grabbed_from_the_queue() {
     assert_eq!(queue.len(), 2);
 
     let (status, body) = h
-        .send(Method::GET, "/api/v3/queue?includeUnknownSeriesItems=true", None)
+        .send(
+            Method::GET,
+            "/api/v3/queue?includeUnknownSeriesItems=true",
+            None,
+        )
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["totalRecords"], 2);
@@ -458,8 +475,6 @@ async fn pending_releases_can_be_grabbed_from_the_queue() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(h.sab_adds().await, 2);
 
-    let (status, _) = h
-        .send(Method::POST, "/api/v3/queue/grab/12345", None)
-        .await;
+    let (status, _) = h.send(Method::POST, "/api/v3/queue/grab/12345", None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }

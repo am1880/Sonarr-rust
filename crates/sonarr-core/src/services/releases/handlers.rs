@@ -44,13 +44,19 @@ pub fn register(registry: &mut HandlerRegistry) {
             .map_err(CommandError::from)
     });
     registry.register_fn("EpisodeSearch", |ctx, command| async move {
-        episode_search(&ctx, &command).await.map_err(CommandError::from)
+        episode_search(&ctx, &command)
+            .await
+            .map_err(CommandError::from)
     });
     registry.register_fn("SeasonSearch", |ctx, command| async move {
-        season_search(&ctx, &command).await.map_err(CommandError::from)
+        season_search(&ctx, &command)
+            .await
+            .map_err(CommandError::from)
     });
     registry.register_fn("SeriesSearch", |ctx, command| async move {
-        series_search(&ctx, &command).await.map_err(CommandError::from)
+        series_search(&ctx, &command)
+            .await
+            .map_err(CommandError::from)
     });
     registry.register_fn("MissingEpisodeSearch", |ctx, command| async move {
         missing_episode_search(&ctx, &command)
@@ -288,7 +294,14 @@ async fn search_bulk(
     for (series_id, season_number, group) in groups {
         let decisions = if group.len() > 1 {
             match search
-                .season_search_episodes(series_id, season_number, group, monitored_only, user, false)
+                .season_search_episodes(
+                    series_id,
+                    season_number,
+                    group,
+                    monitored_only,
+                    user,
+                    false,
+                )
                 .await
             {
                 Ok(d) => d,
@@ -309,7 +322,11 @@ async fn search_bulk(
             match search.episode_search(episode, user, false).await {
                 Ok(d) => d,
                 Err(e) => {
-                    error!("Unable to search for episode: [{}]: {}", episode.id.get(), e);
+                    error!(
+                        "Unable to search for episode: [{}]: {}",
+                        episode.id.get(),
+                        e
+                    );
                     continue;
                 }
             }

@@ -16,7 +16,7 @@ use sonarr_api::AppState;
 use sonarr_db::{Database, DbError, SchemaOrigin};
 
 use crate::config::{AppConfig, AuthenticationRequiredType, AuthenticationType, LoadedConfig};
-use crate::health::{ConfigHealth, HealthInputs};
+use crate::health::ConfigHostSettings;
 use crate::server::{self, BindError};
 use crate::system::{HostInfo, RuntimeSystemInfo};
 
@@ -241,6 +241,7 @@ impl Prepared {
 pub async fn prepare(loaded: &LoadedConfig, start_time: DateTime<Utc>) -> anyhow::Result<Prepared> {
     let config = loaded.file.config();
     let build = BuildInfo::current();
+    apply_pending_restore(loaded.folders.app_data()).await;
     let databases = Databases::open(loaded).await?;
 
     let host = HostInfo::detect(loaded.folders.app_data(), start_time);
@@ -252,7 +253,13 @@ pub async fn prepare(loaded: &LoadedConfig, start_time: DateTime<Utc>) -> anyhow
         host.os.is_docker,
         host.os.is_containerized
     );
-    let health = Arc::new(ConfigHealth::new(HealthInputs::new(config.clone(), &host)));
+    let host_identity = sonarr_core::services::maintenance::host::HostIdentity {
+        instance_name: config.instance_name.clone(),
+        version: build.version.clone(),
+        build_time: build.build_time,
+        is_docker: host.os.is_docker,
+    };
+    let host_facts = host.clone();
     let system = match RuntimeSystemInfo::new(host, databases.main.clone()).await {
         Ok(s) => s,
         Err(e) => {
@@ -289,9 +296,20 @@ pub async fn prepare(loaded: &LoadedConfig, start_time: DateTime<Utc>) -> anyhow
             }
         };
 
+    sonarr_core::services::maintenance::host::install(
+        &core,
+        host_identity,
+        Arc::new(ConfigHostSettings::new(
+            config,
+            &host_facts,
+            frontend.host_config().cloned(),
+        )),
+    );
     let state = AppState::new(api_config(config, &build))
         .with_system(Arc::new(system))
-        .with_health(health)
+        .with_health(Arc::new(sonarr_api::controllers::health::CoreHealth::new(
+            core.clone(),
+        )))
         .with_ui_sessions(sessions)
         .with_core(core.clone());
     Ok(Prepared {
@@ -321,6 +339,27 @@ async fn seed_and_recover(core: &sonarr_core::app::AppContext) -> anyhow::Result
         .await
         .map_err(|e| anyhow::anyhow!("failed to recover the command queue: {e}"))?;
     Ok(())
+}
+
+/// Swaps in a restore staged by `POST /system/backup/restore/*` (normally
+/// applied at shutdown; this covers a process that was killed first).
+async fn apply_pending_restore(app_data: &std::path::Path) {
+    let dir = app_data.to_path_buf();
+    let applied = tokio::task::spawn_blocking(move || {
+        sonarr_core::services::maintenance::backup::apply_pending_restore(&dir)
+    })
+    .await;
+    match applied {
+        Ok(Ok(outcome)) if outcome.config => tracing::warn!(
+            target: "sonarr::Bootstrap",
+            "A restored config.xml was applied after the configuration was loaded; it takes effect at the next start"
+        ),
+        Ok(Ok(_)) => {}
+        Ok(Err(e)) => {
+            tracing::error!(target: "sonarr::Bootstrap", "Failed to restore the backup: {e}")
+        }
+        Err(e) => tracing::error!(target: "sonarr::Bootstrap", "Restore task failed: {e}"),
+    }
 }
 
 /// Handlers for the commands whose work exists so far; every other command
@@ -447,10 +486,18 @@ pub async fn run(
         std::future::pending::<()>(),
     );
     tracing::info!(target: LIFETIME, "Application started. Press Ctrl+C to shut down.");
+    let maintenance = sonarr_core::services::maintenance::start(&prepared.core);
+    let config_watcher = sonarr_api::controllers::maintenance::spawn_config_watcher(
+        prepared.state.clone(),
+        prepared.frontend.host_config().cloned(),
+    );
+    let lifecycle =
+        sonarr_core::services::maintenance::lifecycle::Lifecycle::for_context(&prepared.core);
 
     let served = tokio::select! {
         result = &mut handle => Some(result),
         () = shutdown => None,
+        _ = lifecycle.wait() => None,
     };
     let result = match served {
         Some(result) => {
@@ -480,12 +527,47 @@ pub async fn run(
         }
     };
 
+    config_watcher.abort();
+    let _ = config_watcher.await;
+    maintenance.stop().await;
     commands.stop().await;
     prepared.databases.close().await;
+    apply_pending_restore(loaded.folders.app_data()).await;
     if result.is_ok() {
         tracing::info!(target: "sonarr::Bootstrap", "Sonarr has shut down completely");
     }
+    if result.is_ok()
+        && lifecycle.requested()
+            == Some(sonarr_core::services::maintenance::lifecycle::LifecycleRequest::Restart)
+    {
+        restart_process(
+            sonarr_core::services::maintenance::host::identity(&prepared.core).is_docker,
+        );
+    }
     result
+}
+
+/// Upstream `AppLifetime.OnAppStopped` with a pending restart: start a new
+/// process with the same arguments. In Docker the container's restart
+/// policy brings us back (`restart: unless-stopped`), as with upstream's
+/// images, so the process only exits.
+fn restart_process(is_docker: bool) {
+    if is_docker {
+        tracing::info!(
+            target: "sonarr::Bootstrap",
+            "Restart requested: exiting so the container restart policy starts Sonarr again"
+        );
+        return;
+    }
+    let Ok(exe) = std::env::current_exe() else {
+        tracing::error!(target: "sonarr::Bootstrap", "Restart requested, but the executable path is unknown");
+        return;
+    };
+    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    tracing::info!(target: "sonarr::Bootstrap", "Attempting restart");
+    if let Err(e) = std::process::Command::new(exe).args(args).spawn() {
+        tracing::error!(target: "sonarr::Bootstrap", "Failed to restart: {e}");
+    }
 }
 
 #[cfg(test)]

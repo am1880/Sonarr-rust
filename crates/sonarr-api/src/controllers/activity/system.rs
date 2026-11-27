@@ -4,9 +4,8 @@
 //!   `GET /filesystem/type`, `GET /filesystem/mediafiles`;
 //! - `Update/UpdateController.cs`: `GET /update` (always empty: updates
 //!   come with the container image);
-//! - `System/Backup/BackupController.cs`: `GET /system/backup`,
-//!   `DELETE /system/backup/{id}` (creating and restoring are not done),
-//!   plus the `/backup/{type}/{name}` download route (`BackupFileMapper`);
+//! - the `/backup/{type}/{name}` backup download route (`BackupFileMapper`;
+//!   the `BackupController` routes are in `controllers::maintenance`);
 //! - `MediaCovers/MediaCoverController.cs`: `GET /mediacover/{seriesId}/{filename}`,
 //!   plus the UI's `/MediaCover/{seriesId}/{filename}` (`MediaCoverMapper`).
 
@@ -15,12 +14,10 @@ use std::path::Path;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get};
+use axum::routing::get;
 use axum::Router;
 use serde_json::{json, Map, Value};
-use sonarr_core::services::activity::backups::{
-    backup_folder, delete_backup, list_backups, BackupType as CoreBackupType,
-};
+use sonarr_core::services::activity::backups::{backup_folder, BackupType as CoreBackupType};
 use sonarr_core::services::activity::disk_space::free_space;
 use sonarr_core::services::activity::filesystem::{
     entity_type, lookup_contents, media_files, FileSystemModel,
@@ -29,10 +26,9 @@ use sonarr_core::services::activity::media_cover::{content_type, cover_file};
 
 use super::common::api_error;
 use crate::error::ApiResult;
-use crate::extract::IdPath;
 use crate::json::{format_utc, ApiJson};
 use crate::query::QueryParams;
-use crate::resources::{BackupResource, BackupType, DiskSpaceResource, UpdateResource};
+use crate::resources::{DiskSpaceResource, UpdateResource};
 use crate::state::AppState;
 
 pub fn v3_routes() -> Router<AppState> {
@@ -42,8 +38,6 @@ pub fn v3_routes() -> Router<AppState> {
         .route("/filesystem/type", get(filesystem_type))
         .route("/filesystem/mediafiles", get(filesystem_media_files))
         .route("/update", get(updates))
-        .route("/system/backup", get(backups))
-        .route("/system/backup/{id}", delete(remove_backup))
         .route("/mediacover/{series_id}/{filename}", get(media_cover))
 }
 
@@ -126,40 +120,6 @@ async fn filesystem_media_files(q: QueryParams) -> ApiResult<ApiJson<Value>> {
 
 async fn updates() -> ApiJson<Vec<UpdateResource>> {
     ApiJson::ok(Vec::new())
-}
-
-fn backup_type(t: CoreBackupType) -> BackupType {
-    match t {
-        CoreBackupType::Scheduled => BackupType::Scheduled,
-        CoreBackupType::Manual => BackupType::Manual,
-        CoreBackupType::Update => BackupType::Update,
-    }
-}
-
-async fn backups(State(state): State<AppState>) -> ApiResult<ApiJson<Vec<BackupResource>>> {
-    let ctx = state.core()?;
-    let list = list_backups(ctx).await.map_err(api_error)?;
-    Ok(ApiJson::ok(
-        list.into_iter()
-            .map(|b| BackupResource {
-                id: b.id,
-                path: Some(format!("/backup/{}/{}", b.backup_type.folder(), b.name)),
-                name: Some(b.name),
-                r#type: backup_type(b.backup_type),
-                size: b.size,
-                time: b.time,
-            })
-            .collect(),
-    ))
-}
-
-async fn remove_backup(
-    State(state): State<AppState>,
-    IdPath(id): IdPath,
-) -> ApiResult<ApiJson<Value>> {
-    let ctx = state.core()?;
-    delete_backup(ctx, id).await.map_err(api_error)?;
-    Ok(ApiJson::ok(json!({})))
 }
 
 async fn file_response(path: &Path, content_type: &'static str) -> Response {

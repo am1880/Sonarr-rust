@@ -1,0 +1,81 @@
+//! English UI strings (upstream `Localization/Core/en.json`) and
+//! `LocalizationService.GetLocalizedString(key, tokens)`.
+//!
+//! The file is the one the API serves at `/api/v3/localization`; it is
+//! read from the API crate's assets so the two never drift apart.
+
+use std::collections::BTreeMap;
+use std::sync::OnceLock;
+
+const ENGLISH_STRINGS_JSON: &str =
+    include_str!("../../../../sonarr-api/assets/localization/en.json");
+
+fn strings() -> &'static BTreeMap<String, String> {
+    static STRINGS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
+    STRINGS.get_or_init(|| serde_json::from_str(ENGLISH_STRINGS_JSON).unwrap_or_default())
+}
+
+/// `GetLocalizedString(key, tokens)`: the English phrase with `{token}`
+/// placeholders replaced (case-insensitive names, `appName` = `Sonarr`).
+/// Unknown placeholders stay as they are, unknown keys come back as the
+/// key itself, both as upstream.
+pub fn localized(key: &str, tokens: &[(&str, String)]) -> String {
+    let phrase = match strings().get(key) {
+        Some(p) => p.as_str(),
+        None => return key.to_string(),
+    };
+    replace_tokens(phrase, tokens)
+}
+
+fn replace_tokens(input: &str, tokens: &[(&str, String)]) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(start) = rest.find('{') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        let name_len = after
+            .bytes()
+            .take_while(|b| b.is_ascii_alphanumeric())
+            .count();
+        if name_len > 0 && after.as_bytes().get(name_len) == Some(&b'}') {
+            let name = &after[..name_len];
+            let value = tokens
+                .iter()
+                .find(|(n, _)| n.eq_ignore_ascii_case(name))
+                .map(|(_, v)| v.as_str())
+                .or_else(|| name.eq_ignore_ascii_case("appName").then_some("Sonarr"));
+            match value {
+                Some(v) => out.push_str(v),
+                None => {
+                    out.push('{');
+                    out.push_str(name);
+                    out.push('}');
+                }
+            }
+            rest = &after[name_len + 1..];
+        } else {
+            out.push('{');
+            rest = after;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tokens_are_replaced() {
+        assert_eq!(
+            localized(
+                "IndexerRssNoIndexersEnabledHealthCheckMessage",
+                &[("unused", String::new())]
+            ),
+            "No indexers available with RSS sync enabled, Sonarr will not grab new releases automatically"
+        );
+        assert_eq!(replace_tokens("{a} {b} {", &[("A", "x".into())]), "x {b} {");
+        assert_eq!(localized("NoSuchKey", &[]), "NoSuchKey");
+    }
+}

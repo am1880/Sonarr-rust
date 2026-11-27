@@ -31,3 +31,41 @@ pub fn health_resource(check: &HealthCheck) -> HealthResource {
         wiki_url: check.wiki_url.clone(),
     }
 }
+
+/// [`crate::services::HealthProvider`] over the core health service
+/// (`sonarr_core::services::maintenance::health`): the cached results of
+/// the last runs, as upstream `HealthCheckService.Results()`.
+pub struct CoreHealth {
+    ctx: sonarr_core::app::AppContext,
+}
+
+impl CoreHealth {
+    pub fn new(ctx: sonarr_core::app::AppContext) -> Self {
+        Self { ctx }
+    }
+}
+
+/// Converts a core result.
+pub fn from_core(check: &sonarr_core::services::maintenance::health::HealthCheck) -> HealthCheck {
+    use sonarr_core::services::maintenance::health::HealthCheckResult as Core;
+    HealthCheck {
+        source: check.source.clone(),
+        kind: match check.kind {
+            Core::Ok => crate::resources::HealthCheckResult::Ok,
+            Core::Notice => crate::resources::HealthCheckResult::Notice,
+            Core::Warning => crate::resources::HealthCheckResult::Warning,
+            Core::Error => crate::resources::HealthCheckResult::Error,
+        },
+        message: check.message.clone(),
+        wiki_url: check.wiki_url.clone(),
+    }
+}
+
+#[async_trait::async_trait]
+impl crate::services::HealthProvider for CoreHealth {
+    async fn health_checks(&self) -> Result<Vec<HealthCheck>, crate::services::ServiceError> {
+        let service =
+            sonarr_core::services::maintenance::health::HealthCheckService::for_context(&self.ctx);
+        Ok(service.results().iter().map(from_core).collect())
+    }
+}

@@ -1,0 +1,67 @@
+---
+source: crates/sonarr-core/tests/svc_maintenance_notifications.rs
+expression: received(&server).await
+---
+{
+  "applicationUrl": "",
+  "customFormatInfo": {
+    "customFormatScore": 0,
+    "customFormats": []
+  },
+  "downloadClient": "SAB",
+  "downloadClientType": "SABnzbd",
+  "downloadId": "SABnzbd_nzo_1",
+  "episodeFile": {
+    "dateAdded": "2024-02-01T08:00:00Z",
+    "id": 70,
+    "languages": [],
+    "path": "/tv/Series Title/Season 01/Series Title - S01E02.mkv",
+    "quality": "WEBDL-1080p",
+    "qualityVersion": 1,
+    "relativePath": "Season 01/Series Title - S01E02.mkv",
+    "releaseGroup": "GRP",
+    "size": 900000,
+    "sourcePath": "/downloads/Series.Title.S01E02.mkv"
+  },
+  "episodes": [
+    {
+      "airDate": "2024-01-31",
+      "episodeNumber": 2,
+      "id": 1,
+      "seasonNumber": 1,
+      "seriesId": 7,
+      "title": "Episode Title",
+      "tvdbId": 0
+    }
+  ],
+  "eventType": "Download",
+  "instanceName": "Sonarr",
+  "isUpgrade": false,
+  "release": {
+    "indexer": "Indexer",
+    "indexerFlags": [],
+    "releaseTitle": "Series.Title.S01E02.1080p.WEB-DL-GRP",
+    "releaseType": "unknown",
+    "size": 1000000
+  },
+  "series": {
+    "aniListIds": [],
+    "genres": [],
+    "id": 7,
+    "images": [],
+    "malIds": [],
+    "originalLanguage": {
+      "id": 0,
+      "name": "Unknown"
+    },
+    "path": "/tv/Series Title",
+    "tags": [],
+    "title": "Series Title",
+    "titleSlug": "series-title",
+    "tmdbId": 0,
+    "tvMazeId": 0,
+    "tvdbId": 12345,
+    "type": "standard",
+    "year": 2020
+  }
+}

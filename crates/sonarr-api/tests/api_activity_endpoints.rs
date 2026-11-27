@@ -727,8 +727,10 @@ async fn filesystem_lists_a_folder() {
     let manual = h
         .json(&format!("/api/v3/manualimport?folder={}", enc(&root_s)))
         .await;
-    assert_eq!(manual[0]["name"], "Show.S01E01.mkv");
-    assert_eq!(manual[0]["seasonNumber"], 1);
+    assert_eq!(manual[0]["name"], "Show.S01E01");
+    // Unknown series: rejected, no season (upstream `ProcessFile`).
+    assert!(manual[0].get("seasonNumber").is_none());
+    assert_eq!(manual[0]["rejections"][0]["reason"], "Unknown Series");
 }
 
 #[tokio::test]

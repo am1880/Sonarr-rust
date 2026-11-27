@@ -1,28 +1,22 @@
-//! `Parse/ParseController.cs` (`GET /parse`), plus minimal versions of
-//! `GET /manualimport` (the video files of a folder with their parse
-//! results; no import decisions). `GET /rename` is in the library
-//! controllers and `GET /release` in the releases area.
+//! `Parse/ParseController.cs` (`GET /parse`). `GET /release`, `GET /rename`
+//! and `GET /manualimport` live in the releases, library and imports
+//! controllers.
 
 use axum::extract::State;
 use axum::routing::get;
 use axum::Router;
 use sonarr_core::models::ParsedEpisodeInfo;
-use sonarr_core::services::activity::parse::{manual_import_candidates, parse};
+use sonarr_core::services::activity::parse::parse;
 
 use super::common::{api_error, episode, languages, quality, series};
 use crate::error::ApiResult;
 use crate::json::ApiJson;
 use crate::query::QueryParams;
-use crate::resources::mappers;
-use crate::resources::{
-    ManualImportResource, ParseResource, ParsedEpisodeInfoResource, SeriesTitleInfo,
-};
+use crate::resources::{ParseResource, ParsedEpisodeInfoResource, SeriesTitleInfo};
 use crate::state::AppState;
 
 pub fn routes() -> Router<AppState> {
-    Router::new()
-        .route("/parse", get(parse_title))
-        .route("/manualimport", get(manual_import))
+    Router::new().route("/parse", get(parse_title))
 }
 
 /// `ParsedEpisodeInfo` as the API writes it.
@@ -92,49 +86,4 @@ async fn parse_title(
         (None, None) => {}
     }
     Ok(ApiJson::ok(Some(resource)))
-}
-
-async fn manual_import(
-    State(state): State<AppState>,
-    q: QueryParams,
-) -> ApiResult<ApiJson<Vec<ManualImportResource>>> {
-    let ctx = state.core()?;
-    let Some(folder) = q.get("folder").filter(|f| !f.trim().is_empty()) else {
-        return Ok(ApiJson::ok(Vec::new()));
-    };
-    let candidates = manual_import_candidates(ctx, folder)
-        .await
-        .map_err(api_error)?;
-    let resources = candidates
-        .iter()
-        .map(|c| {
-            let remote = c.remote_episode.as_ref();
-            let parsed = c.parsed.as_ref();
-            ManualImportResource {
-                id: sonarr_core::services::activity::hash::hash_int31(&c.path),
-                path: Some(c.path.clone()),
-                relative_path: Some(c.relative_path.clone()),
-                folder_name: Some(c.folder_name.clone()),
-                name: Some(c.name.clone()),
-                size: c.size,
-                series: remote.and_then(|r| r.series.as_ref()).map(series),
-                season_number: parsed.and_then(|p| p.season_numbers.first().copied()),
-                episodes: Some(
-                    remote
-                        .map(|r| r.episodes.iter().map(episode).collect())
-                        .unwrap_or_default(),
-                ),
-                release_group: parsed.and_then(|p| p.release_group.clone()),
-                quality: parsed.map(|p| quality(&p.quality)),
-                languages: parsed.map(|p| languages(&p.languages)),
-                custom_formats: Some(Vec::new()),
-                release_type: mappers::release_type_to_api(
-                    parsed.map(|p| p.release_type()).unwrap_or_default(),
-                ),
-                rejections: Some(Vec::new()),
-                ..Default::default()
-            }
-        })
-        .collect();
-    Ok(ApiJson::ok(resources))
 }

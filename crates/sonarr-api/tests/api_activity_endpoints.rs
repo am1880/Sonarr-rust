@@ -842,6 +842,16 @@ async fn parse_maps_titles_to_series() {
     assert_eq!(p["quality"]["quality"]["name"], "HDTV-720p");
     assert_eq!(res["series"]["id"], series.id.get());
     assert_eq!(res["episodes"][0]["id"], episodes[1].id.get());
+    // Real upstream (4.0.20 and 5.0 develop) answers with the derived
+    // release type, an empty release hash, and no `allTitles`.
+    assert_eq!(p["releaseType"], "singleEpisode");
+    assert_eq!(p["releaseHash"], "");
+    assert!(p["seriesTitleInfo"].get("allTitles").is_none(), "{p}");
+
+    let res = h
+        .json("/api/v3/parse?title=Series.Title.S01.720p.HDTV-GRP")
+        .await;
+    assert_eq!(res["parsedEpisodeInfo"]["releaseType"], "seasonPack");
 
     let res = h.json("/api/v3/parse?title=not%20a%20release").await;
     assert_eq!(

@@ -28,7 +28,10 @@ pub fn parsed_resource(p: &ParsedEpisodeInfo) -> ParsedEpisodeInfoResource {
             title: Some(p.series_title_info.title.clone()),
             title_without_year: Some(p.series_title_info.title_without_year.clone()),
             year: p.series_title_info.year,
-            all_titles: Some(p.series_title_info.all_titles.clone()),
+            // Upstream leaves `AllTitles` null (omitted) unless the title
+            // carried alternatives.
+            all_titles: (!p.series_title_info.all_titles.is_empty())
+                .then(|| p.series_title_info.all_titles.clone()),
         }),
         quality: Some(quality(&p.quality)),
         season_numbers: Some(p.season_numbers.clone()),
@@ -46,7 +49,9 @@ pub fn parsed_resource(p: &ParsedEpisodeInfo) -> ParsedEpisodeInfoResource {
         is_mini_series: p.is_mini_series,
         special: p.special,
         release_group: p.release_group.clone(),
-        release_hash: p.release_hash.clone(),
+        // Upstream `GetReleaseHash` yields an empty string, not null, when
+        // the title has no hash.
+        release_hash: Some(p.release_hash.clone().unwrap_or_default()),
         season_part: p.season_part,
         release_tokens: p.release_tokens.clone(),
         daily_part: p.daily_part,
@@ -54,6 +59,7 @@ pub fn parsed_resource(p: &ParsedEpisodeInfo) -> ParsedEpisodeInfoResource {
         is_absolute_numbering: p.is_absolute_numbering(),
         is_possible_special_episode: p.is_possible_special_episode(),
         is_possible_scene_season_special: p.is_possible_scene_season_special(),
+        release_type: crate::resources::mappers::release_type_to_api(p.release_type()),
         ..Default::default()
     }
 }

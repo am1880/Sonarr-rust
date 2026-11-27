@@ -50,7 +50,7 @@ The same applies to backups made here: they hold a schema-241 database, so upstr
 docker build -t sonarr .
 ```
 
-The image runs the static binary on Alpine as a non-root user, with port `8989`, the `/config` volume, the `PUID`, `PGID`, `UMASK` and `TZ` variables and a `HEALTHCHECK` against `/ping`, like the common Sonarr images. A sample [`docker-compose.yml`](docker-compose.yml) is included; coming from `linuxserver/sonarr`, `hotio/sonarr` or the official image, only the `image:` line changes. Keep `restart: unless-stopped` (or `always`): *System → Restart* in the UI exits the process and relies on the restart policy to start it again, as upstream's Docker images do.
+The image runs the static binary on Alpine as a non-root user, with port `8989`, the `/config` volume, the `PUID`, `PGID`, `UMASK` and `TZ` variables and a `HEALTHCHECK` against `/ping`, like the common Sonarr images. A sample [`docker-compose.yml`](docker-compose.yml) is included; coming from `linuxserver/sonarr`, `hotio/sonarr` or the official image, only the `image:` line changes. *System → Restart* in the UI restarts Sonarr inside the running container (the process replaces itself), so, as with the s6-supervised linuxserver and hotio images, it works whatever the restart policy is. `PUID`/`PGID` default to the owner of an existing `/config` (else 1000), `FILE__<NAME>` variables load secrets from files, and `--read-only` (with a writable `/config`) and `--user uid:gid` are supported.
 
 The image is built for `linux/amd64` and `linux/arm64` and published as `ghcr.io/am1880/sonarr` (`latest` from `main`, version tags from `v*` tags) by the Docker workflow.
 

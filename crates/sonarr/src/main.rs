@@ -152,6 +152,11 @@ fn main() -> std::process::ExitCode {
     tracing::info!(target: "sonarr::ConsoleApp", "Exiting main.");
     log.flush();
     runtime.shutdown_timeout(Duration::from_secs(1));
+    if code == ExitCode::Normal && app::exec_on_exit_requested() {
+        let e = app::exec_self();
+        eprintln!("[Error] Bootstrap: Failed to restart: {e}");
+        return exit_code(ExitCode::UnknownFailure);
+    }
     exit_code(code)
 }
 

@@ -451,18 +451,28 @@ fn help_and_version_exit() {
     assert!(String::from_utf8_lossy(&out.stdout).contains("-data"));
 }
 
-/// The port of the `https://` listener from the start-up output.
+/// The port of the `https://` listener from the start-up output. The line
+/// can come after the `http://` one `start` waits for, and the output is
+/// read by other threads, so wait for it.
 fn https_port(sonarr: &Sonarr) -> u16 {
-    sonarr
-        .output()
-        .lines()
-        .find_map(|l| {
+    let deadline = Instant::now() + STARTUP_TIMEOUT;
+    loop {
+        let found = sonarr.output().lines().find_map(|l| {
             l.split("Now listening on: https://")
                 .nth(1)
                 .and_then(|rest| rest.trim().rsplit(':').next())
                 .and_then(|p| p.parse().ok())
-        })
-        .expect("no https listener in the output")
+        });
+        if let Some(port) = found {
+            return port;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "no https listener in the output:\n{}",
+            sonarr.output()
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
 
 /// A self-signed certificate for `localhost` / `127.0.0.1`.

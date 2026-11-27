@@ -642,16 +642,60 @@ pub async fn run(
     result
 }
 
-/// Upstream `AppLifetime.OnAppStopped` with a pending restart: start a new
-/// process with the same arguments. In Docker the container's restart
-/// policy brings us back (`restart: unless-stopped`), as with upstream's
-/// images, so the process only exits.
-fn restart_process(is_docker: bool) {
+/// How a requested restart starts Sonarr again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RestartAction {
+    /// Start a new process with the same arguments, then exit (upstream
+    /// `AppLifetime.OnAppStopped` -> `SpawnNewProcess`).
+    Spawn,
+    /// Replace this process with a fresh copy of itself (`execve`) once
+    /// `main` has flushed the logs and stopped the runtime. Used in Docker:
+    /// the linuxserver and hotio images supervise Sonarr with s6, so
+    /// *System -> Restart* works there whatever the container's restart
+    /// policy is (`restart: "no"` and `on-failure` included). Exiting instead
+    /// would leave the container stopped under those policies; exec keeps
+    /// the same PID under tini, so nothing outside notices.
+    ExecInPlace,
+}
+
+pub fn restart_action(is_docker: bool) -> RestartAction {
     if is_docker {
-        tracing::info!(
-            target: "sonarr::Bootstrap",
-            "Restart requested: exiting so the container restart policy starts Sonarr again"
-        );
+        RestartAction::ExecInPlace
+    } else {
+        RestartAction::Spawn
+    }
+}
+
+static EXEC_ON_EXIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether `run` asked `main` to re-exec the process on the way out.
+pub fn exec_on_exit_requested() -> bool {
+    EXEC_ON_EXIT.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// Replace the process with a new copy of the executable and its arguments.
+/// Only returns on failure.
+#[cfg(unix)]
+pub fn exec_self() -> std::io::Error {
+    use std::os::unix::process::CommandExt;
+    match std::env::current_exe() {
+        Ok(exe) => std::process::Command::new(exe)
+            .args(std::env::args_os().skip(1))
+            .exec(),
+        Err(e) => e,
+    }
+}
+
+#[cfg(not(unix))]
+pub fn exec_self() -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::Unsupported, "exec is not available")
+}
+
+/// Upstream `AppLifetime.OnAppStopped` with a pending restart.
+fn restart_process(is_docker: bool) {
+    if restart_action(is_docker) == RestartAction::ExecInPlace {
+        tracing::info!(target: "sonarr::Bootstrap", "Attempting restart");
+        EXEC_ON_EXIT.store(true, std::sync::atomic::Ordering::SeqCst);
         return;
     }
     let Ok(exe) = std::env::current_exe() else {
@@ -668,6 +712,14 @@ fn restart_process(is_docker: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn docker_restart_replaces_the_process_instead_of_exiting() {
+        // Exiting would leave the container stopped unless its restart
+        // policy is `always` / `unless-stopped`.
+        assert_eq!(restart_action(true), RestartAction::ExecInPlace);
+        assert_eq!(restart_action(false), RestartAction::Spawn);
+    }
 
     #[test]
     fn version_validation() {

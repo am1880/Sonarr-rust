@@ -153,9 +153,16 @@ pub fn notification_implementations() -> Vec<ImplementationInfo> {
         .collect()
 }
 
-/// Import list implementations: none are ported yet.
+/// Import list implementations (`services::import_lists`).
 pub fn import_list_implementations() -> Vec<ImplementationInfo> {
-    Vec::new()
+    crate::services::import_lists::implementations()
+        .iter()
+        .map(|d| ImplementationInfo {
+            list_type: d.list_type as i32,
+            min_refresh_interval: d.min_refresh_interval,
+            ..ImplementationInfo::base(d.implementation, d.name, d.config_contract)
+        })
+        .collect()
 }
 
 // ---------------------------------------------------------------------------

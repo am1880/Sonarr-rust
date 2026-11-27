@@ -343,6 +343,52 @@ impl ProviderStatusService<ImportListStatusRow> {
     pub fn import_lists(ctx: &AppContext) -> Self {
         Self::new(ctx, BackoffPolicy::DEFAULT)
     }
+
+    /// Upstream `ImportListStatusService.UpdateListSyncStatus`.
+    pub async fn update_list_sync_status(
+        &self,
+        import_list_id: i32,
+        removed_items: bool,
+    ) -> ProviderResult<()> {
+        self.update_list_sync_status_at(import_list_id, removed_items, Utc::now())
+            .await
+    }
+
+    /// [`update_list_sync_status`](Self::update_list_sync_status) at a
+    /// given time (tests).
+    pub async fn update_list_sync_status_at(
+        &self,
+        import_list_id: i32,
+        removed_items: bool,
+        now: DateTime<Utc>,
+    ) -> ProviderResult<()> {
+        if import_list_id <= 0 {
+            return Ok(());
+        }
+        let _guard = self.lock.0.lock().await;
+        let mut status = self.status(import_list_id).await?;
+        status.last_info_sync = Some(now);
+        status.has_removed_item_since_last_clean |= removed_items;
+        self.repo.upsert(&mut status).await?;
+        Ok(())
+    }
+
+    /// Upstream `ImportListStatusService.MarkListsAsCleaned`.
+    pub async fn mark_lists_as_cleaned(&self) -> ProviderResult<()> {
+        let _guard = self.lock.0.lock().await;
+        let rows: Vec<ImportListStatusRow> = self
+            .repo
+            .all()
+            .await?
+            .into_iter()
+            .map(|mut s| {
+                s.has_removed_item_since_last_clean = false;
+                s
+            })
+            .collect();
+        self.repo.update_many(&rows).await?;
+        Ok(())
+    }
 }
 
 /// Indexer status service.

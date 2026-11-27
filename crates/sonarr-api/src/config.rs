@@ -90,10 +90,10 @@ impl ApiConfig {
 
     /// `EffectiveAuthenticationMethod()`. OIDC is not implemented here, so
     /// it falls back to Forms as upstream does for an unconfigured OIDC
-    /// provider; the obsolete Basic method is treated as Forms too.
+    /// provider. Basic is v4's `BasicAuthenticationHandler`.
     pub fn effective_authentication_method(&self) -> AuthenticationType {
         match self.authentication_method {
-            AuthenticationType::Oidc | AuthenticationType::Basic => AuthenticationType::Forms,
+            AuthenticationType::Oidc => AuthenticationType::Forms,
             other => other,
         }
     }

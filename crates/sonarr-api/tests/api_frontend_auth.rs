@@ -246,3 +246,57 @@ async fn sessions_slide_and_expire() {
     .await;
     assert_eq!(r.status, StatusCode::FOUND);
 }
+
+/// v4 still has `BasicAuthenticationHandler`: the UI asks the browser for
+/// credentials (401 + `WWW-Authenticate`) instead of showing the login page.
+#[tokio::test]
+async fn basic_authentication_challenges_and_accepts_user_credentials() {
+    let t = app(
+        sonarr_api::ApiConfig {
+            authentication_method: AuthenticationType::Basic,
+            ..config()
+        },
+        true,
+    )
+    .await;
+    UserService::new(&t.db)
+        .add("Admin", "s3cret")
+        .await
+        .unwrap();
+    let basic = |creds: &str| {
+        use base64::Engine as _;
+        Request::get("/")
+            .header(
+                header::AUTHORIZATION,
+                format!(
+                    "Basic {}",
+                    base64::engine::general_purpose::STANDARD.encode(creds)
+                ),
+            )
+            .body(Body::empty())
+            .unwrap()
+    };
+
+    let r = send(&t.router, get("/")).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(r.header("www-authenticate"), Some("Basic realm=\"Sonarr\""));
+    assert_eq!(r.header("location"), None);
+    let r = send(&t.router, get("/series/some-show")).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+
+    let r = send(&t.router, basic("admin:wrong")).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    let r = send(&t.router, basic("admin:s3cret")).await;
+    assert_eq!(r.status, StatusCode::OK);
+
+    // The API still wants the API key, not Basic credentials.
+    let r = send(
+        &t.router,
+        Request::get("/api/v3/system/status")
+            .header(header::AUTHORIZATION, "Basic YWRtaW46czNjcmV0")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+}

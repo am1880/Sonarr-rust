@@ -27,7 +27,7 @@ use chrono::Utc;
 
 pub use context::{FormsSessions, Frontend, HostConfigStore};
 
-use crate::auth::{login_challenge, ui_authorized};
+use crate::auth::{ui_authorized, ui_challenge};
 use crate::middleware::{strip_segments, RequestContext};
 use crate::net::ClientInfo;
 use crate::state::AppState;
@@ -92,8 +92,14 @@ pub async fn dispatch(state: AppState, req: Request) -> Response {
         .get::<ClientInfo>()
         .cloned()
         .unwrap_or_default();
-    if !ui_authorized(&state, &config, req.headers(), &client) {
-        return login_challenge(Some(&ctx), &client, req.uri().query(), req.headers());
+    if !ui_authorized(&state, &config, req.headers(), &client).await {
+        return ui_challenge(
+            &config,
+            Some(&ctx),
+            &client,
+            req.uri().query(),
+            req.headers(),
+        );
     }
     let mut res = static_files::map_resource(frontend.as_deref(), &config, &path).await;
 

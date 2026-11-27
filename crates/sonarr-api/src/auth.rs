@@ -8,7 +8,7 @@
 //!   Failure is a bare 401. UI cookies do not grant API access.
 //! - **UI policy** (`/initialize.json`, the frontend): authenticated by the
 //!   configured method (None/External always succeed; Forms needs a UI
-//!   session), or bypassed for local clients per `AuthenticationRequired`.
+//!   session, Basic an `Authorization: Basic` header naming a user), or bypassed for local clients per `AuthenticationRequired`.
 //!   Failure redirects to `/login` (302), or 401 for `XMLHttpRequest`.
 //! - Anonymous: `/ping`, `/login`, `/loggedout`, `/content/*`.
 
@@ -89,7 +89,7 @@ pub fn local_bypass(config: &ApiConfig, client: &ClientInfo) -> bool {
 }
 
 /// Whether the UI policy admits the request.
-pub fn ui_authorized(
+pub async fn ui_authorized(
     state: &AppState,
     config: &ApiConfig,
     headers: &HeaderMap,
@@ -97,8 +97,67 @@ pub fn ui_authorized(
 ) -> bool {
     match config.effective_authentication_method() {
         AuthenticationType::None | AuthenticationType::External => true,
+        AuthenticationType::Basic => {
+            local_bypass(config, client) || basic_credentials_valid(state, headers).await
+        }
         _ => state.ui_sessions.is_authenticated(headers) || local_bypass(config, client),
     }
+}
+
+/// `BasicAuthenticationHandler.HandleAuthenticateAsync`: an
+/// `Authorization: Basic base64(user:password)` header naming a user.
+async fn basic_credentials_valid(state: &AppState, headers: &HeaderMap) -> bool {
+    use base64::Engine as _;
+    let Some((username, password)) = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split_once("Basic "))
+        .and_then(|(_, b64)| {
+            base64::engine::general_purpose::STANDARD
+                .decode(b64.trim())
+                .ok()
+        })
+        .and_then(|raw| String::from_utf8(raw).ok())
+        .and_then(|s| {
+            s.split_once(':')
+                .map(|(u, p)| (u.to_string(), p.to_string()))
+        })
+    else {
+        return false;
+    };
+    let Ok(core) = state.core() else {
+        return false;
+    };
+    match sonarr_core::services::auth::UserService::new(core.main_db())
+        .find_user_by_credentials(&username, &password)
+        .await
+    {
+        Ok(user) => user.is_some(),
+        Err(e) => {
+            tracing::error!(target: "sonarr::Auth", "Basic authentication failed: {e}");
+            false
+        }
+    }
+}
+
+/// The UI policy's challenge for the configured method: Basic answers 401
+/// with `WWW-Authenticate` (`BasicAuthenticationHandler.HandleChallengeAsync`),
+/// Forms redirects to the login page ([`login_challenge`]).
+pub fn ui_challenge(
+    config: &ApiConfig,
+    ctx: Option<&RequestContext>,
+    client: &ClientInfo,
+    query: Option<&str>,
+    headers: &HeaderMap,
+) -> Response {
+    if config.effective_authentication_method() == AuthenticationType::Basic {
+        return (
+            StatusCode::UNAUTHORIZED,
+            [(header::WWW_AUTHENTICATE, "Basic realm=\"Sonarr\"")],
+        )
+            .into_response();
+    }
+    login_challenge(ctx, client, query, headers)
 }
 
 /// Route-layer middleware for the UI policy.
@@ -109,11 +168,17 @@ pub async fn require_ui(State(state): State<AppState>, req: Request, next: Next)
         .get::<ClientInfo>()
         .cloned()
         .unwrap_or_default();
-    if ui_authorized(&state, &config, req.headers(), &client) {
+    if ui_authorized(&state, &config, req.headers(), &client).await {
         return next.run(req).await;
     }
     let ctx = req.extensions().get::<RequestContext>().cloned();
-    login_challenge(ctx.as_ref(), &client, req.uri().query(), req.headers())
+    ui_challenge(
+        &config,
+        ctx.as_ref(),
+        &client,
+        req.uri().query(),
+        req.headers(),
+    )
 }
 
 /// The cookie handler's challenge: `Location` is

@@ -389,18 +389,6 @@ pub fn select_list<T: MediaRow>(prefix: Option<&str>) -> String {
         .join(", ")
 }
 
-/// Decode an optional left-joined row: `None` when its `Id` is NULL.
-pub(crate) fn optional_joined<T: MediaRow>(
-    row: &SqliteRow,
-    prefix: &str,
-) -> Result<Option<T>, sqlx::Error> {
-    let id: Option<i32> = row.try_get(col(prefix, "Id").as_ref())?;
-    match id {
-        None => Ok(None),
-        Some(_) => T::from_row_prefixed(row, prefix).map(Some),
-    }
-}
-
 /// Defines a row struct and its [`MediaRow`] implementation.
 macro_rules! media_row {
     (

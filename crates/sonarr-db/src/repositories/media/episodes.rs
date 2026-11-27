@@ -1,12 +1,13 @@
 //! `Episodes` (upstream `Tv/EpisodeRepository.cs`).
 
+use std::collections::HashMap;
+
 use chrono::{DateTime, Duration, Utc};
 use sqlx::Row;
 
 use super::common::{
-    id_array, int_list, media_row, optional_joined, quality_like, quality_rank_join, resolve_sort,
-    select_list, series_tags_clause, where_clause, MediaRow, Page, PagingSpec, Repository,
-    SortTable,
+    id_array, int_list, media_row, quality_like, quality_rank_join, resolve_sort, select_list,
+    series_tags_clause, where_clause, MediaRow, Page, PagingSpec, Repository, SortTable,
 };
 use super::episode_files::EpisodeFileRow;
 use super::series::SeriesRow;
@@ -142,22 +143,8 @@ pub enum MonitorSelection {
     Skip,
 }
 
-const SERIES_PREFIX: &str = "s_";
 const EPISODE_PREFIX: &str = "e_";
 const FILE_PREFIX: &str = "f_";
-
-fn joined_select(with_file: bool) -> String {
-    let mut s = format!(
-        "{}, {}",
-        select_list::<EpisodeRow>(Some(EPISODE_PREFIX)),
-        select_list::<SeriesRow>(Some(SERIES_PREFIX))
-    );
-    if with_file {
-        s.push_str(", ");
-        s.push_str(&select_list::<EpisodeFileRow>(Some(FILE_PREFIX)));
-    }
-    s
-}
 
 fn sort_tables() -> [SortTable; 3] {
     [
@@ -192,14 +179,55 @@ fn cutoff_clause(qualities_below_cutoff: &[QualitiesBelowCutoff]) -> Option<Stri
     }
 }
 
+/// `(Episodes.Id, SeriesId, EpisodeFileId)` of a page.
+type PageKey = (i32, i32, Option<i32>);
+
 /// `records` (fetched by id, in any order) in the order of `ids`.
 fn in_id_order<R>(ids: &[i32], records: Vec<R>, id: impl Fn(&R) -> i32) -> Vec<R> {
-    let mut by_id: std::collections::HashMap<i32, R> =
-        records.into_iter().map(|r| (id(&r), r)).collect();
+    let mut by_id: HashMap<i32, R> = records.into_iter().map(|r| (id(&r), r)).collect();
     ids.iter().filter_map(|i| by_id.remove(i)).collect()
 }
 
 impl EpisodeRepository {
+    /// The episode rows of a page's keys, and (each read once) their series
+    /// and, with `with_files`, their files, by id.
+    async fn page_rows(
+        &self,
+        keys: &[PageKey],
+        with_files: bool,
+    ) -> DbResult<(
+        Vec<EpisodeRow>,
+        HashMap<i32, SeriesRow>,
+        HashMap<i32, EpisodeFileRow>,
+    )> {
+        let ids: Vec<i32> = keys.iter().map(|k| k.0).collect();
+        let mut series_ids: Vec<i32> = keys.iter().map(|k| k.1).collect();
+        series_ids.sort_unstable();
+        series_ids.dedup();
+        let mut file_ids: Vec<i32> = if with_files {
+            keys.iter()
+                .filter_map(|k| k.2)
+                .filter(|id| *id > 0)
+                .collect()
+        } else {
+            Vec::new()
+        };
+        file_ids.sort_unstable();
+        file_ids.dedup();
+        let series_repo = Repository::<SeriesRow>::new(&self.pool);
+        let file_repo = Repository::<EpisodeFileRow>::new(&self.pool);
+        let (episodes, series, files) = tokio::try_join!(
+            self.find_many(&ids),
+            series_repo.find_many(&series_ids),
+            file_repo.find_many(&file_ids),
+        )?;
+        Ok((
+            episodes,
+            series.into_iter().map(|s| (s.id, s)).collect(),
+            files.into_iter().map(|f| (f.id, f)).collect(),
+        ))
+    }
+
     fn single(mut rows: Vec<EpisodeRow>, what: &str) -> DbResult<Option<EpisodeRow>> {
         match rows.len() {
             0 => Ok(None),
@@ -424,43 +452,35 @@ impl EpisodeRepository {
 
         let tables = sort_tables();
         let order = resolve_sort(spec, "Episodes", &tables[..2])?;
-        // The page's ids first, then their rows: sorting only the ids keeps
+        // The page's keys first, then its rows: sorting only the keys keeps
         // SQLite from carrying every matching joined row (series overview,
-        // images, seasons, ...) through the ORDER BY.
-        let ids_sql = format!(
-            "SELECT \"Episodes\".\"Id\" {from} ORDER BY {} {}",
+        // images, seasons, ...) through the ORDER BY, and each series of the
+        // page is read once rather than once per episode.
+        let keys_sql = format!(
+            "SELECT \"Episodes\".\"Id\", \"Episodes\".\"SeriesId\", \"Episodes\".\"EpisodeFileId\" \
+             {from} ORDER BY {} {}",
             order.clause,
             spec.limit_offset()
         );
         let count_sql = format!("SELECT COUNT(DISTINCT \"Episodes\".\"Id\") {from}");
-        let (ids, total) = tokio::try_join!(
-            sqlx::query_scalar::<_, i32>(&ids_sql)
+        let (keys, total) = tokio::try_join!(
+            sqlx::query_as::<_, PageKey>(&keys_sql)
                 .bind(now_text.clone())
                 .fetch_all(&self.pool),
             sqlx::query_scalar::<_, i64>(&count_sql)
                 .bind(now_text.clone())
                 .fetch_one(&self.pool),
         )?;
-
-        let sql = format!(
-            "SELECT {} FROM \"Episodes\" JOIN \"Series\" ON \"Episodes\".\"SeriesId\" = \"Series\".\"Id\" \
-             WHERE \"Episodes\".\"Id\" IN (SELECT value FROM json_each(?))",
-            joined_select(false)
-        );
-        let rows = sqlx::query(&sql)
-            .bind(id_array(&ids))
-            .fetch_all(&self.pool)
-            .await?;
-        let records = rows
-            .iter()
-            .map(|r| {
-                Ok(EpisodeWithSeries {
-                    episode: EpisodeRow::from_row_prefixed(r, EPISODE_PREFIX)?,
-                    series: SeriesRow::from_row_prefixed(r, SERIES_PREFIX)?,
-                })
+        let (episodes, series, _) = self.page_rows(&keys, false).await?;
+        let records = episodes
+            .into_iter()
+            .filter_map(|episode| {
+                let series = series.get(&episode.series_id)?.clone();
+                Some(EpisodeWithSeries { episode, series })
             })
-            .collect::<DbResult<Vec<_>>>()?;
-        let records = in_id_order(&ids, records, |r| r.episode.id);
+            .collect();
+        let ids: Vec<i32> = keys.iter().map(|k| k.0).collect();
+        let records = in_id_order(&ids, records, |r: &EpisodeWithSeries| r.episode.id);
         Ok(spec.page_of(order.key, records, total))
     }
 
@@ -536,39 +556,33 @@ impl EpisodeRepository {
             (order.clause, order.key)
         };
 
-        // Ids of the page first, then their rows (see `episodes_without_files`).
-        let ids_sql = format!(
-            "SELECT \"Episodes\".\"Id\" {from} ORDER BY {order_clause} {}",
+        // Keys of the page first, then its rows (see `episodes_without_files`).
+        let keys_sql = format!(
+            "SELECT \"Episodes\".\"Id\", \"Episodes\".\"SeriesId\", \"Episodes\".\"EpisodeFileId\" \
+             {from} ORDER BY {order_clause} {}",
             spec.limit_offset()
         );
         let count_sql =
             format!("SELECT COUNT(*) FROM (SELECT \"Episodes\".\"Id\" {from}) AS \"Inner\"");
-        let (ids, total) = tokio::try_join!(
-            sqlx::query_scalar::<_, i32>(&ids_sql).fetch_all(&self.pool),
+        let (keys, total) = tokio::try_join!(
+            sqlx::query_as::<_, PageKey>(&keys_sql).fetch_all(&self.pool),
             sqlx::query_scalar::<_, i64>(&count_sql).fetch_one(&self.pool),
         )?;
-
-        let sql = format!(
-            "SELECT {} FROM \"Episodes\" JOIN \"Series\" ON \"Episodes\".\"SeriesId\" = \"Series\".\"Id\" \
-             LEFT JOIN \"EpisodeFiles\" ON \"Episodes\".\"EpisodeFileId\" = \"EpisodeFiles\".\"Id\" \
-             WHERE \"Episodes\".\"Id\" IN (SELECT value FROM json_each(?))",
-            joined_select(true)
-        );
-        let rows = sqlx::query(&sql)
-            .bind(id_array(&ids))
-            .fetch_all(&self.pool)
-            .await?;
-        let records = rows
-            .iter()
-            .map(|r| {
-                Ok(EpisodeWithSeriesAndFile {
-                    episode: EpisodeRow::from_row_prefixed(r, EPISODE_PREFIX)?,
-                    series: SeriesRow::from_row_prefixed(r, SERIES_PREFIX)?,
-                    episode_file: optional_joined::<EpisodeFileRow>(r, FILE_PREFIX)?,
+        let (episodes, series, files) = self.page_rows(&keys, true).await?;
+        let records = episodes
+            .into_iter()
+            .filter_map(|episode| {
+                let series = series.get(&episode.series_id)?.clone();
+                let episode_file = files.get(&episode.episode_file_id).cloned();
+                Some(EpisodeWithSeriesAndFile {
+                    episode,
+                    series,
+                    episode_file,
                 })
             })
-            .collect::<DbResult<Vec<_>>>()?;
-        let records = in_id_order(&ids, records, |r| r.episode.id);
+            .collect();
+        let ids: Vec<i32> = keys.iter().map(|k| k.0).collect();
+        let records = in_id_order(&ids, records, |r: &EpisodeWithSeriesAndFile| r.episode.id);
         Ok(spec.page_of(sort_key, records, total))
     }
 

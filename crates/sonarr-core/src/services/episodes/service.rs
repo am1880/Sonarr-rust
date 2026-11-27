@@ -326,9 +326,10 @@ impl EpisodeService {
             .repo()
             .episodes_without_files(spec, &filter, Utc::now())
             .await?;
+        let mut series = SeriesCache::default();
         Ok(map_page(page, |r| EpisodeWithSeries {
-            episode: episode_from_row(&r.episode),
-            series: series_from_row(&r.series),
+            episode: episode_from_owned_row(r.episode),
+            series: series.get(&r.series),
         }))
     }
 
@@ -351,9 +352,10 @@ impl EpisodeService {
             .repo()
             .episodes_where_cutoff_unmet(spec, &below, &filter)
             .await?;
+        let mut series = SeriesCache::default();
         Ok(map_page(page, |r| EpisodeWithSeriesAndFile {
-            episode: episode_from_row(&r.episode),
-            series: series_from_row(&r.series),
+            episode: episode_from_owned_row(r.episode),
+            series: series.get(&r.series),
             episode_file: r.episode_file.as_ref().map(episode_file_from_row),
         }))
     }
@@ -377,13 +379,27 @@ impl EpisodeService {
     }
 }
 
-fn map_page<A, B>(page: Page<A>, f: impl Fn(&A) -> B) -> Page<B> {
+/// Series models of a page's rows, mapped once per series (a page often
+/// holds many episodes of the same series).
+#[derive(Default)]
+struct SeriesCache(std::collections::HashMap<i32, Series>);
+
+impl SeriesCache {
+    fn get(&mut self, row: &sonarr_db::repositories::media::SeriesRow) -> Series {
+        self.0
+            .entry(row.id)
+            .or_insert_with(|| series_from_row(row))
+            .clone()
+    }
+}
+
+fn map_page<A, B>(page: Page<A>, f: impl FnMut(A) -> B) -> Page<B> {
     Page {
         page: page.page,
         page_size: page.page_size,
         sort_key: page.sort_key,
         sort_direction: page.sort_direction,
         total_records: page.total_records,
-        records: page.records.iter().map(f).collect(),
+        records: page.records.into_iter().map(f).collect(),
     }
 }

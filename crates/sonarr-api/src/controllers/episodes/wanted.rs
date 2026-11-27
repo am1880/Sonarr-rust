@@ -55,15 +55,19 @@ async fn missing(
         .missing(&db_spec, monitored_filter(&q)?)
         .await?;
 
-    let episodes: Vec<Episode> = page.records.iter().map(|r| r.episode.clone()).collect();
-    let series = page
+    let total_records = page.total_records;
+    let mut series = BTreeMap::new();
+    let episodes: Vec<Episode> = page
         .records
-        .iter()
-        .map(|r| (r.series.id, r.series.clone()))
+        .into_iter()
+        .map(|r| {
+            series.entry(r.series.id).or_insert(r.series);
+            r.episode
+        })
         .collect();
     let records = episode_resources(ctx, &episodes, series, BTreeMap::new(), includes).await?;
     Ok(ApiJson::ok(
-        spec.into_resource(total(page.total_records), records),
+        spec.into_resource(total(total_records), records),
     ))
 }
 
@@ -83,20 +87,23 @@ async fn cutoff(
         .cutoff_unmet(&db_spec, monitored_filter(&q)?)
         .await?;
 
-    let episodes: Vec<Episode> = page.records.iter().map(|r| r.episode.clone()).collect();
-    let series = page
+    let total_records = page.total_records;
+    let mut series = BTreeMap::new();
+    let mut files: BTreeMap<_, EpisodeFile> = BTreeMap::new();
+    let episodes: Vec<Episode> = page
         .records
-        .iter()
-        .map(|r| (r.series.id, r.series.clone()))
-        .collect();
-    let files: BTreeMap<_, EpisodeFile> = page
-        .records
-        .iter()
-        .filter_map(|r| r.episode_file.clone().map(|f| (f.id, f)))
+        .into_iter()
+        .map(|r| {
+            series.entry(r.series.id).or_insert(r.series);
+            if let Some(f) = r.episode_file {
+                files.insert(f.id, f);
+            }
+            r.episode
+        })
         .collect();
     let records = episode_resources(ctx, &episodes, series, files, includes).await?;
     Ok(ApiJson::ok(
-        spec.into_resource(total(page.total_records), records),
+        spec.into_resource(total(total_records), records),
     ))
 }
 

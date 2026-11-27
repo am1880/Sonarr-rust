@@ -36,6 +36,11 @@ use crate::services::activity::history::{
 };
 use crate::services::activity::tracked::protocol_from_client;
 use crate::services::episodes::{DeleteMediaFileReason, EpisodeFileService};
+use crate::services::maintenance::health::HealthEvent;
+use crate::services::maintenance::notifications::{
+    client_ref, dispatch_in_background, raise_health_event, DownloadInput,
+    EpisodeFileDeleteInput, NotificationDispatcher,
+};
 
 /// A change the UI should hear about.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -358,6 +363,66 @@ pub async fn episode_imported(env: &ImportEnv, event: EpisodeImportedEvent<'_>) 
         },
     )
     .await;
+
+    // `DownloadMonitoringService.Handle(EpisodeImportedEvent)`, the
+    // `[CheckOn(EpisodeImportedEvent)]` health checks and
+    // `NotificationService.Handle(EpisodeImportedEvent)`.
+    crate::services::activity::tracked::queue_refresh_debounced(&env.ctx);
+    raise_health_event(&env.ctx, HealthEvent::EpisodeImported);
+    if event.new_download {
+        let input = DownloadInput {
+            episode_info: local.clone(),
+            imported_file: file.clone(),
+            old_files: local.old_files.clone(),
+            new_download: true,
+            download_client: event.item.map(|i| client_ref(&i.client_info)),
+            download_id: event
+                .item
+                .map(|i| i.download_id.clone())
+                .filter(|d| !d.trim().is_empty()),
+        };
+        let dispatcher = NotificationDispatcher::new(&env.ctx);
+        dispatch_in_background(&env.ctx, async move { dispatcher.on_download(&input).await });
+    }
+}
+
+/// Upstream `EpisodeImportFailedEvent` (root folder missing, recycle bin
+/// failure): only the health checks listen.
+pub fn episode_import_failed(ctx: &AppContext) {
+    raise_health_event(ctx, HealthEvent::EpisodeImportFailed);
+}
+
+/// `NotificationService.Handle(EpisodeFileDeletedEvent)` for a file whose
+/// record was deleted. `episodes` are the episodes the file was linked to,
+/// read before the delete (none: nothing is sent, as upstream). Call it
+/// after the delete; the message is sent in the background.
+pub fn notify_episode_file_deleted(
+    ctx: &AppContext,
+    series: &Series,
+    episodes: Vec<crate::models::Episode>,
+    file: &EpisodeFile,
+    reason: DeleteMediaFileReason,
+) {
+    if episodes.is_empty() {
+        tracing::trace!("Skipping notification for deleted file without an episode (episode metadata was removed)");
+        return;
+    }
+    let input = EpisodeFileDeleteInput {
+        series: series.clone(),
+        episodes,
+        episode_file: file.clone(),
+        reason,
+    };
+    let dispatcher = NotificationDispatcher::new(ctx);
+    dispatch_in_background(ctx, async move {
+        dispatcher.on_episode_file_delete(&input).await;
+    });
+}
+
+/// Upstream `DeleteCompletedEvent` → `NotificationService.ProcessQueue`.
+pub fn delete_completed(ctx: &AppContext) {
+    let dispatcher = NotificationDispatcher::new(ctx);
+    dispatch_in_background(ctx, async move { dispatcher.process_queue().await });
 }
 
 /// Upstream `ReleaseType.ToString()`.
@@ -394,9 +459,17 @@ pub async fn delete_episode_file(
     file: &EpisodeFile,
     reason: DeleteMediaFileReason,
 ) -> Result<(), super::error::ImportError> {
-    let detached = EpisodeFileService::new(&env.ctx)
-        .delete_record(file, reason)
-        .await?;
+    let files = EpisodeFileService::new(&env.ctx);
+    // The file's episodes for the notification (upstream's lazy
+    // `EpisodeFile.Episodes`), read before they are detached.
+    let linked = match files.episodes_of(file.id).await {
+        Ok(e) => e,
+        Err(e) => {
+            tracing::debug!("Unable to load the episodes of {}: {e}", file.relative_path);
+            Vec::new()
+        }
+    };
+    let detached = files.delete_record(file, reason).await?;
     let path = combine(&series.path, &file.relative_path);
 
     let history_event = EpisodeFileEvent {
@@ -465,6 +538,7 @@ pub async fn delete_episode_file(
         )
         .await;
     }
+    notify_episode_file_deleted(&env.ctx, series, linked, file, reason);
     Ok(())
 }
 

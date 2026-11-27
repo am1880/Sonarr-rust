@@ -16,7 +16,8 @@ use sonarr_download::DownloadClientItem;
 use super::env::ImportEnv;
 use super::error::ImportError;
 use super::events::{
-    add_episode_file, delete_episode_file, episode_imported, EpisodeImportedEvent,
+    add_episode_file, delete_episode_file, episode_import_failed, episode_imported,
+    EpisodeImportedEvent,
 };
 use super::types::{ImportDecision, ImportResult};
 use crate::decision::ports::EpisodeHistoryEventType;
@@ -173,6 +174,7 @@ pub async fn import(
                 tracing::warn!("Couldn't import episode {}: {failure}", local.path);
                 let message = match &failure {
                     ImportFailure::RootFolderNotFound(_) => {
+                        episode_import_failed(&env.ctx);
                         "Failed to import episode, Root folder missing."
                     }
                     ImportFailure::DestinationAlreadyExists(_) => {
@@ -182,6 +184,7 @@ pub async fn import(
                         "Failed to import episode, Destination already exists."
                     }
                     ImportFailure::RecycleBin(_) => {
+                        episode_import_failed(&env.ctx);
                         "Failed to import episode, unable to move existing file to the Recycle Bin."
                     }
                     ImportFailure::Other(_) => "Failed to import episode",

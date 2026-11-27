@@ -46,7 +46,10 @@ fn unknown_series_result(message: &str, video_file: Option<&str>) -> ImportResul
         ..Default::default()
     });
     ImportResult::error(
-        ImportDecision::rejected(local, ImportRejection::new(R::UnknownSeries, "Unknown Series")),
+        ImportDecision::rejected(
+            local,
+            ImportRejection::new(R::UnknownSeries, "Unknown Series"),
+        ),
         message,
     )
 }
@@ -123,8 +126,9 @@ pub async fn should_delete_folder(env: &ImportEnv, folder: &str, series: &Series
             return false;
         };
         let runtime = env.media_info.media_info(video).await.map(|m| m.run_time);
-        if is_sample_with_runtime(series, video, parsed.is_possible_special_episode(), || runtime)
-            != DetectSampleResult::Sample
+        if is_sample_with_runtime(series, video, parsed.is_possible_special_episode(), || {
+            runtime
+        }) != DetectSampleResult::Sample
         {
             tracing::warn!("Non-sample file detected: [{video}]");
             return false;
@@ -163,12 +167,11 @@ async fn process_folder(
     series: &Series,
     item: Option<&DownloadClientItem>,
 ) -> Vec<ImportResult> {
-    let mapped_to_series = sonarr_db::repositories::media::SeriesRepository::new(
-        env.ctx.main_db().pool(),
-    )
-    .series_path_exists(folder.trim_end_matches(['/', '\\']))
-    .await
-    .unwrap_or(true);
+    let mapped_to_series =
+        sonarr_db::repositories::media::SeriesRepository::new(env.ctx.main_db().pool())
+            .series_path_exists(folder.trim_end_matches(['/', '\\']))
+            .await
+            .unwrap_or(true);
     if mapped_to_series {
         tracing::warn!("Unable to process folder that is mapped to an existing series");
         return vec![rejection_result(
@@ -282,7 +285,8 @@ async fn process_file(
 
     let extension = get_extension(name);
     if is_dangerous_extension(extension) {
-        let message = format!("Caution: Found potentially dangerous file with extension: {extension}");
+        let message =
+            format!("Caution: Found potentially dangerous file with extension: {extension}");
         return vec![file_result(path, R::DangerousFile, &message)];
     }
     if is_executable_extension(extension) {
@@ -324,13 +328,19 @@ async fn process_file(
 async fn check_empty_result_for_issue(env: &ImportEnv, folder: &str) -> Option<ImportResult> {
     let path = folder.to_string();
     let files = env.disk(move |d| d.get_files(&path, true)).await.ok()?;
-    if files.iter().any(|f| is_dangerous_extension(get_extension(f))) {
+    if files
+        .iter()
+        .any(|f| is_dangerous_extension(get_extension(f)))
+    {
         return Some(rejection_result(
             R::DangerousFile,
             "Caution: Found potentially dangerous file",
         ));
     }
-    if files.iter().any(|f| is_executable_extension(get_extension(f))) {
+    if files
+        .iter()
+        .any(|f| is_executable_extension(get_extension(f)))
+    {
         return Some(rejection_result(
             R::ExecutableFile,
             "Caution: Found executable file",

@@ -11,8 +11,7 @@ use sonarr_parser::title::{clean_series_title, parse_path, parse_release_group, 
 use super::aggregation::augment;
 use super::completed::{download_completed, local_item, output_path};
 use super::decision_maker::{
-    filter_existing_files, get_decision, get_import_decisions, local_download_item,
-    DecisionRequest,
+    filter_existing_files, get_decision, get_import_decisions, local_download_item, DecisionRequest,
 };
 use super::downloaded::should_delete_folder;
 use super::env::ImportEnv;
@@ -29,8 +28,8 @@ use crate::disk::path_ext::{
 use crate::ids::{EpisodeFileId, EpisodeId, SeriesId};
 use crate::media_files::disk_scan::{filter_paths, get_video_files};
 use crate::models::{
-    CustomFormat, Episode, EpisodeFile, IndexerFlags, Language, LocalEpisode, ParsedEpisodeInfo,
-    Quality, QualityModel, ReleaseType, Revision, Series,
+    CustomFormat, Episode, EpisodeFile, IndexerFlags, Language, LocalEpisode, Quality,
+    QualityModel, ReleaseType, Revision, Series,
 };
 use crate::services::activity::tracked::{self, TrackedDownload};
 use crate::services::commands::types::{ImportMode, ManualImport, ManualImportFile};
@@ -176,8 +175,11 @@ pub async fn media_files_for_series(
     season_number: Option<i32>,
 ) -> ImportResultT<Vec<ManualImportItem>> {
     let series = SeriesService::new(&env.ctx).get(series_id).await?;
-    let folder_name = crate::disk::path_ext::get_file_name(series.path.trim_end_matches('/')).to_string();
-    let all_files = EpisodeFileService::new(&env.ctx).by_series(series_id).await?;
+    let folder_name =
+        crate::disk::path_ext::get_file_name(series.path.trim_end_matches('/')).to_string();
+    let all_files = EpisodeFileService::new(&env.ctx)
+        .by_series(series_id)
+        .await?;
     let series_files: Vec<EpisodeFile> = match season_number {
         Some(season) => all_files
             .iter()
@@ -254,7 +256,15 @@ pub async fn media_files(
             process_file(env, &root, &root, &path, download_id, None).await,
         ]);
     }
-    Ok(process_folder(env, &path, &path, download_id, series_id, filter_existing_files).await)
+    Ok(process_folder(
+        env,
+        &path,
+        &path,
+        download_id,
+        series_id,
+        filter_existing_files,
+    )
+    .await)
 }
 
 async fn process_folder(
@@ -265,7 +275,8 @@ async fn process_folder(
     series_id: Option<SeriesId>,
     filter_existing: bool,
 ) -> Vec<ManualImportItem> {
-    let dir_name = crate::disk::path_ext::get_file_name(base_folder.trim_end_matches('/')).to_string();
+    let dir_name =
+        crate::disk::path_ext::get_file_name(base_folder.trim_end_matches('/')).to_string();
     let mut series = match series_id {
         Some(id) => SeriesService::new(&env.ctx).find(id).await.ok().flatten(),
         None => get_series(env, &dir_name).await,
@@ -468,12 +479,17 @@ pub struct ReprocessRequest {
 fn unknown_languages(languages: Option<&[Language]>) -> bool {
     match languages {
         None => true,
-        Some(l) => l.len() <= 1 && l.first().copied().unwrap_or(Language::UNKNOWN) == Language::UNKNOWN,
+        Some(l) => {
+            l.len() <= 1 && l.first().copied().unwrap_or(Language::UNKNOWN) == Language::UNKNOWN
+        }
     }
 }
 
 /// `ReprocessItem`.
-pub async fn reprocess_item(env: &ImportEnv, r: &ReprocessRequest) -> ImportResultT<ManualImportItem> {
+pub async fn reprocess_item(
+    env: &ImportEnv,
+    r: &ReprocessRequest,
+) -> ImportResultT<ManualImportItem> {
     let root_folder = get_directory_name(&r.path).unwrap_or_default();
     let series = SeriesService::new(&env.ctx).find(r.series_id).await?;
     let mut language_parse = parse_languages(&r.path);
@@ -508,7 +524,9 @@ pub async fn reprocess_item(env: &ImportEnv, r: &ReprocessRequest) -> ImportResu
     };
 
     if !r.episode_ids.is_empty() {
-        let episodes = EpisodeService::new(&env.ctx).get_many(&r.episode_ids).await?;
+        let episodes = EpisodeService::new(&env.ctx)
+            .get_many(&r.episode_ids)
+            .await?;
         let languages = if unknown_languages(r.languages.as_deref()) {
             language_parse
         } else {
@@ -582,7 +600,15 @@ pub async fn reprocess_item(env: &ImportEnv, r: &ReprocessRequest) -> ImportResu
         return Ok(map_decision(env, &decision, &root_folder, download_id, None).await);
     }
 
-    Ok(process_file(env, &root_folder, &root_folder, &r.path, download_id, Some(series)).await)
+    Ok(process_file(
+        env,
+        &root_folder,
+        &root_folder,
+        &r.path,
+        download_id,
+        Some(series),
+    )
+    .await)
 }
 
 /// `ManualImportController.AddQualityWeight`: the default definition's
@@ -645,9 +671,7 @@ pub fn release_type_from_json(value: Option<&Value>) -> ReleaseType {
             .unwrap_or_default(),
         Some(Value::String(s)) => serde_json::from_value(Value::String(s.clone()))
             .ok()
-            .or_else(|| {
-                s.parse::<i32>().ok().and_then(ReleaseType::from_i32)
-            })
+            .or_else(|| s.parse::<i32>().ok().and_then(ReleaseType::from_i32))
             .unwrap_or_default(),
         _ => ReleaseType::Unknown,
     }
@@ -693,9 +717,10 @@ pub async fn manual_import(env: &ImportEnv, command: &CommandModel) -> Result<()
     // Group the tracked imports by download.
     let mut groups: Vec<Vec<ManuallyImportedFile>> = Vec::new();
     for f in tracked_imports {
-        match groups.iter_mut().find(|g| {
-            g[0].tracked.download_item.download_id == f.tracked.download_item.download_id
-        }) {
+        match groups
+            .iter_mut()
+            .find(|g| g[0].tracked.download_item.download_id == f.tracked.download_item.download_id)
+        {
             Some(g) => g.push(f),
             None => groups.push(vec![f]),
         }
@@ -739,8 +764,10 @@ pub async fn manual_import(env: &ImportEnv, command: &CommandModel) -> Result<()
             .map_or(1, |r| r.episodes.len())
             .max(1);
         if imported_episodes >= expected {
-            let files: Vec<EpisodeFile> =
-                results.iter().filter_map(|r| r.episode_file.clone()).collect();
+            let files: Vec<EpisodeFile> = results
+                .iter()
+                .filter_map(|r| r.episode_file.clone())
+                .collect();
             let release = results
                 .first()
                 .and_then(|r| r.local_episode())
@@ -751,7 +778,10 @@ pub async fn manual_import(env: &ImportEnv, command: &CommandModel) -> Result<()
         }
     }
 
-    if imported.iter().any(|r| r.result() == ImportResultType::Imported) {
+    if imported
+        .iter()
+        .any(|r| r.result() == ImportResultType::Imported)
+    {
         let _ = tracked::publish_trackable(&env.ctx).await;
     }
     Ok(())
@@ -769,7 +799,7 @@ async fn import_file(
     let series = SeriesService::new(&env.ctx).get(file.series_id).await?;
     let episode_ids = file.episode_ids.clone().unwrap_or_default();
     let episodes = EpisodeService::new(&env.ctx).get_many(&episode_ids).await?;
-    let file_episode_info = parse_path(&path).unwrap_or_else(ParsedEpisodeInfo::default);
+    let file_episode_info = parse_path(&path).unwrap_or_default();
     let existing_file = is_parent_path(&series.path, &path);
 
     let quality = quality_from_json(file.quality.as_ref());
@@ -794,8 +824,10 @@ async fn import_file(
     let tracked = find_tracked(env, file.download_id.as_deref());
     let item = match &tracked {
         Some(t) => {
-            local.download_client_episode_info =
-                t.remote_episode.as_ref().map(|r| r.parsed_episode_info.clone());
+            local.download_client_episode_info = t
+                .remote_episode
+                .as_ref()
+                .map(|r| r.parsed_episode_info.clone());
             let item = tracked_item(env, t).await;
             local.download_item = Some(local_download_item(&item));
             Some(item)

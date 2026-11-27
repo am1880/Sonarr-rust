@@ -136,7 +136,10 @@ pub async fn redownload(ctx: &AppContext, event: &DownloadFailed) {
         tracing::debug!("Skip redownloading requested by user");
         return;
     }
-    let config = match crate::services::settings::ConfigService::new(ctx).load().await {
+    let config = match crate::services::settings::ConfigService::new(ctx)
+        .load()
+        .await
+    {
         Ok(c) => c,
         Err(e) => {
             tracing::warn!("Unable to load settings for re-download: {e}");

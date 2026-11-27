@@ -154,14 +154,13 @@ impl ImportEnv {
             .await
             .map_err(ImportError::other)?;
         let quality_definitions = QualityDefinitionService::new(ctx).all().await?;
-        let root_folders = sonarr_db::repositories::profiles::RootFolderRepository::new(
-            ctx.main_db().pool(),
-        )
-        .all()
-        .await?
-        .into_iter()
-        .map(|r| r.path)
-        .collect();
+        let root_folders =
+            sonarr_db::repositories::profiles::RootFolderRepository::new(ctx.main_db().pool())
+                .all()
+                .await?
+                .into_iter()
+                .map(|r| r.path)
+                .collect();
         let parsing = Arc::new(parsing_service(ctx).await?);
         Ok(Self {
             ctx: ctx.clone(),

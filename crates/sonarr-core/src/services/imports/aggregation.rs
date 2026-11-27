@@ -130,7 +130,10 @@ pub fn scene_name(local: &LocalEpisode) -> Option<String> {
 
     if let Some(folder) = &local.folder_episode_info {
         let title = folder.release_title.as_str();
-        if !other_video_files && !folder.full_season && !title.trim().is_empty() && is_scene_title(title)
+        if !other_video_files
+            && !folder.full_season
+            && !title.trim().is_empty()
+            && is_scene_title(title)
         {
             return Some(title.to_string());
         }
@@ -420,10 +423,8 @@ pub fn combine_quality(results: &[AugmentQualityResult]) -> QualityModel {
         }
     }
 
-    let mut quality = QualityModel::new(
-        find_by_source_and_resolution(source, resolution),
-        revision,
-    );
+    let mut quality =
+        QualityModel::new(find_by_source_and_resolution(source, resolution), revision);
     quality.resolution_detection_source = match resolution_confidence {
         Confidence::MediaInfo => QualityDetectionSource::MediaInfo,
         Confidence::Fallback => QualityDetectionSource::Extension,
@@ -455,7 +456,11 @@ async fn aggregate_quality(
     if let Some(q) = local.folder_episode_info.as_ref().map(|i| i.quality) {
         results.push(from_quality_model(&q));
     }
-    if let Some(q) = local.download_client_episode_info.as_ref().map(|i| i.quality) {
+    if let Some(q) = local
+        .download_client_episode_info
+        .as_ref()
+        .map(|i| i.quality)
+    {
         results.push(from_quality_model(&q));
     }
     if let Some(r) = quality_from_media_info(local) {

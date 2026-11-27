@@ -27,9 +27,7 @@ use crate::services::activity::download_history::{
 };
 use crate::services::activity::history::{EpisodeHistory, HistoryService};
 use crate::services::activity::lookup::parsing_service;
-use crate::services::activity::tracked::{
-    self, TrackedDownload, TrackedDownloadStatusMessage,
-};
+use crate::services::activity::tracked::{self, TrackedDownload, TrackedDownloadStatusMessage};
 use crate::services::activity::{failed, ActivityError};
 use crate::services::commands::types::DownloadedEpisodesScan;
 use crate::services::commands::{CommandError, CommandModel, CommandQueueManager, CommandResult};
@@ -44,13 +42,12 @@ pub async fn local_item(ctx: &AppContext, item: &DownloadClientItem) -> Download
     let Some(output) = item.output_path.as_deref().filter(|p| !p.trim().is_empty()) else {
         return local;
     };
-    let row = sonarr_db::repositories::providers::DownloadClientRepository::new(
-        ctx.main_db().pool(),
-    )
-    .find(item.client_info.id)
-    .await
-    .ok()
-    .flatten();
+    let row =
+        sonarr_db::repositories::providers::DownloadClientRepository::new(ctx.main_db().pool())
+            .find(item.client_info.id)
+            .await
+            .ok()
+            .flatten();
     let host = row.as_ref().and_then(|r| {
         r.settings
             .get("host")
@@ -182,8 +179,8 @@ pub async fn check(ctx: &AppContext, tracked: &mut TrackedDownload) -> ImportRes
                 .unwrap_or_default()
                 .to_string()
         };
-        let matched_by_id = data("seriesMatchType").eq_ignore_ascii_case("Id")
-            || data("seriesMatchType") == "3";
+        let matched_by_id =
+            data("seriesMatchType").eq_ignore_ascii_case("Id") || data("seriesMatchType") == "3";
         let interactive = data("releaseSource").eq_ignore_ascii_case("InteractiveSearch")
             || data("releaseSource") == "4";
         // Show a warning if the release was matched by ID and the source is not interactive search
@@ -238,10 +235,11 @@ async fn process_rejected(
         .unwrap_or_default();
     // FailDownloads: Executables = 0, PotentiallyDangerous = 1.
     if reason == Some(ImportRejectionReason::DangerousFile) && fail_downloads.contains(&1) {
-        tracing::trace!("Download '{title}' contains potentially dangerous file, marking as failed");
+        tracing::trace!(
+            "Download '{title}' contains potentially dangerous file, marking as failed"
+        );
         tracked.fail();
-    } else if reason == Some(ImportRejectionReason::ExecutableFile) && fail_downloads.contains(&0)
-    {
+    } else if reason == Some(ImportRejectionReason::ExecutableFile) && fail_downloads.contains(&0) {
         tracing::trace!("Download '{title}' contains executable file, marking as failed");
         tracked.fail();
     } else {
@@ -290,7 +288,9 @@ pub async fn import(env: &ImportEnv, tracked: &mut TrackedDownload) -> ImportRes
     tracked.state = TrackedDownloadState::ImportPending;
 
     if results.is_empty() {
-        tracked.warn(format!("No files found are eligible for import in {output}"));
+        tracked.warn(format!(
+            "No files found are eligible for import in {output}"
+        ));
         return Ok(());
     }
 
@@ -307,12 +307,21 @@ pub async fn import(env: &ImportEnv, tracked: &mut TrackedDownload) -> ImportRes
         .filter(|r| r.result() != ImportResultType::Imported && r.local_episode().is_some())
         .collect();
     failed.sort_by(|a, b| {
-        let pa = a.local_episode().map(|l| l.path.as_str()).unwrap_or_default();
-        let pb = b.local_episode().map(|l| l.path.as_str()).unwrap_or_default();
+        let pa = a
+            .local_episode()
+            .map(|l| l.path.as_str())
+            .unwrap_or_default();
+        let pb = b
+            .local_episode()
+            .map(|l| l.path.as_str())
+            .unwrap_or_default();
         pa.cmp(pb)
     });
     for r in failed {
-        let path = r.local_episode().map(|l| l.path.as_str()).unwrap_or_default();
+        let path = r
+            .local_episode()
+            .map(|l| l.path.as_str())
+            .unwrap_or_default();
         messages.push(TrackedDownloadStatusMessage {
             title: get_file_name(path).to_string(),
             messages: r.errors.clone(),
@@ -412,7 +421,9 @@ pub async fn verify_import(
                 file_ids.push(e.episode_file_id);
             }
         }
-        let files = EpisodeFileService::new(&env.ctx).get_many(&file_ids).await?;
+        let files = EpisodeFileService::new(&env.ctx)
+            .get_many(&file_ids)
+            .await?;
         tracked.state = TrackedDownloadState::Imported;
         download_completed(env, tracked, series_id, &files, release.as_ref()).await;
         return Ok(true);
@@ -553,7 +564,9 @@ pub async fn process_monitored_downloads(ctx: &AppContext) -> ImportResultT<()> 
         .all()
         .into_iter()
         .filter(|t| {
-            !t.removed && t.download_item.can_be_removed && t.state == TrackedDownloadState::Imported
+            !t.removed
+                && t.download_item.can_be_removed
+                && t.state == TrackedDownloadState::Imported
         })
         .collect();
     if !removable.is_empty() {
@@ -627,7 +640,8 @@ pub async fn downloaded_episodes_scan(
     {
         // Allow the command to complete successfully, but report as unsuccessful
         tracing::debug!("Failed to import");
-        CommandQueueManager::for_context(&env.ctx).set_result(command.id, CommandResult::Unsuccessful);
+        CommandQueueManager::for_context(&env.ctx)
+            .set_result(command.id, CommandResult::Unsuccessful);
     }
     Ok(())
 }

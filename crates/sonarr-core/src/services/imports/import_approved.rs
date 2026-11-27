@@ -15,7 +15,9 @@ use sonarr_download::DownloadClientItem;
 
 use super::env::ImportEnv;
 use super::error::ImportError;
-use super::events::{add_episode_file, delete_episode_file, episode_imported, EpisodeImportedEvent};
+use super::events::{
+    add_episode_file, delete_episode_file, episode_imported, EpisodeImportedEvent,
+};
 use super::types::{ImportDecision, ImportResult};
 use crate::decision::ports::EpisodeHistoryEventType;
 use crate::decision::quality_comparer::QualityModelComparer;
@@ -33,7 +35,9 @@ use crate::models::{DeletedEpisodeFile, EpisodeFile, LocalEpisode, ReleaseType};
 use crate::services::activity::blocklist::{parse_indexer_flags, parse_release_type};
 use crate::services::activity::history::HistoryService;
 use crate::services::commands::types::{ImportMode, RescanSeries};
-use crate::services::commands::{CommandBody, CommandPriority, CommandQueueManager, CommandTrigger};
+use crate::services::commands::{
+    CommandBody, CommandPriority, CommandQueueManager, CommandTrigger,
+};
 use crate::services::episodes::{DeleteMediaFileReason, EpisodeFileService};
 
 /// Why moving a file into place failed.
@@ -323,8 +327,13 @@ async fn import_inner(
             .filter(|f| f.relative_path == file.relative_path)
             .collect();
         for previous_file in previous {
-            delete_episode_file(env, &series, &previous_file, DeleteMediaFileReason::ManualOverride)
-                .await?;
+            delete_episode_file(
+                env,
+                &series,
+                &previous_file,
+                DeleteMediaFileReason::ManualOverride,
+            )
+            .await?;
         }
         Vec::new()
     };
@@ -419,7 +428,11 @@ async fn upgrade_episode_file(
     // Existing files of the episodes.
     let files = EpisodeFileService::new(&env.ctx);
     let mut existing: Vec<EpisodeFile> = Vec::new();
-    for e in local.episodes.iter().filter(|e| e.episode_file_id.get() > 0) {
+    for e in local
+        .episodes
+        .iter()
+        .filter(|e| e.episode_file_id.get() > 0)
+    {
         if existing.iter().any(|f| f.id == e.episode_file_id) {
             continue;
         }

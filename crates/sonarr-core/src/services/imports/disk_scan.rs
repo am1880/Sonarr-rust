@@ -35,14 +35,19 @@ fn progress(env: &ImportEnv, command: Option<CommandId>, message: String) {
 }
 
 /// `DiskScanService.Scan(series)`.
-pub async fn scan(env: &ImportEnv, series: &Series, command: Option<CommandId>) -> ImportResultT<()> {
+pub async fn scan(
+    env: &ImportEnv,
+    series: &Series,
+    command: Option<CommandId>,
+) -> ImportResultT<()> {
     let root_folder = env.best_root_folder_path(&series.path);
     let series_folder_exists = env.folder_exists(&series.path).await;
 
     if !series_folder_exists {
         if !env.folder_exists(&root_folder).await {
             tracing::warn!("Series' root folder ({root_folder}) doesn't exist.");
-            return scan_skipped(env, series, SeriesScanSkippedReason::RootFolderDoesNotExist).await;
+            return scan_skipped(env, series, SeriesScanSkippedReason::RootFolderDoesNotExist)
+                .await;
         }
         let root = root_folder.clone();
         // An unreadable root folder counts as empty: never conclude that
@@ -92,7 +97,9 @@ pub async fn scan(env: &ImportEnv, series: &Series, command: Option<CommandId>) 
 
     clean_media_files(env, series, &media_files).await?;
 
-    let series_files = EpisodeFileService::new(&env.ctx).by_series(series.id).await?;
+    let series_files = EpisodeFileService::new(&env.ctx)
+        .by_series(series.id)
+        .await?;
     let unmapped = filter_existing_files(media_files, &series_files, series);
     let decisions = get_import_decisions(
         env,
@@ -131,7 +138,13 @@ pub async fn scan(env: &ImportEnv, series: &Series, command: Option<CommandId>) 
     if env.folder_exists(&series.path).await {
         let path = series.path.clone();
         possible_extra_files = env
-            .disk(move |d| Ok(filter_paths(&path, get_non_video_files(d, &path, true)?, true)))
+            .disk(move |d| {
+                Ok(filter_paths(
+                    &path,
+                    get_non_video_files(d, &path, true)?,
+                    true,
+                ))
+            })
             .await
             .unwrap_or_default();
     }
@@ -194,14 +207,24 @@ async fn completed_scanning(
     Ok(())
 }
 
-async fn clean_media_files(env: &ImportEnv, series: &Series, files: &[String]) -> ImportResultT<()> {
+async fn clean_media_files(
+    env: &ImportEnv,
+    series: &Series,
+    files: &[String],
+) -> ImportResultT<()> {
     tracing::debug!("{series} Cleaning up media files in DB");
     clean(env, series, files).await
 }
 
 /// `MediaFileTableCleanupService.Clean(series, filesOnDisk)`.
-pub async fn clean(env: &ImportEnv, series: &Series, files_on_disk: &[String]) -> ImportResultT<()> {
-    let series_files = EpisodeFileService::new(&env.ctx).by_series(series.id).await?;
+pub async fn clean(
+    env: &ImportEnv,
+    series: &Series,
+    files_on_disk: &[String],
+) -> ImportResultT<()> {
+    let series_files = EpisodeFileService::new(&env.ctx)
+        .by_series(series.id)
+        .await?;
     let episodes = EpisodeService::new(&env.ctx).by_series(series.id).await?;
 
     for file in &series_files {
@@ -286,16 +309,17 @@ async fn update_file_dates(env: &ImportEnv, series: &Series) {
     if file_date == FileDateType::None {
         return;
     }
-    let rows = match sonarr_db::repositories::media::EpisodeRepository::new(env.ctx.main_db().pool())
-        .episodes_with_files(series.id.get())
-        .await
-    {
-        Ok(r) => r,
-        Err(e) => {
-            tracing::warn!("Unable to load episodes with files of {series}: {e}");
-            return;
-        }
-    };
+    let rows =
+        match sonarr_db::repositories::media::EpisodeRepository::new(env.ctx.main_db().pool())
+            .episodes_with_files(series.id.get())
+            .await
+        {
+            Ok(r) => r,
+            Err(e) => {
+                tracing::warn!("Unable to load episodes with files of {series}: {e}");
+                return;
+            }
+        };
     let mut groups: Vec<(EpisodeFile, Vec<crate::models::Episode>)> = Vec::new();
     for (episode, file) in &rows {
         let episode = episode_from_row(episode);

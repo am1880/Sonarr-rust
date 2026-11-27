@@ -39,7 +39,9 @@ use sonarr_core::services::imports::{
 use sonarr_core::services::series::SeriesService;
 use sonarr_core::services::settings::ConfigService;
 use sonarr_db::repositories::media::{EpisodeRepository, EpisodeRow, SeriesRepository, SeriesRow};
-use sonarr_db::repositories::profiles::{QualityProfileRepository, RootFolderRepository, RootFolderRow};
+use sonarr_db::repositories::profiles::{
+    QualityProfileRepository, RootFolderRepository, RootFolderRow,
+};
 use sonarr_db::repositories::providers::{DownloadClientRepository, DownloadClientRow};
 use sonarr_db::{Database, DbKind};
 use sonarr_download::{
@@ -102,7 +104,9 @@ impl Fixture {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().to_path_buf();
         let ctx = AppContext::new(db, None, root.join("config"), reqwest::Client::new());
-        sonarr_core::services::settings::on_startup(&ctx).await.unwrap();
+        sonarr_core::services::settings::on_startup(&ctx)
+            .await
+            .unwrap();
         set_media_info_provider(&ctx, Arc::new(FakeMediaInfo));
         let config = ConfigService::new(&ctx);
         config
@@ -389,7 +393,10 @@ async fn rescan_imports_an_existing_file_in_place() {
     let files = f.files().await;
     assert_eq!(files.len(), 1);
     let row = &files[0];
-    assert_eq!(row.relative_path, "Season 1/Series.Title.S01E01.720p.HDTV-GRP.mkv");
+    assert_eq!(
+        row.relative_path,
+        "Season 1/Series.Title.S01E01.720p.HDTV-GRP.mkv"
+    );
     assert_eq!(row.size, 2048);
     assert_eq!(row.quality.quality, Quality::HDTV_720P);
     assert_eq!(row.release_group.as_deref(), Some("GRP"));
@@ -447,7 +454,10 @@ async fn rescan_removes_rows_of_vanished_files() {
         .find_by_episode_id(f.episodes[1].id)
         .await
         .unwrap();
-    assert_eq!(history[0].event_type, EpisodeHistoryEventType::EpisodeFileDeleted);
+    assert_eq!(
+        history[0].event_type,
+        EpisodeHistoryEventType::EpisodeFileDeleted
+    );
     assert_eq!(history[0].data_value("reason"), Some("MissingFromDisk"));
 }
 
@@ -543,9 +553,15 @@ async fn completed_download_is_moved_into_the_series_folder() {
         .find(|h| h.event_type == EpisodeHistoryEventType::DownloadFolderImported)
         .unwrap();
     assert_eq!(imported.episode_id, f.episodes[0].id);
-    assert_eq!(imported.data_value("droppedPath"), Some(s(&source).as_str()));
+    assert_eq!(
+        imported.data_value("droppedPath"),
+        Some(s(&source).as_str())
+    );
     assert_eq!(imported.data_value("importedPath"), Some(s(&dest).as_str()));
-    assert_eq!(imported.data_value("downloadClientName"), Some("Fake Client"));
+    assert_eq!(
+        imported.data_value("downloadClientName"),
+        Some("Fake Client")
+    );
 
     let dh = DownloadHistoryService::new(&f.ctx)
         .find_by_download_id("SAB_1")
@@ -590,7 +606,10 @@ async fn seeding_torrent_is_copied_and_the_source_kept() {
         tracked::store(&f.ctx).find("HASH2").unwrap().state,
         TrackedDownloadState::Imported
     );
-    assert!(client.removed.lock().unwrap().is_empty(), "not removable yet");
+    assert!(
+        client.removed.lock().unwrap().is_empty(),
+        "not removable yet"
+    );
 }
 
 #[tokio::test]
@@ -624,14 +643,22 @@ async fn upgrade_replaces_the_old_file_and_recycles_it() {
     )
     .await;
     assert_eq!(results.len(), 1);
-    assert_eq!(results[0].result(), ImportResultType::Imported, "{:?}", results[0].errors);
+    assert_eq!(
+        results[0].result(),
+        ImportResultType::Imported,
+        "{:?}",
+        results[0].errors
+    );
 
     let files = f.files().await;
     assert_eq!(files.len(), 1);
     assert_ne!(files[0].id, old_row.id);
     assert_eq!(files[0].quality.quality, Quality::HDTV_720P);
     assert!(!old.exists());
-    let recycled = bin.join("Series Title").join("Season 1").join("Series.Title.S01E03.SDTV-OLD.mkv");
+    let recycled = bin
+        .join("Series Title")
+        .join("Season 1")
+        .join("Series.Title.S01E03.SDTV-OLD.mkv");
     assert!(recycled.exists(), "old file is in the recycle bin");
     assert_eq!(f.episode(2).await.episode_file_id, files[0].id);
     assert!(f.series_path().join(&files[0].relative_path).exists());
@@ -742,13 +769,15 @@ async fn samples_and_already_imported_files_are_rejected() {
         .iter()
         .find(|r| r.reason == ImportRejectionReason::EpisodeAlreadyImported)
         .expect("already imported");
-    assert!(rejection.message.starts_with("Episode file already imported at "));
+    assert!(rejection
+        .message
+        .starts_with("Episode file already imported at "));
 
     // Unparseable files.
     let junk = f.downloads.join("junk").join("abc.mkv");
     write(&junk, 10);
-    let decisions = get_import_decisions(&env, &[s(&junk)], &f.series, DecisionRequest::default())
-        .await;
+    let decisions =
+        get_import_decisions(&env, &[s(&junk)], &f.series, DecisionRequest::default()).await;
     assert_eq!(
         decisions[0].rejections[0].reason,
         ImportRejectionReason::UnableToParse
@@ -862,7 +891,10 @@ async fn importing_into_a_missing_root_folder_fails_without_touching_files() {
         ["Failed to import episode, Root folder missing."]
     );
     assert!(source.exists());
-    assert!(!f.tv.exists(), "no folders are created under a missing root");
+    assert!(
+        !f.tv.exists(),
+        "no folders are created under a missing root"
+    );
 }
 
 #[tokio::test]
@@ -887,7 +919,10 @@ async fn series_folder_is_never_processed_as_a_download() {
         results[0].decision.rejections[0].reason,
         ImportRejectionReason::SeriesFolder
     );
-    assert_eq!(results[0].errors, ["Import path is mapped to a series folder"]);
+    assert_eq!(
+        results[0].errors,
+        ["Import path is mapped to a series folder"]
+    );
 }
 
 // ---- Manual import --------------------------------------------------------------
@@ -932,7 +967,10 @@ async fn manual_import_lists_reprocesses_and_imports() {
     .await
     .unwrap();
     assert_eq!(processed.episodes[0].id, f.episodes[2].id);
-    assert_eq!(processed.quality.map(|q| q.quality), Some(Quality::WEBDL_720P));
+    assert_eq!(
+        processed.quality.map(|q| q.quality),
+        Some(Quality::WEBDL_720P)
+    );
     assert!(processed.rejections.is_empty());
 
     // Season chosen but no episodes.
@@ -975,7 +1013,9 @@ async fn manual_import_lists_reprocesses_and_imports() {
         .push(body, CommandPriority::Normal, CommandTrigger::Manual)
         .await
         .unwrap();
-    imports::manual_import(f.ctx.clone(), command).await.unwrap();
+    imports::manual_import(f.ctx.clone(), command)
+        .await
+        .unwrap();
 
     let files = f.files().await;
     assert_eq!(files.len(), 1);
@@ -994,16 +1034,16 @@ async fn manual_import_lists_reprocesses_and_imports() {
     );
 
     // Listing the series shows the imported file.
-    let listed = sonarr_core::services::imports::manual::media_files_for_series(
-        &env,
-        f.series.id,
-        None,
-    )
-    .await
-    .unwrap();
+    let listed =
+        sonarr_core::services::imports::manual::media_files_for_series(&env, f.series.id, None)
+            .await
+            .unwrap();
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].episode_file_id, Some(files[0].id));
-    assert_eq!(listed[0].episodes[0].id, EpisodeId::new(f.episodes[2].id.get()));
+    assert_eq!(
+        listed[0].episodes[0].id,
+        EpisodeId::new(f.episodes[2].id.get())
+    );
 }
 
 #[tokio::test]
@@ -1012,11 +1052,13 @@ async fn downloaded_episodes_scan_command_imports_a_folder() {
     let title = "Series.Title.S01E01.720p.HDTV-GRP";
     let folder = f.downloads.join(title);
     write(&folder.join(format!("{title}.mkv")), 100);
-    let body = CommandBody::from_typed(&sonarr_core::services::commands::types::DownloadedEpisodesScan {
-        path: Some(s(&folder)),
-        download_client_id: None,
-        import_mode: ImportMode::Move,
-    })
+    let body = CommandBody::from_typed(
+        &sonarr_core::services::commands::types::DownloadedEpisodesScan {
+            path: Some(s(&folder)),
+            download_client_id: None,
+            import_mode: ImportMode::Move,
+        },
+    )
     .unwrap();
     let command = CommandQueueManager::for_context(&f.ctx)
         .push(body, CommandPriority::Normal, CommandTrigger::Manual)
@@ -1059,6 +1101,8 @@ async fn rescan_command_scans_every_series() {
         .push(body, CommandPriority::Normal, CommandTrigger::Manual)
         .await
         .unwrap();
-    imports::rescan_series(f.ctx.clone(), command).await.unwrap();
+    imports::rescan_series(f.ctx.clone(), command)
+        .await
+        .unwrap();
     assert_eq!(f.files().await.len(), 1);
 }

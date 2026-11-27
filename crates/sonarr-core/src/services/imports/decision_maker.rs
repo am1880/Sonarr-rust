@@ -44,8 +44,7 @@ pub fn filter_existing_files(
     }
     let mut out: Vec<String> = Vec::new();
     for f in files {
-        if !existing.iter().any(|e| path_equals(e, &f)) && !out.iter().any(|o| path_equals(o, &f))
-        {
+        if !existing.iter().any(|e| path_equals(e, &f)) && !out.iter().any(|o| path_equals(o, &f)) {
             out.push(f);
         }
     }
@@ -72,11 +71,7 @@ async fn non_sample_video_file_count(
         || folder_info.is_some_and(|i| i.is_possible_special_episode());
     let mut count = 0;
     for file in files {
-        let runtime = env
-            .media_info
-            .media_info(file)
-            .await
-            .map(|m| m.run_time);
+        let runtime = env.media_info.media_info(file).await.map(|m| m.run_time);
         if is_sample_with_runtime(series, file, is_possible_special, || runtime)
             != DetectSampleResult::Sample
         {

@@ -91,9 +91,17 @@ fn resource(item: &ManualImportItem) -> ManualImportResource {
         folder_name: item.folder_name.clone(),
         name: item.name.clone(),
         size: item.size,
-        series: item.series.as_ref().map(|s| mappers::series_resource(s, false)),
+        series: item
+            .series
+            .as_ref()
+            .map(|s| mappers::series_resource(s, false)),
         season_number: item.season_number,
-        episodes: Some(item.episodes.iter().map(mappers::episode_resource).collect()),
+        episodes: Some(
+            item.episodes
+                .iter()
+                .map(mappers::episode_resource)
+                .collect(),
+        ),
         episode_file_id: item.episode_file_id.map(|id| id.get()),
         release_group: item.release_group.clone(),
         quality: item.quality.as_ref().map(mappers::quality_model_resource),
@@ -189,7 +197,13 @@ async fn reprocess_items(
         );
         item.release_type = mappers::release_type_to_api(processed.release_type);
         item.indexer_flags = processed.indexer_flags;
-        item.rejections = Some(processed.rejections.iter().map(rejection_resource).collect());
+        item.rejections = Some(
+            processed
+                .rejections
+                .iter()
+                .map(rejection_resource)
+                .collect(),
+        );
         item.custom_formats = Some(custom_format_resources(&processed));
         item.custom_format_score = processed.custom_format_score;
 

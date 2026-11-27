@@ -162,7 +162,11 @@ pub async fn already_imported(
 }
 
 /// Upstream `EpisodeTitleSpecification`.
-pub async fn episode_title(env: &ImportEnv, local: &LocalEpisode, now: DateTime<Utc>) -> SpecResult {
+pub async fn episode_title(
+    env: &ImportEnv,
+    local: &LocalEpisode,
+    now: DateTime<Utc>,
+) -> SpecResult {
     if local.existing_file {
         tracing::debug!("{} is in series folder, skipping check", local.path);
         return accept();
@@ -558,7 +562,11 @@ pub async fn upgrade(env: &ImportEnv, local: &LocalEpisode) -> SpecResult {
     let proper = env.config.proper_download_type();
     let files = EpisodeFileService::new(&env.ctx);
 
-    for episode in local.episodes.iter().filter(|e| e.episode_file_id.get() > 0) {
+    for episode in local
+        .episodes
+        .iter()
+        .filter(|e| e.episode_file_id.get() > 0)
+    {
         let Some(file) = files.find(episode.episode_file_id).await.map_err(err)? else {
             tracing::trace!(
                 "Unable to get episode file details from the DB. EpisodeId: {} EpisodeFileId: {}",

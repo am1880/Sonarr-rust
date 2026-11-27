@@ -22,7 +22,10 @@ use sonarr_download::DownloadClientItem;
 
 use super::env::ImportEnv;
 use crate::app::{AppContext, ResourceAction, ResourceEvent};
-use crate::disk::path_ext::{combine, get_file_name_without_extension, get_parent_path, is_parent_path};
+use crate::decision::ports::EpisodeHistoryEventType;
+use crate::disk::path_ext::{
+    combine, get_file_name_without_extension, get_parent_path, is_parent_path,
+};
 use crate::ids::{EpisodeFileId, EpisodeId, SeriesId};
 use crate::models::{EpisodeFile, LocalEpisode, Series};
 use crate::services::activity::download_history::{
@@ -33,7 +36,6 @@ use crate::services::activity::history::{
 };
 use crate::services::activity::tracked::protocol_from_client;
 use crate::services::episodes::{DeleteMediaFileReason, EpisodeFileService};
-use crate::decision::ports::EpisodeHistoryEventType;
 
 /// A change the UI should hear about.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,8 +56,11 @@ pub enum ImportNotification {
 /// Turns notifications into SignalR resource events (installed by the API).
 #[async_trait]
 pub trait NotificationRenderer: Send + Sync {
-    async fn render(&self, ctx: &AppContext, notification: &ImportNotification)
-        -> Vec<ResourceEvent>;
+    async fn render(
+        &self,
+        ctx: &AppContext,
+        notification: &ImportNotification,
+    ) -> Vec<ResourceEvent>;
 }
 
 static RENDERER: OnceLock<Arc<dyn NotificationRenderer>> = OnceLock::new();
@@ -77,10 +82,18 @@ fn id_event(name: &str, action: ResourceAction, id: i32) -> ResourceEvent {
 pub fn fallback_events(notification: &ImportNotification) -> Vec<ResourceEvent> {
     match notification {
         ImportNotification::EpisodeFileUpdated { file_id, .. } => {
-            vec![id_event("episodefile", ResourceAction::Updated, file_id.get())]
+            vec![id_event(
+                "episodefile",
+                ResourceAction::Updated,
+                file_id.get(),
+            )]
         }
         ImportNotification::EpisodeFileDeleted { file_id } => {
-            vec![id_event("episodefile", ResourceAction::Deleted, file_id.get())]
+            vec![id_event(
+                "episodefile",
+                ResourceAction::Deleted,
+                file_id.get(),
+            )]
         }
         ImportNotification::EpisodesUpdated { episode_ids } => episode_ids
             .iter()
@@ -293,7 +306,10 @@ pub async fn episode_imported(env: &ImportEnv, event: EpisodeImportedEvent<'_>) 
             indexer_flags: file.indexer_flags.bits(),
             release_type: release_type_name(file.release_type).to_string(),
         };
-        if let Err(e) = HistoryService::new(&env.ctx).record_imported(&history).await {
+        if let Err(e) = HistoryService::new(&env.ctx)
+            .record_imported(&history)
+            .await
+        {
             tracing::error!("Unable to record import history for {}: {e}", local.path);
         }
 

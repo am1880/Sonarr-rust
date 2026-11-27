@@ -185,13 +185,8 @@ async fn indexer_status(
         &blocked,
         |s| s.provider_id(),
         |s| {
-            s.initial_failure().is_some_and(|t| {
-                if long_term {
-                    t < cutoff
-                } else {
-                    t > cutoff
-                }
-            })
+            s.initial_failure()
+                .is_some_and(|t| if long_term { t < cutoff } else { t > cutoff })
         },
     );
     if names.is_empty() {

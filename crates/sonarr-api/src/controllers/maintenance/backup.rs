@@ -127,7 +127,10 @@ async fn upload(State(state): State<AppState>, mut form: Multipart) -> ApiResult
     tokio::fs::create_dir_all(&dir)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
-    let path = dir.join(format!("sonarr_backup_restore{ext}"));
+    let path = dir.join(format!(
+        "sonarr_backup_restore_{}{ext}",
+        uuid::Uuid::new_v4().simple()
+    ));
     let write = async {
         let mut file = tokio::fs::File::create(&path).await?;
         while let Some(chunk) = field
@@ -142,7 +145,9 @@ async fn upload(State(state): State<AppState>, mut form: Multipart) -> ApiResult
     };
     if let Err(e) = write.await {
         let _ = tokio::fs::remove_file(&path).await;
-        return Err(ApiError::BadRequest(format!("Unable to read the upload: {e}")));
+        return Err(ApiError::BadRequest(format!(
+            "Unable to read the upload: {e}"
+        )));
     }
     let result = BackupService::new(ctx).restore_file(&path).await;
     // Clean up the uploaded file whatever happened.

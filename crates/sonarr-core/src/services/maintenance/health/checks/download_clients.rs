@@ -48,7 +48,11 @@ impl HealthCheckProvider for DownloadClientCheck {
     }
 
     async fn check(&self, cx: &CheckContext<'_>) -> HealthCheck {
-        let clients = cx.env.download_clients.download_clients(cx.ctx, false).await;
+        let clients = cx
+            .env
+            .download_clients
+            .download_clients(cx.ctx, false)
+            .await;
         if clients.is_empty() {
             return failed(
                 self.source(),
@@ -282,7 +286,12 @@ impl HealthCheckProvider for ImportMechanismCheck {
 
     async fn check(&self, cx: &CheckContext<'_>) -> HealthCheck {
         let mut statuses = Vec::new();
-        for c in cx.env.download_clients.download_clients(cx.ctx, false).await {
+        for c in cx
+            .env
+            .download_clients
+            .download_clients(cx.ctx, false)
+            .await
+        {
             match c.client.get_status().await {
                 Ok(s) => statuses.push((c.implementation.clone(), s)),
                 // One or more clients failed: assume ok and verify later.

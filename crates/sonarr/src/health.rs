@@ -25,7 +25,11 @@ pub struct ConfigHostSettings {
 }
 
 impl ConfigHostSettings {
-    pub fn new(config: &AppConfig, host: &HostInfo, store: Option<Arc<dyn HostConfigStore>>) -> Self {
+    pub fn new(
+        config: &AppConfig,
+        host: &HostInfo,
+        store: Option<Arc<dyn HostConfigStore>>,
+    ) -> Self {
         let base = HostSettings {
             startup_folder: host.startup_folder.clone(),
             app_data: host.app_data.clone(),
@@ -119,8 +123,14 @@ mod tests {
         let source = ConfigHostSettings::new(file.config(), &host, None);
         let s = source.settings().await.unwrap();
         assert_eq!(s.api_key, file.config().api_key.expose());
-        assert_eq!(s.authentication_method, "Forms");
-        assert_eq!(s.update_mechanism, file.config().update_mechanism.to_string());
+        assert_eq!(
+            s.authentication_method,
+            file.config().authentication_method.to_string()
+        );
+        assert_eq!(
+            s.update_mechanism,
+            file.config().update_mechanism.to_string()
+        );
         assert_eq!(s.reset_token.as_deref().map(str::len), Some(25));
         assert_eq!(s.app_data, dir.path());
     }

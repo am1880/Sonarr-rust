@@ -126,9 +126,13 @@ pub enum HealthEvent {
     RemotePathMappingChanged,
     /// `SeriesUpdatedEvent`; `deleted` = the series now has status
     /// `deleted` (removed from TheTVDB).
-    SeriesUpdated { deleted: bool },
+    SeriesUpdated {
+        deleted: bool,
+    },
     /// `SeriesDeletedEvent`; `deleted` = any of them had status `deleted`.
-    SeriesDeleted { deleted: bool },
+    SeriesDeleted {
+        deleted: bool,
+    },
     SeriesMoved,
     SeriesRefreshComplete,
     EpisodeImported,
@@ -394,6 +398,7 @@ pub struct HealthCheckService {
     state: Mutex<State>,
     pending: Mutex<BTreeSet<usize>>,
     flush_scheduled: AtomicBool,
+    debounce: Mutex<Option<tokio::task::JoinHandle<()>>>,
     run_lock: tokio::sync::Mutex<()>,
     started_at: Mutex<Option<DateTime<Utc>>>,
     notify: AtomicBool,
@@ -408,6 +413,7 @@ impl HealthCheckService {
             state: Mutex::new(State::default()),
             pending: Mutex::new(BTreeSet::new()),
             flush_scheduled: AtomicBool::new(false),
+            debounce: Mutex::new(None),
             run_lock: tokio::sync::Mutex::new(()),
             started_at: Mutex::new(None),
             notify: AtomicBool::new(true),
@@ -538,11 +544,23 @@ impl HealthCheckService {
         }
         let this = self.clone();
         let ctx = ctx.clone();
-        tokio::spawn(async move {
+        let task = tokio::spawn(async move {
             tokio::time::sleep(DEBOUNCE).await;
             this.flush_scheduled.store(false, Ordering::SeqCst);
             this.flush_pending(&ctx).await;
         });
+        *lock(&self.debounce) = Some(task);
+    }
+
+    /// Cancels a debounced run that has not finished (shutdown) and waits
+    /// for it to stop.
+    pub async fn cancel_pending(&self) {
+        let task = lock(&self.debounce).take();
+        if let Some(task) = task {
+            task.abort();
+            let _ = task.await;
+        }
+        self.flush_scheduled.store(false, Ordering::SeqCst);
     }
 
     /// Runs the queued event-driven checks now (the debounce timer's job).
@@ -677,10 +695,8 @@ pub fn spawn_event_listener(ctx: &AppContext) -> tokio::task::JoinHandle<()> {
         let service = HealthCheckService::for_context(&ctx);
         let mut events = ctx.events().subscribe();
         let grace_end = service.grace_end(&ctx);
-        let wait = (grace_end - Utc::now())
-            .to_std()
-            .unwrap_or(Duration::ZERO)
-            + Duration::from_secs(1);
+        let wait =
+            (grace_end - Utc::now()).to_std().unwrap_or(Duration::ZERO) + Duration::from_secs(1);
         let grace = tokio::time::sleep(wait);
         tokio::pin!(grace);
         let mut grace_done = false;

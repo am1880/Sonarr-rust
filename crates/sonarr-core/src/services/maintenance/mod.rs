@@ -60,6 +60,7 @@ pub fn register_handlers(registry: &mut HandlerRegistry) {
 
 /// Background work of this area; aborted on drop.
 pub struct MaintenanceTasks {
+    ctx: AppContext,
     handles: Vec<tokio::task::JoinHandle<()>>,
 }
 
@@ -68,6 +69,18 @@ impl MaintenanceTasks {
         for h in &self.handles {
             h.abort();
         }
+    }
+
+    /// Aborts the tasks and waits until they are gone (call before the
+    /// databases are closed).
+    pub async fn stop(mut self) {
+        self.abort();
+        for h in std::mem::take(&mut self.handles) {
+            let _ = h.await;
+        }
+        health::HealthCheckService::for_context(&self.ctx)
+            .cancel_pending()
+            .await;
     }
 }
 
@@ -88,6 +101,7 @@ pub fn start(ctx: &AppContext) -> MaintenanceTasks {
             .await;
     });
     MaintenanceTasks {
+        ctx: ctx.clone(),
         handles: vec![listener, startup],
     }
 }

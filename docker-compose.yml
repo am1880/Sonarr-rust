@@ -21,4 +21,6 @@ services:
       - /path/to/downloadclient-downloads:/downloads #optional
     ports:
       - 8989:8989
+    # Keep a restart policy: System > Restart in the UI exits the process and
+    # relies on it to start Sonarr again, as with upstream's images.
     restart: unless-stopped

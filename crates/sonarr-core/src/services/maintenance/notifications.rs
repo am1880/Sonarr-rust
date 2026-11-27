@@ -324,7 +324,11 @@ fn image_type(t: MediaCoverType) -> ImageType {
 
 /// A series as notifications carry it, with its tag labels and root
 /// folder already resolved.
-pub fn series_info(series: &Series, tag_labels: Vec<String>, root_folder: Option<String>) -> SeriesInfo {
+pub fn series_info(
+    series: &Series,
+    tag_labels: Vec<String>,
+    root_folder: Option<String>,
+) -> SeriesInfo {
     SeriesInfo {
         id: series.id.get(),
         title: series.title.clone(),
@@ -414,7 +418,11 @@ fn media_info_summary(m: &crate::models::MediaInfo) -> MediaInfoSummary {
 
 /// An episode file as notifications carry it; `episodes` fills its
 /// episode ids.
-pub fn episode_file_info(file: &EpisodeFile, series: &Series, episodes: &[Episode]) -> EpisodeFileInfo {
+pub fn episode_file_info(
+    file: &EpisodeFile,
+    series: &Series,
+    episodes: &[Episode],
+) -> EpisodeFileInfo {
     let path = file.path.clone().unwrap_or_else(|| {
         if series.path.is_empty() {
             file.relative_path.clone()
@@ -536,8 +544,7 @@ pub trait NotificationSource: Send + Sync {
 pub struct ConfiguredNotifications;
 
 fn service(ctx: &AppContext) -> NotificationService {
-    NotificationService::new(ctx)
-        .with_instance_name(super::host::identity(ctx).instance_name)
+    NotificationService::new(ctx).with_instance_name(super::host::identity(ctx).instance_name)
 }
 
 #[async_trait]
@@ -697,7 +704,10 @@ impl NotificationDispatcher {
     pub async fn on_grab(&self, input: &GrabInput) {
         let remote = &input.remote_episode;
         let Some(series) = remote.series.as_ref() else {
-            tracing::debug!("Grab of {} has no series; no notification", remote.release.title);
+            tracing::debug!(
+                "Grab of {} has no series; no notification",
+                remote.release.title
+            );
             return;
         };
         let quality = &remote.parsed_episode_info.quality;
@@ -770,7 +780,9 @@ impl NotificationDispatcher {
         let series = &input.series;
         let parsed = &input.parsed_episode_info;
         let text = match (parsed.full_season, input.episodes.first()) {
-            (true, Some(first)) => full_season_message(series, first.season_number, &parsed.quality),
+            (true, Some(first)) => {
+                full_season_message(series, first.season_number, &parsed.quality)
+            }
             _ => episode_message(series, &input.episodes, &parsed.quality),
         };
         let destinations: Vec<String> = input

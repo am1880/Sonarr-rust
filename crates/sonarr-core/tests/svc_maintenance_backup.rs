@@ -70,9 +70,15 @@ async fn create_list_restore_round_trip() {
 
     // Upstream's name and folder.
     let name = path.file_name().unwrap().to_string_lossy().into_owned();
-    let re = regex::Regex::new(r"^sonarr_backup_v4\.0\.12\.2823_\d{4}\.\d{2}\.\d{2}_\d{2}\.\d{2}\.\d{2}\.zip$").unwrap();
+    let re = regex::Regex::new(
+        r"^sonarr_backup_v4\.0\.12\.2823_\d{4}\.\d{2}\.\d{2}_\d{2}\.\d{2}\.\d{2}\.zip$",
+    )
+    .unwrap();
     assert!(re.is_match(&name), "{name}");
-    assert_eq!(path.parent().unwrap(), f.data.path().join("Backups").join("manual"));
+    assert_eq!(
+        path.parent().unwrap(),
+        f.data.path().join("Backups").join("manual")
+    );
     assert_eq!(zip_names(&path), ["INFO", "config.xml", "sonarr.db"]);
 
     let list = f.service().list().await.unwrap();
@@ -85,14 +91,20 @@ async fn create_list_restore_round_trip() {
         .set_value("cleanuptestmarker", "after-backup")
         .await
         .unwrap();
-    std::fs::write(f.data.path().join("config.xml"), "<Config><ApiKey>changed</ApiKey></Config>").unwrap();
+    std::fs::write(
+        f.data.path().join("config.xml"),
+        "<Config><ApiKey>changed</ApiKey></Config>",
+    )
+    .unwrap();
 
     let outcome = f.service().restore_id(list[0].id).await.unwrap();
     assert!(outcome.database && outcome.config);
     assert!(f.data.path().join(DB_RESTORE).is_file());
     assert!(f.data.path().join(CONFIG_RESTORE).is_file());
     // Nothing live is replaced before the restart.
-    assert!(std::fs::read_to_string(f.data.path().join("config.xml")).unwrap().contains("changed"));
+    assert!(std::fs::read_to_string(f.data.path().join("config.xml"))
+        .unwrap()
+        .contains("changed"));
 
     // Applied when the databases are closed (shutdown / next start).
     f.ctx.main_db().close().await;
@@ -102,22 +114,35 @@ async fn create_list_restore_round_trip() {
     assert!(applied.database && applied.config);
     assert!(!f.data.path().join(DB_RESTORE).exists());
     assert!(!f.data.path().join("sonarr.db-wal").exists());
-    assert_eq!(std::fs::read_to_string(f.data.path().join("config.xml")).unwrap(), CONFIG_XML);
+    assert_eq!(
+        std::fs::read_to_string(f.data.path().join("config.xml")).unwrap(),
+        CONFIG_XML
+    );
     let kept: Vec<_> = std::fs::read_dir(f.data.path().join("Backups"))
         .unwrap()
         .filter_map(|e| e.ok())
-        .filter(|e| e.file_name().to_string_lossy().starts_with("restore_replaced_"))
+        .filter(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .starts_with("restore_replaced_")
+        })
         .collect();
     assert_eq!(kept.len(), 1);
-    assert_eq!(std::fs::read(kept[0].path().join("sonarr.db")).unwrap(), b"old database");
-    assert!(std::fs::read_to_string(kept[0].path().join("config.xml")).unwrap().contains("changed"));
+    assert_eq!(
+        std::fs::read(kept[0].path().join("sonarr.db")).unwrap(),
+        b"old database"
+    );
+    assert!(std::fs::read_to_string(kept[0].path().join("config.xml"))
+        .unwrap()
+        .contains("changed"));
 
     // The restored database is the snapshot.
     let restored = Database::open_main(f.data.path()).await.unwrap();
-    let marker: (String,) = sqlx::query_as("SELECT \"Value\" FROM \"Config\" WHERE \"Key\" = 'cleanuptestmarker'")
-        .fetch_one(restored.pool())
-        .await
-        .unwrap();
+    let marker: (String,) =
+        sqlx::query_as("SELECT \"Value\" FROM \"Config\" WHERE \"Key\" = 'cleanuptestmarker'")
+            .fetch_one(restored.pool())
+            .await
+            .unwrap();
     assert_eq!(marker.0, "before-backup");
     restored.close().await;
 
@@ -129,13 +154,17 @@ async fn create_list_restore_round_trip() {
 #[tokio::test]
 async fn scheduled_backups_clean_up_old_ones() {
     let f = Fixture::new().await;
-    ConfigService::new(&f.ctx).set_value("backupretention", "7").await.unwrap();
+    ConfigService::new(&f.ctx)
+        .set_value("backupretention", "7")
+        .await
+        .unwrap();
     let folder = f.data.path().join("Backups").join("scheduled");
     std::fs::create_dir_all(&folder).unwrap();
     let old = folder.join("sonarr_backup_v4.0.0.0_2020.01.01_00.00.00.zip");
     std::fs::write(&old, b"x").unwrap();
     let file = std::fs::File::options().write(true).open(&old).unwrap();
-    file.set_modified(SystemTime::now() - Duration::from_secs(30 * 86_400)).unwrap();
+    file.set_modified(SystemTime::now() - Duration::from_secs(30 * 86_400))
+        .unwrap();
     drop(file);
     let manual_old = f.data.path().join("Backups").join("manual");
     std::fs::create_dir_all(&manual_old).unwrap();
@@ -146,7 +175,12 @@ async fn scheduled_backups_clean_up_old_ones() {
     assert!(!old.exists(), "old scheduled backup kept");
     assert!(manual_old.exists(), "manual backups are never cleaned up");
     let list = f.service().list().await.unwrap();
-    assert_eq!(list.iter().filter(|b| b.backup_type == BackupType::Scheduled).count(), 1);
+    assert_eq!(
+        list.iter()
+            .filter(|b| b.backup_type == BackupType::Scheduled)
+            .count(),
+        1
+    );
 
     // Manual backups do not clean up either.
     f.service().backup(BackupType::Manual).await.unwrap();
@@ -170,12 +204,23 @@ async fn zip_slip_and_invalid_archives_are_refused() {
     std::io::Read::read_to_end(&mut archive.by_name("sonarr.db").unwrap(), &mut db).unwrap();
 
     let uploads = tempfile::tempdir().unwrap();
-    for evil in ["../evil.txt", "/tmp/evil.txt", "sub/../../evil.txt", "..\\evil.txt"] {
+    for evil in [
+        "../evil.txt",
+        "/tmp/evil.txt",
+        "sub/../../evil.txt",
+        "..\\evil.txt",
+    ] {
         let zip = uploads.path().join("evil.zip");
         write_zip(&zip, &[("sonarr.db", &db), (evil, b"pwned")]);
         let err = f.service().restore_file(&zip).await.unwrap_err();
-        assert!(matches!(err, BackupError::Invalid(ref m) if m.contains("unsafe path")), "{evil}: {err}");
-        assert!(!f.data.path().join(DB_RESTORE).exists(), "{evil}: staged anyway");
+        assert!(
+            matches!(err, BackupError::Invalid(ref m) if m.contains("unsafe path")),
+            "{evil}: {err}"
+        );
+        assert!(
+            !f.data.path().join(DB_RESTORE).exists(),
+            "{evil}: staged anyway"
+        );
         assert!(!f.temp.path().join("evil.txt").exists());
         assert!(!f.data.path().parent().unwrap().join("evil.txt").exists());
     }
@@ -183,15 +228,24 @@ async fn zip_slip_and_invalid_archives_are_refused() {
     // Not a database.
     let zip = uploads.path().join("junk.zip");
     write_zip(&zip, &[("sonarr.db", b"not a database at all, just text")]);
-    assert!(matches!(f.service().restore_file(&zip).await, Err(BackupError::Invalid(_))));
+    assert!(matches!(
+        f.service().restore_file(&zip).await,
+        Err(BackupError::Invalid(_))
+    ));
 
     // Not a config.
     write_zip(&zip, &[("config.xml", b"<html></html>")]);
-    assert!(matches!(f.service().restore_file(&zip).await, Err(BackupError::Invalid(_))));
+    assert!(matches!(
+        f.service().restore_file(&zip).await,
+        Err(BackupError::Invalid(_))
+    ));
 
     // Nothing to restore: upstream's 404.
     write_zip(&zip, &[("readme.txt", b"hello")]);
-    assert!(matches!(f.service().restore_file(&zip).await, Err(BackupError::NotFound(_))));
+    assert!(matches!(
+        f.service().restore_file(&zip).await,
+        Err(BackupError::NotFound(_))
+    ));
     assert!(!f.data.path().join(DB_RESTORE).exists());
     assert!(!f.data.path().join(CONFIG_RESTORE).exists());
 

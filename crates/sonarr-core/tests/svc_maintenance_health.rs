@@ -64,12 +64,18 @@ impl DownloadClient for FakeClient {
     }
     async fn get_items(&self) -> Result<Vec<DownloadClientItem>, DownloadClientError> {
         if self.items_fail {
-            Err(DownloadClientError::Unavailable("connection refused".into()))
+            Err(DownloadClientError::Unavailable(
+                "connection refused".into(),
+            ))
         } else {
             Ok(Vec::new())
         }
     }
-    async fn remove_item(&self, _: &DownloadClientItem, _: bool) -> Result<(), DownloadClientError> {
+    async fn remove_item(
+        &self,
+        _: &DownloadClientItem,
+        _: bool,
+    ) -> Result<(), DownloadClientError> {
         Ok(())
     }
     async fn get_status(&self) -> Result<DownloadClientInfo, DownloadClientError> {
@@ -91,7 +97,8 @@ struct FakeClients {
 
 impl FakeClients {
     fn with(mut self, id: i32, implementation: &str, status: DownloadClientInfo) -> Self {
-        self.clients.push(client(id, implementation, Ok(status), false));
+        self.clients
+            .push(client(id, implementation, Ok(status), false));
         self
     }
 }
@@ -120,7 +127,11 @@ fn client(
 
 #[async_trait]
 impl DownloadClientSource for FakeClients {
-    async fn download_clients(&self, _: &AppContext, filter_blocked: bool) -> Vec<HealthDownloadClient> {
+    async fn download_clients(
+        &self,
+        _: &AppContext,
+        filter_blocked: bool,
+    ) -> Vec<HealthDownloadClient> {
         self.clients
             .iter()
             .filter(|c| !filter_blocked || !self.blocked.contains(&c.id))
@@ -256,7 +267,11 @@ async fn indexer_rss_check() {
 
     block_indexer(&ctx, id, 1).await;
     let c = run(&IndexerRssCheck, &ctx, &env()).await;
-    assert_kind(&c, HealthCheckResult::Warning, "#indexers-are-unavailable-due-to-failures");
+    assert_kind(
+        &c,
+        HealthCheckResult::Warning,
+        "#indexers-are-unavailable-due-to-failures",
+    );
 }
 
 #[tokio::test]
@@ -264,14 +279,22 @@ async fn indexer_search_check() {
     let (ctx, _d) = context().await;
     let id = add_indexer(&ctx, newznab("Rss only", true, false, false)).await;
     let c = run(&IndexerSearchCheck, &ctx, &env()).await;
-    assert!(c.message.contains("Automatic Search enabled"), "{}", c.message);
+    assert!(
+        c.message.contains("Automatic Search enabled"),
+        "{}",
+        c.message
+    );
     assert_eq!(c.kind, HealthCheckResult::Warning);
 
     let mut d = IndexerService::new(&ctx).get(id).await.unwrap();
     d.extra.enable_automatic_search = true;
     IndexerService::new(&ctx).update(&d).await.unwrap();
     let c = run(&IndexerSearchCheck, &ctx, &env()).await;
-    assert_kind(&c, HealthCheckResult::Warning, "#no-indexers-available-with-interactive-search-enabled");
+    assert_kind(
+        &c,
+        HealthCheckResult::Warning,
+        "#no-indexers-available-with-interactive-search-enabled",
+    );
 
     d.extra.enable_interactive_search = true;
     IndexerService::new(&ctx).update(&d).await.unwrap();
@@ -279,7 +302,11 @@ async fn indexer_search_check() {
 
     block_indexer(&ctx, id, 1).await;
     let c = run(&IndexerSearchCheck, &ctx, &env()).await;
-    assert_kind(&c, HealthCheckResult::Warning, "#indexers-are-unavailable-due-to-failures");
+    assert_kind(
+        &c,
+        HealthCheckResult::Warning,
+        "#indexers-are-unavailable-due-to-failures",
+    );
 }
 
 #[tokio::test]
@@ -293,10 +320,7 @@ async fn indexer_status_checks_short_and_long_term() {
     block_indexer(&ctx, a, 1).await;
     let c = run(&IndexerStatusCheck, &ctx, &env()).await;
     assert_eq!(c.kind, HealthCheckResult::Warning);
-    assert_eq!(
-        c.message,
-        "Indexers unavailable due to failures: Alpha"
-    );
+    assert_eq!(c.message, "Indexers unavailable due to failures: Alpha");
     assert_ok(&run(&IndexerLongTermStatusCheck, &ctx, &env()).await);
 
     block_indexer(&ctx, a, 7).await;
@@ -315,7 +339,11 @@ async fn indexer_status_all_unavailable_is_an_error() {
     let a = add_indexer(&ctx, newznab("Alpha", true, true, true)).await;
     block_indexer(&ctx, a, 1).await;
     let c = run(&IndexerStatusCheck, &ctx, &env()).await;
-    assert_kind(&c, HealthCheckResult::Error, "#indexers-are-unavailable-due-to-failures");
+    assert_kind(
+        &c,
+        HealthCheckResult::Error,
+        "#indexers-are-unavailable-due-to-failures",
+    );
     assert_eq!(c.message, "All indexers are unavailable due to failures");
 }
 
@@ -326,7 +354,11 @@ async fn indexer_download_client_check() {
     d.extra.download_client_id = 42;
     add_indexer(&ctx, d).await;
     let c = run(&IndexerDownloadClientCheck, &ctx, &env()).await;
-    assert_kind(&c, HealthCheckResult::Warning, "#invalid-indexer-download-client-setting");
+    assert_kind(
+        &c,
+        HealthCheckResult::Warning,
+        "#invalid-indexer-download-client-setting",
+    );
     assert!(c.message.contains("Pinned"), "{}", c.message);
 
     let mut dc: DcDef = ProviderDefinition {
@@ -362,9 +394,23 @@ async fn indexer_jackett_all_check() {
         },
         ..Default::default()
     };
-    add_indexer(&ctx, torznab("Fine", "http://jackett:9117/api/v2.0/indexers/one/results/torznab")).await;
+    add_indexer(
+        &ctx,
+        torznab(
+            "Fine",
+            "http://jackett:9117/api/v2.0/indexers/one/results/torznab",
+        ),
+    )
+    .await;
     assert_ok(&run(&IndexerJackettAllCheck, &ctx, &env()).await);
-    add_indexer(&ctx, torznab("All", "http://jackett:9117/api/v2.0/indexers/ALL/results/torznab")).await;
+    add_indexer(
+        &ctx,
+        torznab(
+            "All",
+            "http://jackett:9117/api/v2.0/indexers/ALL/results/torznab",
+        ),
+    )
+    .await;
     let c = run(&IndexerJackettAllCheck, &ctx, &env()).await;
     assert_kind(&c, HealthCheckResult::Warning, "#jackett-all-endpoint-used");
     assert!(c.message.contains("All"), "{}", c.message);
@@ -377,18 +423,31 @@ async fn indexer_jackett_all_check() {
 async fn download_client_check() {
     let (ctx, _d) = context().await;
     let c = run(&DownloadClientCheck, &ctx, &env()).await;
-    assert_kind(&c, HealthCheckResult::Warning, "#no-download-client-is-available");
+    assert_kind(
+        &c,
+        HealthCheckResult::Warning,
+        "#no-download-client-is-available",
+    );
     assert_eq!(c.message, "No download client is available");
 
     let ok_env = env_with(FakeClients::default().with(1, "Sabnzbd", DownloadClientInfo::default()));
     assert_ok(&run(&DownloadClientCheck, &ctx, &ok_env).await);
 
     let failing = env_with(FakeClients {
-        clients: vec![client(2, "Sabnzbd", Ok(DownloadClientInfo::default()), true)],
+        clients: vec![client(
+            2,
+            "Sabnzbd",
+            Ok(DownloadClientInfo::default()),
+            true,
+        )],
         blocked: vec![],
     });
     let c = run(&DownloadClientCheck, &ctx, &failing).await;
-    assert_kind(&c, HealthCheckResult::Error, "#unable-to-communicate-with-download-client");
+    assert_kind(
+        &c,
+        HealthCheckResult::Error,
+        "#unable-to-communicate-with-download-client",
+    );
     assert_eq!(
         c.message,
         "Unable to communicate with Client2. download client unavailable: connection refused"
@@ -416,8 +475,15 @@ async fn download_client_status_check() {
     };
     status.repository().upsert(&mut row).await.unwrap();
     let c = run(&DownloadClientStatusCheck, &ctx, &clients()).await;
-    assert_kind(&c, HealthCheckResult::Warning, "#download-clients-are-unavailable-due-to-failures");
-    assert_eq!(c.message, "Download clients unavailable due to failures: Client1");
+    assert_kind(
+        &c,
+        HealthCheckResult::Warning,
+        "#download-clients-are-unavailable-due-to-failures",
+    );
+    assert_eq!(
+        c.message,
+        "Download clients unavailable due to failures: Client1"
+    );
 }
 
 #[tokio::test]
@@ -438,18 +504,30 @@ async fn download_client_folder_checks() {
         "Download client Client1 places downloads in the root folder /tv. You should not download to a root folder."
     );
     let c = run(&DownloadClientSortingCheck, &ctx, &e).await;
-    assert_kind(&c, HealthCheckResult::Warning, "#download-folder-and-library-folder-not-different-folders");
+    assert_kind(
+        &c,
+        HealthCheckResult::Warning,
+        "#download-folder-and-library-folder-not-different-folders",
+    );
     assert!(c.message.contains("TV Sorting"), "{}", c.message);
     let c = run(&DownloadClientRemovesCompletedDownloadsCheck, &ctx, &e).await;
-    assert_kind(&c, HealthCheckResult::Warning, "#download-client-removes-completed-downloads");
+    assert_kind(
+        &c,
+        HealthCheckResult::Warning,
+        "#download-client-removes-completed-downloads",
+    );
 
     // Blocked clients are skipped by these checks.
     let blocked = env_with(FakeClients {
         blocked: vec![1],
-        ..FakeClients::default().with(1, "Sabnzbd", DownloadClientInfo {
-            output_root_folders: vec!["/tv".into()],
-            ..Default::default()
-        })
+        ..FakeClients::default().with(
+            1,
+            "Sabnzbd",
+            DownloadClientInfo {
+                output_root_folders: vec!["/tv".into()],
+                ..Default::default()
+            },
+        )
     });
     assert_ok(&run(&DownloadClientRootFolderCheck, &ctx, &blocked).await);
 
@@ -470,24 +548,48 @@ async fn import_mechanism_check() {
         .execute(ctx.main_db().pool())
         .await
         .unwrap();
-    let sab = || env_with(FakeClients::default().with(1, "Sabnzbd", DownloadClientInfo {
-        is_localhost: true,
-        ..Default::default()
-    }));
+    let sab = || {
+        env_with(FakeClients::default().with(
+            1,
+            "Sabnzbd",
+            DownloadClientInfo {
+                is_localhost: true,
+                ..Default::default()
+            },
+        ))
+    };
     let c = run(&ImportMechanismCheck, &ctx, &sab()).await;
-    assert_kind(&c, HealthCheckResult::Warning, "#completedfailed-download-handling");
+    assert_kind(
+        &c,
+        HealthCheckResult::Warning,
+        "#completedfailed-download-handling",
+    );
     assert!(c.message.ends_with(" (Sabnzbd)"), "{}", c.message);
 
     let remote = env_with(FakeClients::default().with(1, "Sabnzbd", DownloadClientInfo::default()));
     let c = run(&ImportMechanismCheck, &ctx, &remote).await;
-    assert!(c.message.contains("Multi-Computer unsupported"), "{}", c.message);
+    assert!(
+        c.message.contains("Multi-Computer unsupported"),
+        "{}",
+        c.message
+    );
 
     let config = ConfigService::new(&ctx);
-    config.set_value("enablecompleteddownloadhandling", "False").await.unwrap();
+    config
+        .set_value("enablecompleteddownloadhandling", "False")
+        .await
+        .unwrap();
     let c = run(&ImportMechanismCheck, &ctx, &sab()).await;
-    assert_kind(&c, HealthCheckResult::Warning, "#completed-download-handling-is-disabled");
+    assert_kind(
+        &c,
+        HealthCheckResult::Warning,
+        "#completed-download-handling-is-disabled",
+    );
 
-    config.set_value("enablecompleteddownloadhandling", "True").await.unwrap();
+    config
+        .set_value("enablecompleteddownloadhandling", "True")
+        .await
+        .unwrap();
     assert_ok(&run(&ImportMechanismCheck, &ctx, &sab()).await);
 }
 
@@ -510,21 +612,33 @@ async fn remote_path_mapping_check() {
             is_docker: true,
             ..Default::default()
         })),
-        ..env_with(FakeClients::default().with(1, "Sabnzbd", DownloadClientInfo {
-            is_localhost: true,
-            output_root_folders: vec![missing.clone()],
-            ..Default::default()
-        }))
+        ..env_with(FakeClients::default().with(
+            1,
+            "Sabnzbd",
+            DownloadClientInfo {
+                is_localhost: true,
+                output_root_folders: vec![missing.clone()],
+                ..Default::default()
+            },
+        ))
     };
     let c = run(&RemotePathMappingCheck, &ctx, &docker).await;
-    assert_kind(&c, HealthCheckResult::Error, "#docker-bad-remote-path-mapping");
+    assert_kind(
+        &c,
+        HealthCheckResult::Error,
+        "#docker-bad-remote-path-mapping",
+    );
     assert!(c.message.contains(&missing), "{}", c.message);
 
-    let present = env_with(FakeClients::default().with(1, "Sabnzbd", DownloadClientInfo {
-        is_localhost: true,
-        output_root_folders: vec![dir.path().display().to_string()],
-        ..Default::default()
-    }));
+    let present = env_with(FakeClients::default().with(
+        1,
+        "Sabnzbd",
+        DownloadClientInfo {
+            is_localhost: true,
+            output_root_folders: vec![dir.path().display().to_string()],
+            ..Default::default()
+        },
+    ));
     assert_ok(&run(&RemotePathMappingCheck, &ctx, &present).await);
 
     // Without completed download handling the folders do not matter.
@@ -575,7 +689,12 @@ async fn removed_series_check() {
     );
     add_series(&ctx, "Gone too", "/tv/Gone", -1).await;
     let c = run(&RemovedSeriesCheck, &ctx, &env()).await;
-    assert!(c.message.starts_with("Series Dead (tvdbid 1004), Gone too (tvdbid 1008) were removed"), "{}", c.message);
+    assert!(
+        c.message
+            .starts_with("Series Dead (tvdbid 1004), Gone too (tvdbid 1008) were removed"),
+        "{}",
+        c.message
+    );
 
     // Only a series update to `deleted` re-runs it.
     let check = RemovedSeriesCheck;
@@ -620,7 +739,10 @@ async fn recycling_bin_check() {
     let (ctx, dir) = context().await;
     assert_ok(&run(&RecyclingBinCheck, &ctx, &env()).await);
     let config = ConfigService::new(&ctx);
-    config.set_value("recyclebin", "/nonexistent/recycle").await.unwrap();
+    config
+        .set_value("recyclebin", "/nonexistent/recycle")
+        .await
+        .unwrap();
     let c = run(&RecyclingBinCheck, &ctx, &env()).await;
     assert_kind(&c, HealthCheckResult::Error, "#cannot-write-recycle-bin");
     assert!(c.message.contains("/nonexistent/recycle"), "{}", c.message);
@@ -657,8 +779,15 @@ async fn import_list_root_folder_check() {
     add_import_list(&ctx, "Bad", "/missing").await;
     add_import_list(&ctx, "Worse", "/missing").await;
     let c = run(&ImportListRootFolderCheck, &ctx, &env()).await;
-    assert_kind(&c, HealthCheckResult::Error, "#import-list-missing-root-folder");
-    assert_eq!(c.message, "Missing root folder for import list(s): /missing (Bad, Worse)");
+    assert_kind(
+        &c,
+        HealthCheckResult::Error,
+        "#import-list-missing-root-folder",
+    );
+    assert_eq!(
+        c.message,
+        "Missing root folder for import list(s): /missing (Bad, Worse)"
+    );
     add_import_list(&ctx, "Other", "/elsewhere").await;
     let c = run(&ImportListRootFolderCheck, &ctx, &env()).await;
     assert_eq!(
@@ -695,8 +824,15 @@ async fn notification_and_import_list_status_checks() {
     };
     status.repository().upsert(&mut row).await.unwrap();
     let c = run(&NotificationStatusCheck, &ctx, &env()).await;
-    assert_kind(&c, HealthCheckResult::Error, "#notifications-are-unavailable-due-to-failures");
-    assert_eq!(c.message, "All notifications are unavailable due to failures");
+    assert_kind(
+        &c,
+        HealthCheckResult::Error,
+        "#notifications-are-unavailable-due-to-failures",
+    );
+    assert_eq!(
+        c.message,
+        "All notifications are unavailable due to failures"
+    );
 
     let list = add_import_list(&ctx, "List", "/tv").await;
     add_import_list(&ctx, "Other", "/tv").await;
@@ -711,7 +847,11 @@ async fn notification_and_import_list_status_checks() {
     };
     status.repository().upsert(&mut row).await.unwrap();
     let c = run(&ImportListStatusCheck, &ctx, &env()).await;
-    assert_kind(&c, HealthCheckResult::Warning, "#import-lists-are-unavailable-due-to-failures");
+    assert_kind(
+        &c,
+        HealthCheckResult::Warning,
+        "#import-lists-are-unavailable-due-to-failures",
+    );
     assert_eq!(c.message, "Lists unavailable due to failures: List");
     let _ = BackoffPolicy::DEFAULT;
 }
@@ -724,9 +864,8 @@ async fn system_time_check() {
     use wiremock::{Mock, MockServer, ResponseTemplate};
     let server = MockServer::start().await;
     let (ctx, _d) = context().await;
-    let ctx = ctx.with_cloud_urls(
-        sonarr_metadata::CloudUrls::with_single_base(&server.uri()).unwrap(),
-    );
+    let ctx =
+        ctx.with_cloud_urls(sonarr_metadata::CloudUrls::with_single_base(&server.uri()).unwrap());
     Mock::given(method("GET"))
         .and(path("/services/time"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
@@ -737,7 +876,12 @@ async fn system_time_check() {
         .await;
     let c = run(&SystemTimeCheck, &ctx, &env()).await;
     assert_kind(&c, HealthCheckResult::Error, "#system-time-off");
-    assert!(c.message.starts_with("System time is off by more than 1 day"), "{}", c.message);
+    assert!(
+        c.message
+            .starts_with("System time is off by more than 1 day"),
+        "{}",
+        c.message
+    );
 
     Mock::given(method("GET"))
         .and(path("/services/time"))
@@ -755,7 +899,10 @@ async fn proxy_check() {
     assert_ok(&run(&ProxyCheck, &ctx, &env()).await);
     let config = ConfigService::new(&ctx);
     config.set_value("proxyenabled", "True").await.unwrap();
-    config.set_value("proxyhostname", "no-such-host.invalid").await.unwrap();
+    config
+        .set_value("proxyhostname", "no-such-host.invalid")
+        .await
+        .unwrap();
     config.set_value("proxyport", "8080").await.unwrap();
     let c = run(&ProxyCheck, &ctx, &env()).await;
     assert_kind(&c, HealthCheckResult::Error, "#proxy-failed-resolve-ip");
@@ -798,10 +945,14 @@ async fn host_checks_healthy_defaults() {
 #[tokio::test]
 async fn api_key_and_app_data_checks() {
     let (ctx, _d) = context().await;
-    let c = run(&ApiKeyValidationCheck, &ctx, &host(HostSettings {
-        api_key: "short".into(),
-        ..base_host()
-    }))
+    let c = run(
+        &ApiKeyValidationCheck,
+        &ctx,
+        &host(HostSettings {
+            api_key: "short".into(),
+            ..base_host()
+        }),
+    )
     .await;
     assert_kind(&c, HealthCheckResult::Warning, "#invalid-api-key");
     assert_eq!(
@@ -815,12 +966,19 @@ async fn api_key_and_app_data_checks() {
         ..base_host()
     };
     let c = run(&AppDataLocationCheck, &ctx, &host(inside)).await;
-    assert_kind(&c, HealthCheckResult::Warning, "#updating-will-not-be-possible-to-prevent-deleting-appdata-on-update");
+    assert_kind(
+        &c,
+        HealthCheckResult::Warning,
+        "#updating-will-not-be-possible-to-prevent-deleting-appdata-on-update",
+    );
     let same = HostSettings {
         app_data: PathBuf::from("/app/sonarr/bin"),
         ..base_host()
     };
-    assert_eq!(run(&AppDataLocationCheck, &ctx, &host(same)).await.kind, HealthCheckResult::Warning);
+    assert_eq!(
+        run(&AppDataLocationCheck, &ctx, &host(same)).await.kind,
+        HealthCheckResult::Warning
+    );
     let sibling = HostSettings {
         app_data: PathBuf::from("/app/sonarr/binary"),
         ..base_host()
@@ -840,10 +998,35 @@ async fn allowed_hosts_check() {
         })
     };
     assert_ok(&run(&AllowedHostsCheck, &ctx, &with("", "Enabled")).await);
-    let c = run(&AllowedHostsCheck, &ctx, &with("", "DisabledForLocalAddresses")).await;
-    assert_kind(&c, HealthCheckResult::Warning, "#allowed-hosts-not-configured");
-    assert_eq!(run(&AllowedHostsCheck, &ctx, &with("*", "DisabledForLocalAddresses")).await.kind, HealthCheckResult::Warning);
-    assert_ok(&run(&AllowedHostsCheck, &ctx, &with("sonarr.local", "DisabledForLocalAddresses")).await);
+    let c = run(
+        &AllowedHostsCheck,
+        &ctx,
+        &with("", "DisabledForLocalAddresses"),
+    )
+    .await;
+    assert_kind(
+        &c,
+        HealthCheckResult::Warning,
+        "#allowed-hosts-not-configured",
+    );
+    assert_eq!(
+        run(
+            &AllowedHostsCheck,
+            &ctx,
+            &with("*", "DisabledForLocalAddresses")
+        )
+        .await
+        .kind,
+        HealthCheckResult::Warning
+    );
+    assert_ok(
+        &run(
+            &AllowedHostsCheck,
+            &ctx,
+            &with("sonarr.local", "DisabledForLocalAddresses"),
+        )
+        .await,
+    );
     assert_eq!(
         checks::parse_allowed_hosts("::1, 2001:db8::1, [fe80::1]"),
         ["[::1]", "[2001:db8::1]", "[fe80::1]"]
@@ -854,14 +1037,22 @@ async fn allowed_hosts_check() {
 async fn package_message_and_update_checks() {
     let (ctx, dir) = context().await;
     for (msg, kind, text) in [
-        ("Error:Broken package", HealthCheckResult::Error, "Broken package"),
+        (
+            "Error:Broken package",
+            HealthCheckResult::Error,
+            "Broken package",
+        ),
         ("Warn:Careful", HealthCheckResult::Warning, "Careful"),
         ("Hello", HealthCheckResult::Notice, "Hello"),
     ] {
-        let c = run(&PackageGlobalMessageCheck, &ctx, &host(HostSettings {
-            package_global_message: Some(msg.into()),
-            ..base_host()
-        }))
+        let c = run(
+            &PackageGlobalMessageCheck,
+            &ctx,
+            &host(HostSettings {
+                package_global_message: Some(msg.into()),
+                ..base_host()
+            }),
+        )
         .await;
         assert_kind(&c, kind, "#package-maintainer-message");
         assert_eq!(c.message, text);
@@ -879,29 +1070,74 @@ async fn package_message_and_update_checks() {
             ..base_host()
         })
     };
-    let c = run(&UpdateCheck, &ctx, &builtin(PathBuf::from("/nonexistent/bin"), false)).await;
-    assert_kind(&c, HealthCheckResult::Error, "#cannot-install-update-because-startup-folder-is-not-writable-by-the-user");
-    assert!(c.message.starts_with("Cannot install update because startup folder '/nonexistent/bin'"), "{}", c.message);
-    let c = run(&UpdateCheck, &ctx, &builtin(dir.path().to_path_buf(), false)).await;
-    assert_kind(&c, HealthCheckResult::Error, "#cannot-install-update-because-ui-folder-is-not-writable-by-the-user");
+    let c = run(
+        &UpdateCheck,
+        &ctx,
+        &builtin(PathBuf::from("/nonexistent/bin"), false),
+    )
+    .await;
+    assert_kind(
+        &c,
+        HealthCheckResult::Error,
+        "#cannot-install-update-because-startup-folder-is-not-writable-by-the-user",
+    );
+    assert!(
+        c.message
+            .starts_with("Cannot install update because startup folder '/nonexistent/bin'"),
+        "{}",
+        c.message
+    );
+    let c = run(
+        &UpdateCheck,
+        &ctx,
+        &builtin(dir.path().to_path_buf(), false),
+    )
+    .await;
+    assert_kind(
+        &c,
+        HealthCheckResult::Error,
+        "#cannot-install-update-because-ui-folder-is-not-writable-by-the-user",
+    );
     std::fs::create_dir_all(dir.path().join("UI")).unwrap();
-    assert_ok(&run(&UpdateCheck, &ctx, &builtin(dir.path().to_path_buf(), false)).await);
-    assert_ok(&run(&UpdateCheck, &ctx, &builtin(PathBuf::from("/nonexistent/bin"), true)).await);
+    assert_ok(
+        &run(
+            &UpdateCheck,
+            &ctx,
+            &builtin(dir.path().to_path_buf(), false),
+        )
+        .await,
+    );
+    assert_ok(
+        &run(
+            &UpdateCheck,
+            &ctx,
+            &builtin(PathBuf::from("/nonexistent/bin"), true),
+        )
+        .await,
+    );
 }
 
 #[tokio::test]
 async fn reset_token_and_oidc_checks() {
     let (ctx, _d) = context().await;
-    let c = run(&PasswordResetTokenCheck, &ctx, &host(HostSettings {
-        reset_token: Some("short".into()),
-        ..base_host()
-    }))
+    let c = run(
+        &PasswordResetTokenCheck,
+        &ctx,
+        &host(HostSettings {
+            reset_token: Some("short".into()),
+            ..base_host()
+        }),
+    )
     .await;
     assert_kind(&c, HealthCheckResult::Warning, "#password-reset-token");
-    let c = run(&PasswordResetTokenCheck, &ctx, &host(HostSettings {
-        reset_token: Some("x".repeat(20)),
-        ..base_host()
-    }))
+    let c = run(
+        &PasswordResetTokenCheck,
+        &ctx,
+        &host(HostSettings {
+            reset_token: Some("x".repeat(20)),
+            ..base_host()
+        }),
+    )
     .await;
     assert_eq!(c.kind, HealthCheckResult::Notice);
 
@@ -917,7 +1153,9 @@ async fn reset_token_and_oidc_checks() {
         })
     };
     assert_eq!(
-        run(&OidcConfigurationCheck, &ctx, &oidc("http://idp")).await.message,
+        run(&OidcConfigurationCheck, &ctx, &oidc("http://idp"))
+            .await
+            .message,
         "The OIDC Authority must start with 'https://'"
     );
     assert_ok(&run(&OidcConfigurationCheck, &ctx, &oidc("HTTPS://idp")).await);
@@ -983,7 +1221,9 @@ impl HealthCheckProvider for Switch {
 
 use sonarr_core::services::maintenance::health::{CheckOn, CheckOnCondition, EventKind};
 
-const ON_INDEXER: &[CheckOn] = &[CheckOn::always(EventKind::ProviderUpdated(ProviderType::Indexer))];
+const ON_INDEXER: &[CheckOn] = &[CheckOn::always(EventKind::ProviderUpdated(
+    ProviderType::Indexer,
+))];
 const ON_IMPORT_FAILED_ONLY: &[CheckOn] = &[CheckOn::when(
     EventKind::EpisodeImported,
     CheckOnCondition::FailedOnly,
@@ -1001,12 +1241,17 @@ async fn results_cache_and_transitions() {
     assert!(service.run_startup(&ctx).await.is_empty());
     assert!(service.results().is_empty());
     let e = events.recv().await.unwrap();
-    assert_eq!((e.name.as_str(), e.action), ("health", ResourceAction::Sync));
+    assert_eq!(
+        (e.name.as_str(), e.action),
+        ("health", ResourceAction::Sync)
+    );
 
     a.set(HealthCheckResult::Warning);
     let t = service.run_command(&ctx, true).await;
     assert_eq!(t.len(), 1);
-    assert!(matches!(&t[0], HealthTransition::Failed { check, in_startup_grace_period: true } if check.source == "ACheck"));
+    assert!(
+        matches!(&t[0], HealthTransition::Failed { check, in_startup_grace_period: true } if check.source == "ACheck")
+    );
     assert_eq!(service.results().len(), 1);
     assert_eq!(
         service.results()[0].wiki_url.as_deref(),
@@ -1018,7 +1263,9 @@ async fn results_cache_and_transitions() {
 
     a.set(HealthCheckResult::Ok);
     let t = service.run_command(&ctx, false).await;
-    assert!(matches!(&t[0], HealthTransition::Restored { previous, .. } if previous.source == "ACheck"));
+    assert!(
+        matches!(&t[0], HealthTransition::Restored { previous, .. } if previous.source == "ACheck")
+    );
     assert!(service.results().is_empty());
 }
 
@@ -1060,7 +1307,9 @@ async fn events_select_and_rerun_checks() {
         vec!["IndexerThing"]
     );
     // FailedOnly: not selected while the check passes.
-    assert!(service.checks_for_event(&HealthEvent::EpisodeImported).is_empty());
+    assert!(service
+        .checks_for_event(&HealthEvent::EpisodeImported)
+        .is_empty());
     b.set(HealthCheckResult::Error);
     service.run_sources(&ctx, &["ImportThing"]).await;
     assert_eq!(
@@ -1076,7 +1325,9 @@ async fn events_select_and_rerun_checks() {
         .await;
     let t = service.flush_pending(&ctx).await;
     assert_eq!(a.runs(), before + 1);
-    assert!(matches!(&t[0], HealthTransition::Failed { check, .. } if check.source == "IndexerThing"));
+    assert!(
+        matches!(&t[0], HealthTransition::Failed { check, .. } if check.source == "IndexerThing")
+    );
     assert!(service.flush_pending(&ctx).await.is_empty());
 }
 
@@ -1108,7 +1359,10 @@ async fn bus_events_rerun_checks_through_the_listener() {
     .await;
     assert!(health.is_ok(), "no health run after the event");
     let sources: Vec<String> = service.results().into_iter().map(|c| c.source).collect();
-    assert!(sources.contains(&"IndexerRssCheck".to_string()), "{sources:?}");
+    assert!(
+        sources.contains(&"IndexerRssCheck".to_string()),
+        "{sources:?}"
+    );
     assert!(!sources.contains(&"MountCheck".to_string()), "{sources:?}");
 }
 

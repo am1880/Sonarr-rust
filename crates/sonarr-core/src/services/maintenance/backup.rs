@@ -147,7 +147,9 @@ impl BackupService {
     pub async fn backup(&self, backup_type: BackupType) -> BackupResult<PathBuf> {
         tracing::info!("Starting Backup");
         let folder = self.folder(backup_type).await;
-        let temp = self.temp_root.join("sonarr_backup");
+        let temp = self
+            .temp_root
+            .join(format!("sonarr_backup_{}", uuid::Uuid::new_v4().simple()));
         tokio::fs::create_dir_all(&temp).await?;
         tokio::fs::create_dir_all(&folder).await?;
         if !folder_writable(&folder).await {
@@ -176,11 +178,7 @@ impl BackupService {
         let db_copy = temp.join(DB);
         snapshot_database(&self.ctx, &db_copy).await?;
 
-        let info = format!(
-            "v{}\n{}\n",
-            self.version,
-            now.format("%Y-%m-%d %H:%M:%S")
-        );
+        let info = format!("v{}\n{}\n", self.version, now.format("%Y-%m-%d %H:%M:%S"));
         tokio::fs::write(temp.join("INFO"), info).await?;
 
         tracing::debug!("Creating backup zip");
@@ -191,7 +189,7 @@ impl BackupService {
             .await
             .map_err(|e| BackupError::Task(e.to_string()))??;
         tokio::fs::rename(&partial, &target).await?;
-        empty_folder(&temp).await?;
+        tokio::fs::remove_dir_all(&temp).await?;
         tracing::debug!("Backup zip created");
         tracing::info!("Backup written to {}", target.display());
         Ok(target)
@@ -237,7 +235,11 @@ impl BackupService {
             .extension()
             .map(|e| e.to_string_lossy().to_ascii_lowercase())
             .unwrap_or_default();
-        let work = self.temp_root.join("sonarr_backup_restore");
+        // One folder per restore, so concurrent restores cannot mix files.
+        let work = self.temp_root.join(format!(
+            "sonarr_backup_restore_{}",
+            uuid::Uuid::new_v4().simple()
+        ));
         if tokio::fs::try_exists(&work).await.unwrap_or(false) {
             tokio::fs::remove_dir_all(&work).await?;
         }
@@ -399,7 +401,10 @@ fn plain_name(name: &str) -> Option<&str> {
 /// Validates every entry name and extracts the database and config into
 /// `target`. Upstream extracts the whole archive and picks the top-level
 /// `config.xml`, `nzbdrone.db` or `sonarr.db` (case-insensitive).
-fn extract_backup(zip_path: &Path, target: &Path) -> BackupResult<(Option<PathBuf>, Option<PathBuf>)> {
+fn extract_backup(
+    zip_path: &Path,
+    target: &Path,
+) -> BackupResult<(Option<PathBuf>, Option<PathBuf>)> {
     let file = std::fs::File::open(zip_path)?;
     let mut archive = zip::ZipArchive::new(file)?;
     // Refuse the whole archive when any entry could escape the folder.
@@ -457,7 +462,8 @@ fn extract_backup(zip_path: &Path, target: &Path) -> BackupResult<(Option<PathBu
 
 /// The restored database must be a Sonarr SQLite database.
 async fn validate_database(path: &Path) -> BackupResult<()> {
-    let invalid = |m: &str| BackupError::Invalid(format!("The backup's database is not usable: {m}"));
+    let invalid =
+        |m: &str| BackupError::Invalid(format!("The backup's database is not usable: {m}"));
     let mut header = [0u8; 16];
     {
         let mut f = tokio::fs::File::open(path).await?;
@@ -505,10 +511,14 @@ async fn validate_config(path: &Path) -> BackupResult<()> {
         .map_err(|_| BackupError::Invalid("The backup's config.xml is not text".into()))?;
     let body = text.trim_start_matches('\u{feff}').trim_start();
     let body = match body.strip_prefix("<?xml") {
-        Some(rest) => rest.split_once("?>").map(|(_, r)| r.trim_start()).unwrap_or(""),
+        Some(rest) => rest
+            .split_once("?>")
+            .map(|(_, r)| r.trim_start())
+            .unwrap_or(""),
         None => body,
     };
-    if body.starts_with("<Config>") || body.starts_with("<Config ") || body.starts_with("<Config/>") {
+    if body.starts_with("<Config>") || body.starts_with("<Config ") || body.starts_with("<Config/>")
+    {
         Ok(())
     } else {
         Err(BackupError::Invalid(
@@ -537,9 +547,10 @@ pub fn apply_pending_restore(app_data: &Path) -> std::io::Result<RestoreOutcome>
         return Ok(outcome);
     }
     let stamp: DateTime<Local> = Local::now();
-    let keep = app_data
-        .join("Backups")
-        .join(format!("restore_replaced_{}", stamp.format("%Y.%m.%d_%H.%M.%S")));
+    let keep = app_data.join("Backups").join(format!(
+        "restore_replaced_{}",
+        stamp.format("%Y.%m.%d_%H.%M.%S")
+    ));
     std::fs::create_dir_all(&keep)?;
     if db_restore.is_file() {
         tracing::info!("Restoring Database");
@@ -570,10 +581,7 @@ pub fn apply_pending_restore(app_data: &Path) -> std::io::Result<RestoreOutcome>
         std::fs::rename(&config_restore, &config)?;
         outcome.config = true;
     }
-    tracing::info!(
-        "Restore applied; replaced files kept in {}",
-        keep.display()
-    );
+    tracing::info!("Restore applied; replaced files kept in {}", keep.display());
     Ok(outcome)
 }
 

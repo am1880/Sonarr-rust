@@ -64,9 +64,8 @@ pub fn from_core(check: &sonarr_core::services::maintenance::health::HealthCheck
 #[async_trait::async_trait]
 impl crate::services::HealthProvider for CoreHealth {
     async fn health_checks(&self) -> Result<Vec<HealthCheck>, crate::services::ServiceError> {
-        let service = sonarr_core::services::maintenance::health::HealthCheckService::for_context(
-            &self.ctx,
-        );
+        let service =
+            sonarr_core::services::maintenance::health::HealthCheckService::for_context(&self.ctx);
         Ok(service.results().iter().map(from_core).collect())
     }
 }

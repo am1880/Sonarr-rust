@@ -126,7 +126,12 @@ impl NotificationSource for Fixed {
     }
 }
 
-fn live(id: i32, tags: &[i32], extra: NotificationExtra, recorder: Arc<Recorder>) -> LiveNotification {
+fn live(
+    id: i32,
+    tags: &[i32],
+    extra: NotificationExtra,
+    recorder: Arc<Recorder>,
+) -> LiveNotification {
     LiveNotification {
         definition: ProviderDefinition {
             id,
@@ -240,7 +245,11 @@ fn message_texts_match_upstream() {
         "Series Title - 1x01x02 - One + Two [HDTV-720p]"
     );
     assert_eq!(
-        episode_message(&s, &[episode(1, 2, "Episode Title")], &quality(Quality::HDTV_720P, 2)),
+        episode_message(
+            &s,
+            &[episode(1, 2, "Episode Title")],
+            &quality(Quality::HDTV_720P, 2)
+        ),
         "Series Title - 1x02 - Episode Title [HDTV-720p Proper]"
     );
     let anime = series(SeriesType::Anime, &[]);
@@ -300,7 +309,11 @@ async fn grab_goes_to_enabled_connections_with_matching_tags() {
     let s = series(SeriesType::Standard, &[1]);
     dispatcher
         .on_grab(&GrabInput {
-            remote_episode: remote(s, vec![episode(1, 2, "Episode Title")], quality(Quality::HDTV_720P, 1)),
+            remote_episode: remote(
+                s,
+                vec![episode(1, 2, "Episode Title")],
+                quality(Quality::HDTV_720P, 1),
+            ),
             download_client: Some(DownloadClientRef {
                 name: "SAB".into(),
                 type_name: "SABnzbd".into(),
@@ -314,7 +327,10 @@ async fn grab_goes_to_enabled_connections_with_matching_tags() {
     assert!(no_grab.calls().is_empty());
     let (event, m) = &untagged.calls()[0];
     assert_eq!(event, "grab");
-    assert_eq!(m["message"], "Series Title - 1x02 - Episode Title [HDTV-720p]");
+    assert_eq!(
+        m["message"],
+        "Series Title - 1x02 - Episode Title [HDTV-720p]"
+    );
     assert_eq!(m["series"]["tags"], json!(["hd"]));
     assert_eq!(m["series"]["rootFolderPath"], "/tv");
     assert_eq!(m["release"]["releaseGroup"], "GRP");
@@ -386,7 +402,10 @@ async fn upgrades_need_on_upgrade_and_new_downloads_only() {
     assert_eq!(with_upgrade.calls().len(), 1);
     assert_eq!(without_upgrade.calls().len(), 1);
     let m = &with_upgrade.calls()[0].1;
-    assert_eq!(m["episodeFile"]["path"], "/tv/Series Title/Season 01/Series Title - S01E02.mkv");
+    assert_eq!(
+        m["episodeFile"]["path"],
+        "/tv/Series Title/Season 01/Series Title - S01E02.mkv"
+    );
     assert_eq!(m["episodeFile"]["episodeIds"], json!([1]));
     assert_eq!(m["sourcePath"], "/downloads/Series.Title.S01E02.mkv");
 
@@ -397,7 +416,10 @@ async fn upgrades_need_on_upgrade_and_new_downloads_only() {
     dispatcher.on_download(&input).await;
     assert_eq!(with_upgrade.calls().len(), 2);
     assert_eq!(without_upgrade.calls().len(), 1);
-    assert_eq!(with_upgrade.calls()[1].1["oldFiles"][0]["recycleBinPath"], "/recycle/old.mkv");
+    assert_eq!(
+        with_upgrade.calls()[1].1["oldFiles"][0]["recycleBinPath"],
+        "/recycle/old.mkv"
+    );
 
     input.new_download = false;
     dispatcher.on_download(&input).await;
@@ -437,7 +459,10 @@ async fn deletes_health_and_manual_interaction_rules() {
     assert_eq!(all.calls().len(), 1);
     assert!(strict.calls().is_empty());
     assert_eq!(all.calls()[0].1["reason"], "upgrade");
-    assert_eq!(all.calls()[0].1["message"], "Series Title - 1x02 - Episode Title [HDTV-720p]");
+    assert_eq!(
+        all.calls()[0].1["message"],
+        "Series Title - 1x02 - Episode Title [HDTV-720p]"
+    );
     // Without episodes nothing is sent.
     dispatcher
         .on_episode_file_delete(&EpisodeFileDeleteInput {
@@ -449,8 +474,18 @@ async fn deletes_health_and_manual_interaction_rules() {
     assert_eq!(all.calls().len(), 1);
 
     // Health: warnings only with IncludeHealthWarnings; errors always.
-    let warning = failed("IndexerRssCheck", HealthCheckResult::Warning, "w".into(), None);
-    let error = failed("IndexerRssCheck", HealthCheckResult::Error, "e".into(), None);
+    let warning = failed(
+        "IndexerRssCheck",
+        HealthCheckResult::Warning,
+        "w".into(),
+        None,
+    );
+    let error = failed(
+        "IndexerRssCheck",
+        HealthCheckResult::Error,
+        "e".into(),
+        None,
+    );
     dispatcher.on_health_issue(&warning).await;
     assert_eq!(all.calls().len(), 2);
     assert!(strict.calls().is_empty());
@@ -486,13 +521,26 @@ async fn deletes_health_and_manual_interaction_rules() {
     // Series delete: one message per series.
     dispatcher
         .on_series_delete(&SeriesDeleteInput {
-            series: vec![s.clone(), Series { title: "Other".into(), ..s.clone() }],
+            series: vec![
+                s.clone(),
+                Series {
+                    title: "Other".into(),
+                    ..s.clone()
+                },
+            ],
             delete_files: false,
         })
         .await;
-    let deletes: Vec<_> = all.calls().into_iter().filter(|c| c.0 == "series_delete").collect();
+    let deletes: Vec<_> = all
+        .calls()
+        .into_iter()
+        .filter(|c| c.0 == "series_delete")
+        .collect();
     assert_eq!(deletes.len(), 2);
-    assert_eq!(deletes[1].1["message"], "Other - Series removed, files were not deleted");
+    assert_eq!(
+        deletes[1].1["message"],
+        "Other - Series removed, files were not deleted"
+    );
 
     // ProcessQueue reaches every available connection.
     dispatcher.process_queue().await;
@@ -504,8 +552,12 @@ async fn deletes_health_and_manual_interaction_rules() {
 async fn import_complete_message() {
     let (ctx, _d) = context().await;
     let rec = Arc::new(Recorder::default());
-    let dispatcher = NotificationDispatcher::new(&ctx)
-        .with_source(Arc::new(Fixed(vec![live(1, &[], all_events(), rec.clone())])));
+    let dispatcher = NotificationDispatcher::new(&ctx).with_source(Arc::new(Fixed(vec![live(
+        1,
+        &[],
+        all_events(),
+        rec.clone(),
+    )])));
     let s = series(SeriesType::Standard, &[]);
     let mut parsed = sonarr_parser::ParsedEpisodeInfo {
         full_season: true,
@@ -569,7 +621,11 @@ async fn webhook_grab_payload() {
     let s = series(SeriesType::Standard, &[]);
     NotificationDispatcher::new(&ctx)
         .on_grab(&GrabInput {
-            remote_episode: remote(s, vec![episode(1, 2, "Episode Title")], quality(Quality::HDTV_720P, 1)),
+            remote_episode: remote(
+                s,
+                vec![episode(1, 2, "Episode Title")],
+                quality(Quality::HDTV_720P, 1),
+            ),
             download_client: Some(DownloadClientRef {
                 name: "SAB".into(),
                 type_name: "SABnzbd".into(),
@@ -636,6 +692,9 @@ async fn webhook_failure_is_recorded() {
     let s = series(SeriesType::Standard, &[]);
     NotificationDispatcher::new(&ctx).on_series_add(&s).await;
     let id = NotificationService::new(&ctx).all().await.unwrap()[0].id;
-    let status = ProviderStatusService::notifications(&ctx).status(id).await.unwrap();
+    let status = ProviderStatusService::notifications(&ctx)
+        .status(id)
+        .await
+        .unwrap();
     assert_eq!(status.escalation_level, 1);
 }

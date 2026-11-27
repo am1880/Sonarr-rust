@@ -64,8 +64,7 @@ pub fn spawn_config_watcher(
             last = current.clone();
             if current.theme != persisted_theme {
                 if let Some(store) = &store {
-                    let values =
-                        BTreeMap::from([("Theme".to_string(), current.theme.clone())]);
+                    let values = BTreeMap::from([("Theme".to_string(), current.theme.clone())]);
                     match store.save(values).await {
                         Ok(_) => persisted_theme = current.theme.clone(),
                         Err(e) => tracing::warn!("Unable to save the theme to config.xml: {e}"),

@@ -22,8 +22,8 @@ pub use download_clients::{
     ImportMechanismCheck, RemotePathMappingCheck,
 };
 pub use host::{
-    AllowedHostsCheck, ApiKeyValidationCheck, AppDataLocationCheck, OidcConfigurationCheck,
-    PackageGlobalMessageCheck, PasswordResetTokenCheck, UpdateCheck, parse_allowed_hosts,
+    parse_allowed_hosts, AllowedHostsCheck, ApiKeyValidationCheck, AppDataLocationCheck,
+    OidcConfigurationCheck, PackageGlobalMessageCheck, PasswordResetTokenCheck, UpdateCheck,
 };
 pub use indexers::{
     IndexerDownloadClientCheck, IndexerJackettAllCheck, IndexerLongTermStatusCheck,
@@ -84,11 +84,7 @@ pub(crate) fn blocked_names<R>(
 ) -> Vec<String> {
     enabled
         .iter()
-        .filter(|(id, _)| {
-            blocked
-                .iter()
-                .any(|s| provider_id(s) == *id && filter(s))
-        })
+        .filter(|(id, _)| blocked.iter().any(|s| provider_id(s) == *id && filter(s)))
         .map(|(_, name)| name.clone())
         .collect()
 }

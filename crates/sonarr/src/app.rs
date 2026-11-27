@@ -307,9 +307,9 @@ pub async fn prepare(loaded: &LoadedConfig, start_time: DateTime<Utc>) -> anyhow
     );
     let state = AppState::new(api_config(config, &build))
         .with_system(Arc::new(system))
-        .with_health(Arc::new(
-            sonarr_api::controllers::health::CoreHealth::new(core.clone()),
-        ))
+        .with_health(Arc::new(sonarr_api::controllers::health::CoreHealth::new(
+            core.clone(),
+        )))
         .with_ui_sessions(sessions)
         .with_core(core.clone());
     Ok(Prepared {
@@ -355,7 +355,9 @@ async fn apply_pending_restore(app_data: &std::path::Path) {
             "A restored config.xml was applied after the configuration was loaded; it takes effect at the next start"
         ),
         Ok(Ok(_)) => {}
-        Ok(Err(e)) => tracing::error!(target: "sonarr::Bootstrap", "Failed to restore the backup: {e}"),
+        Ok(Err(e)) => {
+            tracing::error!(target: "sonarr::Bootstrap", "Failed to restore the backup: {e}")
+        }
         Err(e) => tracing::error!(target: "sonarr::Bootstrap", "Restore task failed: {e}"),
     }
 }
@@ -489,7 +491,8 @@ pub async fn run(
         prepared.state.clone(),
         prepared.frontend.host_config().cloned(),
     );
-    let lifecycle = sonarr_core::services::maintenance::lifecycle::Lifecycle::for_context(&prepared.core);
+    let lifecycle =
+        sonarr_core::services::maintenance::lifecycle::Lifecycle::for_context(&prepared.core);
 
     let served = tokio::select! {
         result = &mut handle => Some(result),
@@ -525,7 +528,8 @@ pub async fn run(
     };
 
     config_watcher.abort();
-    maintenance.abort();
+    let _ = config_watcher.await;
+    maintenance.stop().await;
     commands.stop().await;
     prepared.databases.close().await;
     apply_pending_restore(loaded.folders.app_data()).await;
@@ -536,7 +540,9 @@ pub async fn run(
         && lifecycle.requested()
             == Some(sonarr_core::services::maintenance::lifecycle::LifecycleRequest::Restart)
     {
-        restart_process(sonarr_core::services::maintenance::host::identity(&prepared.core).is_docker);
+        restart_process(
+            sonarr_core::services::maintenance::host::identity(&prepared.core).is_docker,
+        );
     }
     result
 }

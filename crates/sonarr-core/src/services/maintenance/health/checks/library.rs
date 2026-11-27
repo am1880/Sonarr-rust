@@ -7,8 +7,8 @@ use async_trait::async_trait;
 use sonarr_db::repositories::media::SeriesRepository;
 
 use super::super::{
-    failed, ok, CheckContext, CheckOn, CheckOnCondition, EventKind, HealthCheck, HealthCheckProvider,
-    HealthCheckResult, HealthEvent, ProviderType,
+    failed, ok, CheckContext, CheckOn, CheckOnCondition, EventKind, HealthCheck,
+    HealthCheckProvider, HealthCheckResult, HealthEvent, ProviderType,
 };
 use crate::app::AppContext;
 use crate::disk::path_ext::{is_path_valid, path_equals};
@@ -245,7 +245,10 @@ impl HealthCheckProvider for RecyclingBinCheck {
         failed(
             self.source(),
             HealthCheckResult::Error,
-            localized("RecycleBinUnableToWriteHealthCheckMessage", &[("path", bin)]),
+            localized(
+                "RecycleBinUnableToWriteHealthCheckMessage",
+                &[("path", bin)],
+            ),
             Some("#cannot-write-recycle-bin"),
         )
     }
@@ -314,7 +317,8 @@ impl HealthCheckProvider for ImportListRootFolderCheck {
             })
             .await
             .unwrap_or_default();
-        let format = |(path, names): &(String, Vec<String>)| format!("{path} ({})", names.join(", "));
+        let format =
+            |(path, names): &(String, Vec<String>)| format!("{path} ({})", names.join(", "));
         match missing.len() {
             0 => ok(self.source()),
             1 => failed(

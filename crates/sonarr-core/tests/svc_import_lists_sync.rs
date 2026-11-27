@@ -77,7 +77,7 @@ fn ok_json(body: serde_json::Value) -> ResponseTemplate {
 
 async fn mount_show(server: &MockServer) {
     Mock::given(method("GET"))
-        .and(path("/skyhook/shows/eng/75978/official"))
+        .and(path("/skyhook/shows/en/75978"))
         .respond_with(
             ResponseTemplate::new(200)
                 .set_body_raw(SHOW_75978.as_bytes().to_vec(), "application/json"),
@@ -270,7 +270,7 @@ async fn refresh_interval_is_respected_and_single_list_sync_ignores_it() {
 async fn items_missing_a_tvdb_id_are_mapped_through_skyhook() {
     let e = env().await;
     Mock::given(method("GET"))
-        .and(path("/skyhook/search/"))
+        .and(path("/skyhook/search/en/"))
         .and(query_param("term", "imdb:tt0496424"))
         .respond_with(
             ResponseTemplate::new(200)

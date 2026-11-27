@@ -234,6 +234,17 @@ mod tests {
             "{err:?}"
         );
 
+        // Content core fetched through the indexer wins over the url.
+        Mock::given(path("/never"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(NZB))
+            .expect(0)
+            .mount(&server)
+            .await;
+        let mut fetched = release("never");
+        fetched.file_content = Some(NZB.to_vec());
+        let (_, data) = fetch_nzb_with(&http, retry, &fetched).await.unwrap();
+        assert_eq!(data, NZB);
+
         let prefetched = RemoteRelease {
             title: "x".into(),
             file_content: Some(b"<nzb/>".to_vec()),

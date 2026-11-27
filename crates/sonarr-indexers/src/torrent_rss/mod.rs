@@ -103,6 +103,18 @@ impl RequestGenerator for TorrentRssIndexerRequestGenerator {
     }
 }
 
+/// Whether `a` and `b` are URLs on the same host and port.
+fn same_host(a: &str, b: &str) -> bool {
+    match (url::Url::parse(a.trim()), url::Url::parse(b.trim())) {
+        (Ok(a), Ok(b)) => {
+            a.host_str().is_some()
+                && a.host_str() == b.host_str()
+                && a.port_or_known_default() == b.port_or_known_default()
+        }
+        _ => false,
+    }
+}
+
 /// Upstream `TorrentRssIndexer` ("Torrent RSS Feed").
 pub struct TorrentRssIndexer {
     base: HttpIndexerBase,
@@ -186,6 +198,19 @@ impl Indexer for TorrentRssIndexer {
 
     fn supports_search(&self) -> bool {
         false
+    }
+
+    /// Upstream sends the feed's `Cookie` setting with feed requests only;
+    /// feeds whose `.torrent` links need the same session cookie are common
+    /// (private trackers without an API), so it is sent with downloads from
+    /// the feed's host too.
+    fn download_request(&self, link: &str) -> IndexerRequest {
+        let request = IndexerRequest::get(link);
+        let cookie = self.settings.cookie.as_deref().unwrap_or("").trim();
+        if cookie.is_empty() || !same_host(link, &self.settings.base_url) {
+            return request;
+        }
+        request.with_cookie_string(cookie)
     }
 
     async fn fetch_recent(&self) -> Result<Vec<ReleaseInfo>, IndexerError> {

@@ -5,6 +5,9 @@
 //!   `IndexerBase.CleanupReleases`.
 //! - [`request`]: `IndexerRequest`, `IndexerResponse`,
 //!   `IndexerPageableRequestChain` and `IIndexerRequestGenerator`.
+//! - [`download`]: fetching a release's `.nzb` / `.torrent` through the
+//!   indexer (`GetDownloadRequest` and the download clients' fetch),
+//!   redirect-to-magnet, rate-limit mapping and file validation.
 //! - [`fetch`]: `HttpIndexerBase` (rate-limited execution, the paged fetch
 //!   loop with RSS-sync early stop, `TestConnection`) and the HTTP error
 //!   mapping of upstream's `HttpClient`.
@@ -26,6 +29,7 @@
 
 pub mod dates;
 pub mod definition;
+pub mod download;
 mod entities;
 pub mod fetch;
 pub mod json;
@@ -42,6 +46,7 @@ use std::time::Duration;
 
 pub use dates::parse_date;
 pub use definition::IndexerDefinition;
+pub use download::{DownloadRetry, ReleaseDownload, ACCEPT_TORRENT};
 pub use entities::html_decode;
 pub use fetch::{
     execute, HttpIndexerBase, RateLimitService, DEFAULT_RATE_LIMIT, MAX_NUM_RESULTS_PER_QUERY,

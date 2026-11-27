@@ -1,7 +1,9 @@
 name: CI
 
-# Automatic triggers are disabled; this workflow only runs when started by hand.
 on:
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:

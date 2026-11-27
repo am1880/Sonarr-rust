@@ -1,15 +1,15 @@
 //! Import lists, ported from upstream `NzbDrone.Core/ImportLists`.
 //!
-//! - [`provider`]: the [`ImportList`] trait and the registry of
+//! - [`provider`] holds the [`ImportList`] trait and the registry of
 //!   implementations, one module per provider ([`sonarr`], [`custom`],
 //!   [`plex`], [`imdb`], [`trakt`], [`simkl`], [`my_anime_list`]). The
 //!   generic provider machinery (`services::providers`, `ImportListKind`)
 //!   takes schemas, default settings, validation, tests and request
 //!   actions from here.
-//! - [`factory`]: live instances, `AutomaticAddEnabled`, blocked lists.
-//! - [`fetch`]: `FetchAndParseImportListService`.
-//! - [`items`]: `ImportListItemService`.
-//! - [`sync`]: `ImportListSyncService` (the `ImportListSync` command and the
+//! - [`factory`] holds live instances, `AutomaticAddEnabled`, blocked lists.
+//! - [`fetch`] holds `FetchAndParseImportListService`.
+//! - [`items`] holds `ImportListItemService`.
+//! - [`sync`] holds `ImportListSyncService` (the `ImportListSync` command and the
 //!   list-sync clean-up).
 //!
 //! List settings hold credentials and tokens: they are never logged.

@@ -37,6 +37,8 @@ pub trait ColumnValue: Sized {
     /// it (see [`Repository::fetch_bulk`]): INTEGER and REAL become numbers,
     /// TEXT a string, NULL `null`.
     fn decode_json(value: Value) -> Result<Self, String>;
+    /// Whether the column holds an embedded JSON document.
+    const DOCUMENT: bool;
 }
 
 /// A non-nullable column type; `ColumnValue` is derived for it and `Option` of it.
@@ -47,6 +49,9 @@ pub trait Scalar: Sized + Default {
     fn bind_opt<'q>(value: Option<&Self>, query: SqliteQuery<'q>) -> SqliteQuery<'q>;
     /// [`ColumnValue::decode_json`] of a non-null value.
     fn from_json(value: Value) -> Result<Self, String>;
+    /// Whether the column holds an embedded JSON document (see
+    /// [`MediaRow::DOCUMENTS`]).
+    const DOCUMENT: bool = false;
     /// Like [`Scalar::from_json`], `None` where [`Scalar::decode_opt`]
     /// reads a non-null value as `None` (blank documents).
     fn decode_json_opt(value: Value) -> Result<Option<Self>, String> {
@@ -55,6 +60,8 @@ pub trait Scalar: Sized + Default {
 }
 
 impl<T: Scalar> ColumnValue for T {
+    const DOCUMENT: bool = T::DOCUMENT;
+
     fn decode_column(row: &SqliteRow, column: &str) -> Result<Self, sqlx::Error> {
         Ok(T::decode_opt(row, column)?.unwrap_or_default())
     }
@@ -72,6 +79,8 @@ impl<T: Scalar> ColumnValue for T {
 }
 
 impl<T: Scalar> ColumnValue for Option<T> {
+    const DOCUMENT: bool = T::DOCUMENT;
+
     fn decode_column(row: &SqliteRow, column: &str) -> Result<Self, sqlx::Error> {
         T::decode_opt(row, column)
     }
@@ -112,8 +121,15 @@ fn json_text(value: Value) -> Result<String, String> {
     }
 }
 
-/// An embedded document: blank text reads as "no document".
+/// An embedded document: blank text reads as "no document". The bulk read
+/// hands over a JSON object or array already parsed by SQLite (see
+/// [`MediaRow::DOCUMENTS`]); anything else is the column's text.
 fn json_document<T: DeserializeOwned>(value: Value) -> Result<Option<T>, String> {
+    if value.is_object() || value.is_array() {
+        return serde_json::from_value(value)
+            .map(Some)
+            .map_err(|e| e.to_string());
+    }
     let text = json_text(value)?;
     if text.trim().is_empty() {
         return Ok(None);
@@ -210,6 +226,8 @@ where
         query.bind(value.cloned())
     }
 
+    const DOCUMENT: bool = true;
+
     fn from_json(value: Value) -> Result<Self, String> {
         Ok(json_document::<T>(value)?.map(Json).unwrap_or_default())
     }
@@ -238,6 +256,8 @@ impl Scalar for serde_json::Value {
     fn bind_opt<'q>(value: Option<&Self>, query: SqliteQuery<'q>) -> SqliteQuery<'q> {
         query.bind(value.map(|v| Json(v.clone())))
     }
+
+    const DOCUMENT: bool = true;
 
     fn from_json(value: Value) -> Result<Self, String> {
         Ok(json_document::<Value>(value)?.unwrap_or_default())
@@ -337,6 +357,9 @@ pub trait MediaRow: Sized + Send + Sync + Unpin {
     const COLUMNS: &'static [&'static str];
     /// Entity name for `NotFound` errors.
     const ENTITY: &'static str;
+    /// For each of [`MediaRow::COLUMNS`], whether it holds an embedded JSON
+    /// document (`Json<T>` / `serde_json::Value` fields).
+    const DOCUMENTS: &'static [bool];
 
     /// The row's `Id` (0 = not yet inserted).
     fn id(&self) -> i32;
@@ -415,6 +438,9 @@ macro_rules! media_row {
             const TABLE: &'static str = $table;
             const COLUMNS: &'static [&'static str] = &[$($column),*];
             const ENTITY: &'static str = $entity;
+            const DOCUMENTS: &'static [bool] = &[
+                $(<$ty as $crate::repositories::media::common::ColumnValue>::DOCUMENT),*
+            ];
 
             fn id(&self) -> i32 {
                 self.id
@@ -575,9 +601,20 @@ impl<T: MediaRow> Repository<T> {
     where
         F: for<'q> FnOnce(SqliteQuery<'q>) -> SqliteQuery<'q>,
     {
-        let values = std::iter::once("Id")
-            .chain(T::COLUMNS.iter().copied())
-            .map(|c| format!("iif(typeof(\"{c}\") = 'blob', CAST(\"{c}\" AS TEXT), \"{c}\")"))
+        let values = std::iter::once(("Id", false))
+            .chain(T::COLUMNS.iter().copied().zip(T::DOCUMENTS.iter().copied()))
+            .map(|(c, document)| {
+                if document {
+                    // Well-formed object / array documents are embedded as
+                    // JSON (parsed once, by SQLite) rather than as text.
+                    format!(
+                        "iif(json_valid(\"{c}\") AND substr(ltrim(\"{c}\"), 1, 1) IN ('{{', '['), \
+                         json(\"{c}\"), iif(typeof(\"{c}\") = 'blob', CAST(\"{c}\" AS TEXT), \"{c}\"))"
+                    )
+                } else {
+                    format!("iif(typeof(\"{c}\") = 'blob', CAST(\"{c}\" AS TEXT), \"{c}\")")
+                }
+            })
             .collect::<Vec<_>>()
             .join(", ");
         let sql = format!(

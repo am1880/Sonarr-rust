@@ -300,9 +300,19 @@ pub(crate) fn ser_datetime<S: Serializer>(
     s: S,
 ) -> Result<S::Ok, S::Error> {
     match value {
-        Some(dt) => s.serialize_str(&dt.format("%Y-%m-%dT%H:%M:%S%.7fZ").to_string()),
+        Some(dt) => s.serialize_str(&dotnet_utc(*dt)),
         None => s.serialize_str("0001-01-01T00:00:00Z"),
     }
+}
+
+/// A UTC `DateTime` as .NET writes it (seven fractional digits).
+pub(crate) fn dotnet_utc(dt: DateTime<Utc>) -> String {
+    use chrono::Timelike;
+    format!(
+        "{}.{:07}Z",
+        dt.format("%Y-%m-%dT%H:%M:%S"),
+        dt.nanosecond() % 1_000_000_000 / 100
+    )
 }
 
 /// Upstream `ToUrlSlug`: lower-case, accents removed, whitespace to `-`,

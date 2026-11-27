@@ -70,7 +70,7 @@ pub(crate) fn returned_token(q: &HashMap<String, String>) -> ImportListResult<Re
 
 /// A `DateTime` as upstream's JSON writes it.
 pub(crate) fn json_date(dt: DateTime<Utc>) -> String {
-    dt.format("%Y-%m-%dT%H:%M:%S%.7fZ").to_string()
+    super::schema::dotnet_utc(dt)
 }
 
 /// Upstream `RefreshRequestResponse`.

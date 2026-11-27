@@ -72,7 +72,13 @@ pub async fn prepare_request(
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
         .map(|ConnectInfo(addr)| *addr);
-    let client = ClientInfo::resolve(peer, req.headers(), &config.trusted_networks);
+    let mut client = ClientInfo::resolve(peer, req.headers(), &config.trusted_networks);
+    // The TLS listener tags its requests; a forwarded scheme still wins.
+    let over_tls =
+        req.extensions().get::<axum::http::uri::Scheme>() == Some(&axum::http::uri::Scheme::HTTPS);
+    if over_tls && !req.headers().contains_key("x-forwarded-proto") {
+        client.scheme = "https".to_string();
+    }
 
     let original_path = req.uri().path().to_string();
     let query = req.uri().query().map(str::to_string);

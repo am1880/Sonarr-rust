@@ -184,7 +184,7 @@ async fn send_to_client(
     };
 
     let release = &remote.release;
-    let request = RemoteRelease {
+    let mut request = RemoteRelease {
         title: release.title.clone(),
         protocol: client_protocol(release.download_protocol),
         download_url: Some(release.download_url.clone()).filter(|u| !u.trim().is_empty()),
@@ -231,6 +231,46 @@ async fn send_to_client(
                 setting_bool(&i.settings, "rejectBlocklistedTorrentHashesWhileGrabbing")
             }),
     };
+
+    // Upstream fetches the release through the indexer (`IIndexer.Download`),
+    // so its cookies and request settings apply; the client then gets the
+    // file instead of a URL it would fetch with a plain GET.
+    if let Some(definition) = indexer.as_ref() {
+        let link = request
+            .download_url
+            .clone()
+            .filter(|u| u.starts_with("http://") || u.starts_with("https://"));
+        if let Some(link) = link {
+            match IndexerService::new(ctx).instance(definition).await {
+                Ok(live) => match live.download(&link).await {
+                    Ok(sonarr_indexers::common::ReleaseDownload::File(bytes)) => {
+                        request.file_content = Some(bytes);
+                    }
+                    Ok(sonarr_indexers::common::ReleaseDownload::Magnet(magnet)) => {
+                        request.magnet_url = Some(magnet);
+                        request.download_url = None;
+                    }
+                    Err(e) => {
+                        let mapped = match e {
+                            sonarr_indexers::IndexerError::ReleaseUnavailable(m) => {
+                                DownloadClientError::ReleaseUnavailable(m)
+                            }
+                            sonarr_indexers::IndexerError::RequestLimitReached { retry_after } => {
+                                DownloadClientError::ReleaseRateLimited {
+                                    message: "Indexer request limit reached".to_string(),
+                                    retry_after,
+                                }
+                            }
+                            other => DownloadClientError::ReleaseDownload(other.to_string()),
+                        };
+                        return Err(map_client_error(ctx, remote, indexer_id, mapped).await);
+                    }
+                },
+                // An indexer we cannot build cannot fetch; let the client try the URL.
+                Err(e) => trace!("Indexer {indexer_id} is not available for the download: {e}"),
+            }
+        }
+    }
 
     let indexer_status = ProviderStatusService::indexers(ctx);
     let download_id = match client.client.download(&request).await {

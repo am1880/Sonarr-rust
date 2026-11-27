@@ -32,6 +32,10 @@ use crate::services::activity::{failed, ActivityError};
 use crate::services::commands::types::DownloadedEpisodesScan;
 use crate::services::commands::{CommandError, CommandModel, CommandQueueManager, CommandResult};
 use crate::services::episodes::{EpisodeFileService, EpisodeService};
+use crate::services::maintenance::notifications::{
+    client_ref, dispatch_in_background, tracked_download_input, ImportCompleteInput,
+    ManualInteractionInput, NotificationDispatcher,
+};
 use crate::services::series::SeriesService;
 use crate::services::settings::{ConfigService, RemotePathMappingService};
 
@@ -122,11 +126,33 @@ async fn grabbed(ctx: &AppContext, download_id: &str) -> ImportResultT<Vec<Episo
         .collect())
 }
 
-/// `SetStateToImportBlocked` (the manual-interaction notification is not
-/// sent: notifications are not wired to imports yet).
-fn set_import_blocked(tracked: &mut TrackedDownload) {
+/// `SetStateToImportBlocked`: blocks the import and, the first time for
+/// this download, raises `ManualInteractionRequiredEvent` (notifications,
+/// debounced download refresh).
+async fn set_import_blocked(ctx: &AppContext, tracked: &mut TrackedDownload) {
     tracked.state = TrackedDownloadState::ImportBlocked;
+    if tracked.has_notified_manual_interaction_required {
+        return;
+    }
     tracked.has_notified_manual_interaction_required = true;
+    let release = match grabbed(ctx, &tracked.download_item.download_id).await {
+        Ok(history) => grabbed_release_info(&history),
+        Err(e) => {
+            tracing::debug!("Unable to read the grab history: {e}");
+            None
+        }
+    };
+    let input = ManualInteractionInput {
+        remote_episode: tracked.remote_episode.clone(),
+        download: tracked_download_input(tracked),
+        release,
+    };
+    let dispatcher = NotificationDispatcher::new(ctx);
+    dispatch_in_background(ctx, async move {
+        dispatcher.on_manual_interaction_required(&input).await;
+    });
+    // `DownloadMonitoringService.Handle(ManualInteractionRequiredEvent)`.
+    tracked::queue_refresh_debounced(ctx);
 }
 
 /// `CompletedDownloadService.Check`.
@@ -169,7 +195,7 @@ pub async fn check(ctx: &AppContext, tracked: &mut TrackedDownload) -> ImportRes
         }
         let Some(_) = series else {
             tracked.warn("Series title mismatch; automatic import is not possible. Check the download troubleshooting entry on the wiki for common causes.");
-            set_import_blocked(tracked);
+            set_import_blocked(ctx, tracked).await;
             return Ok(());
         };
         let data = |key: &str| {
@@ -186,7 +212,7 @@ pub async fn check(ctx: &AppContext, tracked: &mut TrackedDownload) -> ImportRes
         // Show a warning if the release was matched by ID and the source is not interactive search
         if matched_by_id && !interactive {
             tracked.warn("Found matching series via grab history, but release was matched to series by ID. Automatic import is not possible. See the FAQ for details.");
-            set_import_blocked(tracked);
+            set_import_blocked(ctx, tracked).await;
             return Ok(());
         }
     }
@@ -263,7 +289,7 @@ pub async fn import(env: &ImportEnv, tracked: &mut TrackedDownload) -> ImportRes
         .and_then(|r| r.series.clone())
     else {
         tracked.warn("Unable to parse download, automatic import is not possible.");
-        set_import_blocked(tracked);
+        set_import_blocked(&env.ctx, tracked).await;
         return Ok(());
     };
 
@@ -328,7 +354,7 @@ pub async fn import(env: &ImportEnv, tracked: &mut TrackedDownload) -> ImportRes
         });
     }
     tracked.warn_with(messages);
-    set_import_blocked(tracked);
+    set_import_blocked(&env.ctx, tracked).await;
     Ok(())
 }
 
@@ -437,8 +463,9 @@ pub async fn verify_import(
 }
 
 /// The `DownloadCompletedEvent` handlers: download history
-/// ("downloadImported"), then `DownloadEventHub` (mark as imported in the
-/// client, remove it when the client is set to remove completed downloads).
+/// ("downloadImported"), the import-complete notification, then
+/// `DownloadEventHub` (mark as imported in the client, remove it when the
+/// client is set to remove completed downloads).
 pub async fn download_completed(
     env: &ImportEnv,
     tracked: &mut TrackedDownload,
@@ -446,7 +473,6 @@ pub async fn download_completed(
     files: &[EpisodeFile],
     release: Option<&GrabbedReleaseInfo>,
 ) {
-    let _ = (files, release);
     let item = &tracked.download_item;
     let entry = DownloadHistory {
         event_type: DownloadHistoryEventType::DownloadImported,
@@ -466,11 +492,35 @@ pub async fn download_completed(
         tracing::error!("Unable to record download history for {}: {e}", item.title);
     }
 
+    let local = local_item(&env.ctx, &tracked.download_item).await;
+
+    // `NotificationService.Handle(DownloadCompletedEvent)`.
+    if let Some(remote) = tracked
+        .remote_episode
+        .as_ref()
+        .filter(|r| r.series.is_some())
+    {
+        let input = ImportCompleteInput {
+            series: remote.series.clone().unwrap_or_default(),
+            episodes: remote.episodes.clone(),
+            episode_files: files.to_vec(),
+            parsed_episode_info: remote.parsed_episode_info.clone(),
+            download_client: Some(client_ref(&item.client_info)),
+            download_id: Some(item.download_id.clone()).filter(|d| !d.trim().is_empty()),
+            release: release.cloned(),
+            source_path: local.output_path.clone(),
+            source_title: None,
+        };
+        let dispatcher = NotificationDispatcher::new(&env.ctx);
+        dispatch_in_background(&env.ctx, async move {
+            dispatcher.on_import_complete(&input).await;
+        });
+    }
+
     let client = match client_by_id(&env.ctx, tracked.download_client).await {
         Ok(Some(c)) => c,
         _ => return,
     };
-    let local = local_item(&env.ctx, &tracked.download_item).await;
     tracing::debug!(
         "[{}] Marking download as imported from {}",
         local.title,
@@ -586,6 +636,10 @@ pub async fn process_monitored_downloads(ctx: &AppContext) -> ImportResultT<()> 
             }
         }
     }
+
+    // `DownloadsProcessedEvent` → `NotificationService.ProcessQueue`.
+    let dispatcher = NotificationDispatcher::new(ctx);
+    dispatch_in_background(ctx, async move { dispatcher.process_queue().await });
 
     tracked::publish_trackable(ctx)
         .await

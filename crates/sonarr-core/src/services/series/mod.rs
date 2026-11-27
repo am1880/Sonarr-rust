@@ -883,6 +883,26 @@ impl SeriesService {
                 }
             }
         }
+
+        // `NotificationService.Handle(SeriesDeletedEvent)`, then
+        // `DeleteCompletedEvent` (files deleted) → `ProcessQueue`.
+        if !series.is_empty() {
+            let input = crate::services::maintenance::notifications::SeriesDeleteInput {
+                series: series.clone(),
+                delete_files,
+            };
+            let dispatcher =
+                crate::services::maintenance::notifications::NotificationDispatcher::new(&self.ctx);
+            crate::services::maintenance::notifications::dispatch_in_background(
+                &self.ctx,
+                async move {
+                    dispatcher.on_series_delete(&input).await;
+                    if input.delete_files {
+                        dispatcher.process_queue().await;
+                    }
+                },
+            );
+        }
         Ok(series)
     }
 }

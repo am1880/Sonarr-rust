@@ -30,8 +30,18 @@ pub(crate) async fn record_indexer_result(
     let id = live.definition.id;
     let name = &live.definition.name;
     let status = ProviderStatusService::indexers(ctx);
+    let mut failure = true;
     let recorded = match result {
-        Ok(_) => status.record_success(id).await,
+        Ok(_) => {
+            failure = false;
+            super::download::record_provider_success(
+                ctx,
+                &status,
+                crate::services::maintenance::health::ProviderType::Indexer,
+                id,
+            )
+            .await
+        }
         Err(E::RequestLimitReached { retry_after }) => {
             let backoff = retry_after
                 .filter(|d| !d.is_zero())
@@ -44,6 +54,7 @@ pub(crate) async fn record_indexer_result(
         }
         Err(E::Unsupported(message)) => {
             debug!("{} does not support this request: {}", name, message);
+            failure = false;
             Ok(())
         }
         Err(E::Http(e)) if e.is_connect() => {
@@ -59,8 +70,14 @@ pub(crate) async fn record_indexer_result(
             status.record_failure(id, None).await
         }
     };
-    if let Err(e) = recorded {
-        error!("Unable to record the status of indexer {}: {}", name, e);
+    match recorded {
+        Ok(()) if failure => super::download::provider_failure_recorded(
+            ctx,
+            crate::services::maintenance::health::ProviderType::Indexer,
+            id,
+        ),
+        Ok(()) => {}
+        Err(e) => error!("Unable to record the status of indexer {}: {}", name, e),
     }
 }
 

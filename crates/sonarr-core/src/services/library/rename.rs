@@ -14,6 +14,9 @@ use crate::naming::FileNameBuilder;
 use crate::services::activity::history::{EpisodeFileEvent, HistoryService};
 use crate::services::commands::{types, CommandError, CommandModel, CommandQueueManager};
 use crate::services::episodes::{EpisodeFileCalculator, EpisodeFileService, EpisodeService};
+use crate::services::maintenance::notifications::{
+    dispatch_in_background, NotificationDispatcher, RenameInput, RenamedFile,
+};
 use crate::services::series::events::publish_series;
 use crate::services::series::naming::load_naming_config;
 use crate::services::series::stores::best_root_folder;
@@ -218,7 +221,8 @@ async fn rename_files(
     let file_service = EpisodeFileService::new(ctx);
     let history = HistoryService::new(ctx);
 
-    let mut renamed = 0;
+    let mut renamed: Vec<RenamedFile> = Vec::new();
+    let mut renamed_episodes: Vec<Episode> = Vec::new();
     for mut file in files {
         let mut episodes = file_service.episodes_of(file.id).await.map_err(other)?;
         if episodes.is_empty() {
@@ -230,10 +234,16 @@ async fn rename_files(
         }
         episodes.sort_by_key(|e| (e.season_number, e.episode_number));
         tracing::debug!("Renaming episode file: {}", file.relative_path);
+        let previous_relative_path = file.relative_path.clone();
         match move_file(&naming, &roots, &transfer, series, &episodes, &mut file).await {
             Ok(previous_path) => {
                 file_service.update(&file).await.map_err(other)?;
-                renamed += 1;
+                renamed.push(RenamedFile {
+                    episode_file: file.clone(),
+                    previous_path: previous_path.clone(),
+                    previous_relative_path,
+                });
+                renamed_episodes.extend(episodes.iter().cloned());
                 tracing::debug!("Renamed episode file: {}", file.relative_path);
                 // `HistoryService.Handle(EpisodeFileRenamedEvent)`.
                 let event = EpisodeFileEvent {
@@ -264,7 +274,8 @@ async fn rename_files(
         }
     }
 
-    if renamed > 0 {
+    let count = renamed.len();
+    if count > 0 {
         let path = series.path.clone();
         let cleanup = crate::disk::blocking(move || disk.remove_empty_subfolders(&path)).await;
         if let Err(e) = cleanup {
@@ -272,8 +283,22 @@ async fn rename_files(
         }
         // `SeriesController.Handle(SeriesRenamedEvent)`.
         publish_series(ctx, ResourceAction::Updated, series).await;
+        // `NotificationService.Handle(SeriesRenamedEvent)`.
+        let input = RenameInput {
+            series: series.clone(),
+            renamed_files: renamed,
+            episodes: renamed_episodes,
+        };
+        let dispatcher = NotificationDispatcher::new(ctx);
+        dispatch_in_background(ctx, async move { dispatcher.on_rename(&input).await });
     }
-    Ok(renamed)
+    Ok(count)
+}
+
+/// `RenameCompletedEvent` → `NotificationService.ProcessQueue`.
+fn rename_completed(ctx: &AppContext) {
+    let dispatcher = NotificationDispatcher::new(ctx);
+    dispatch_in_background(ctx, async move { dispatcher.process_queue().await });
 }
 
 /// The `RenameFiles` handler.
@@ -303,6 +328,7 @@ pub async fn execute_rename_files(
             series.title
         ),
     );
+    rename_completed(ctx);
     Ok(())
 }
 
@@ -333,5 +359,6 @@ pub async fn execute_rename_series(
             format!("{renamed} episode files renamed for {}", series.title),
         );
     }
+    rename_completed(ctx);
     Ok(())
 }

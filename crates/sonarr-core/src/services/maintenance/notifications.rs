@@ -31,6 +31,18 @@
 //!
 //! Episodes passed in must belong to the series; the series must carry its
 //! stored `tags` (ids) and `path`.
+//!
+//! # Raising events
+//!
+//! The areas that raise the events do not call the dispatcher inline:
+//! they hand the work to [`dispatch_in_background`] once their database
+//! work is done, so a slow or failing connection never delays or fails the
+//! grab, import, rename or delete that raised it. Background work runs in
+//! the order it was queued (one event's messages, then its
+//! `process_queue`, then the next event's). [`raise_health_event`] does the
+//! same for the health events the event bus does not carry, and
+//! [`wait_for_background_notifications`] waits until everything queued so
+//! far has been sent (tests, shutdown).
 
 use std::collections::BTreeSet;
 use std::future::Future;
@@ -1028,6 +1040,126 @@ impl NotificationDispatcher {
                 );
             }
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Raising events from other areas
+// ---------------------------------------------------------------------------
+
+/// The chain of queued background notification work.
+#[derive(Default)]
+struct BackgroundNotifications {
+    last: std::sync::Mutex<Option<tokio::task::JoinHandle<()>>>,
+    pending: std::sync::atomic::AtomicUsize,
+    idle: tokio::sync::Notify,
+}
+
+fn lock_last(
+    b: &BackgroundNotifications,
+) -> std::sync::MutexGuard<'_, Option<tokio::task::JoinHandle<()>>> {
+    match b.last.lock() {
+        Ok(g) => g,
+        Err(p) => p.into_inner(),
+    }
+}
+
+/// Runs `work` (dispatcher calls) in the background, after the work queued
+/// before it. Never blocks and never fails the caller; outside a Tokio
+/// runtime nothing is sent.
+pub fn dispatch_in_background<F>(ctx: &AppContext, work: F)
+where
+    F: Future<Output = ()> + Send + 'static,
+{
+    use std::sync::atomic::Ordering;
+    if tokio::runtime::Handle::try_current().is_err() {
+        tracing::debug!("No runtime; notification not sent");
+        return;
+    }
+    let queue = ctx
+        .extensions()
+        .get_or_init(BackgroundNotifications::default);
+    queue.pending.fetch_add(1, Ordering::SeqCst);
+    let mut last = lock_last(&queue);
+    let previous = last.take();
+    let q = queue.clone();
+    *last = Some(tokio::spawn(async move {
+        if let Some(previous) = previous {
+            // A panicking predecessor must not stop this one.
+            let _ = previous.await;
+        }
+        work.await;
+        if q.pending.fetch_sub(1, Ordering::SeqCst) == 1 {
+            q.idle.notify_waiters();
+        }
+    }));
+}
+
+/// Waits until every background notification queued so far (and any queued
+/// meanwhile) has been sent.
+pub async fn wait_for_background_notifications(ctx: &AppContext) {
+    use std::sync::atomic::Ordering;
+    let Some(queue) = ctx.extensions().get::<BackgroundNotifications>() else {
+        return;
+    };
+    loop {
+        let notified = queue.idle.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+        if queue.pending.load(Ordering::SeqCst) == 0 {
+            return;
+        }
+        notified.await;
+    }
+}
+
+/// Reports a health event the event bus does not carry
+/// (`EpisodeImportFailed`, `ProviderStatusChanged`, `SeriesRefreshComplete`,
+/// `SeriesMoved`, `EpisodeImported`) to the health service, in the
+/// background.
+pub fn raise_health_event(ctx: &AppContext, event: super::health::HealthEvent) {
+    let c = ctx.clone();
+    dispatch_in_background(ctx, async move {
+        super::health::HealthCheckService::for_context(&c)
+            .handle_event(&c, event)
+            .await;
+    });
+}
+
+/// The download client of a download client item.
+pub fn client_ref(info: &sonarr_download::DownloadClientItemClientInfo) -> DownloadClientRef {
+    DownloadClientRef {
+        name: info.name.clone(),
+        type_name: info.type_name.clone(),
+    }
+}
+
+/// The manual-interaction view of a tracked download.
+pub fn tracked_download_input(
+    t: &crate::services::activity::tracked::TrackedDownload,
+) -> TrackedDownloadInput {
+    use crate::services::activity::tracked::TrackedDownloadStatus as S;
+    let item = &t.download_item;
+    TrackedDownloadInput {
+        download_client: Some(client_ref(&item.client_info)),
+        download_id: Some(item.download_id.clone()).filter(|d| !d.trim().is_empty()),
+        title: item.title.clone(),
+        size: item.total_size,
+        indexer: t.indexer.clone(),
+        status: match t.status {
+            S::Ok => "ok",
+            S::Warning => "warning",
+            S::Error => "error",
+        }
+        .to_string(),
+        status_messages: t
+            .status_messages
+            .iter()
+            .map(|m| DownloadStatusMessage {
+                title: m.title.clone(),
+                messages: m.messages.clone(),
+            })
+            .collect(),
     }
 }
 

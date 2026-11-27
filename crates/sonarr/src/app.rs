@@ -27,10 +27,11 @@ const LIFETIME: &str = "sonarr::Microsoft.Hosting.Lifetime";
 
 pub const DRAIN_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// The version reported when the build sets no usable `SONARR_VERSION`.
-/// API clients (Prowlarr, Overseerr, the frontend) parse it as a .NET
-/// `Version`, so it must stay a dotted number.
-pub const DEFAULT_VERSION: &str = "4.0.0.0";
+/// The version reported by this build: `<workspace version>.<build number>`
+/// or `SONARR_VERSION` (see `build.rs`). API clients (Prowlarr, Overseerr,
+/// the frontend) parse it as a .NET `Version` and gate features on it being
+/// 4 or later, so it must stay a dotted number.
+pub const DEFAULT_VERSION: &str = env!("SONARR_BUILD_VERSION");
 
 /// Upstream's exit codes (`NzbDrone.Console.ConsoleApp.ExitCodes`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,7 +69,7 @@ pub struct BuildInfo {
 impl BuildInfo {
     pub fn current() -> Self {
         Self {
-            version: reported_version(option_env!("SONARR_VERSION")),
+            version: reported_version(Some(DEFAULT_VERSION)),
             build_time: env!("SONARR_BUILD_EPOCH")
                 .parse::<i64>()
                 .ok()
@@ -78,7 +79,7 @@ impl BuildInfo {
     }
 }
 
-/// `SONARR_VERSION` when it is a dotted number with 2–4 parts, else
+/// `build` when it is a dotted number with 2–4 parts, else
 /// [`DEFAULT_VERSION`].
 pub fn reported_version(build: Option<&str>) -> String {
     match build.map(str::trim) {
@@ -432,43 +433,84 @@ pub async fn shutdown_signal() {
     }
 }
 
+/// The HTTPS certificate, when `EnableSsl` is set (upstream only adds the
+/// `https://` URL when `SslCertPath` is set too; config loading turns
+/// `EnableSsl` off without one). A certificate that cannot be used is
+/// fatal, as upstream's `ValidateSslCertificate`.
+fn tls_config(config: &AppConfig) -> anyhow::Result<Option<Arc<rustls::ServerConfig>>> {
+    if !config.enable_ssl || config.ssl_cert_path.trim().is_empty() {
+        return Ok(None);
+    }
+    crate::tls::load(
+        &config.ssl_cert_path,
+        &config.ssl_key_path,
+        config.ssl_cert_password.expose(),
+    )
+    .map(Some)
+    .map_err(|e| Fatal::non_recoverable(format!("Sonarr failed to start: {e}")).into())
+}
+
+fn bind_failure(e: BindError) -> anyhow::Error {
+    let code = match e {
+        BindError::InvalidBindAddress(_) => ExitCode::NonRecoverableFailure,
+        _ => ExitCode::RecoverableFailure,
+    };
+    Fatal {
+        code,
+        message: format!(
+            "{e} This can happen if another instance of Sonarr is already running another \
+             application is using the same port (default: 8989) or the user has \
+             insufficient permissions"
+        ),
+    }
+    .into()
+}
+
+/// Binds `http://{BindAddress}:{Port}` and, with a certificate,
+/// `https://{BindAddress}:{SslPort}`.
+fn bind_listeners(
+    config: &AppConfig,
+    tls: bool,
+) -> anyhow::Result<(tokio::net::TcpListener, Option<tokio::net::TcpListener>)> {
+    let http =
+        server::bind_scheme("http", &config.bind_address, config.port).map_err(bind_failure)?;
+    let https = if tls {
+        Some(
+            server::bind_scheme("https", &config.bind_address, config.ssl_port)
+                .map_err(bind_failure)?,
+        )
+    } else {
+        None
+    };
+    Ok((
+        tokio::net::TcpListener::from_std(http)?,
+        https.map(tokio::net::TcpListener::from_std).transpose()?,
+    ))
+}
+
 /// Starts the application and serves until `shutdown` resolves.
+///
+/// `instance` (the single-instance lock and PID file) is released before a
+/// requested restart starts the new process.
 pub async fn run(
     loaded: LoadedConfig,
     start_time: DateTime<Utc>,
     shutdown: impl std::future::Future<Output = ()>,
+    instance: crate::instance::InstanceGuard,
 ) -> anyhow::Result<()> {
     let config = loaded.file.config().clone();
+    let tls = tls_config(&config)?;
     let prepared = prepare(&loaded, start_time).await?;
+    crate::logging::attach_log_database(prepared.databases.log.as_ref());
 
-    if config.enable_ssl {
-        tracing::warn!(
-            target: "sonarr::Bootstrap",
-            "EnableSsl is set, but HTTPS is not supported by this build yet; serving HTTP only on port {}",
-            config.port
-        );
-    }
-
-    let std_listener = match server::bind(&config.bind_address, config.port) {
+    let (listener, tls_listener) = match bind_listeners(&config, tls.is_some()) {
         Ok(l) => l,
         Err(e) => {
+            crate::logging::detach_log_database().await;
             prepared.databases.close().await;
-            let code = match e {
-                BindError::InvalidBindAddress(_) => ExitCode::NonRecoverableFailure,
-                _ => ExitCode::RecoverableFailure,
-            };
-            return Err(Fatal {
-                code,
-                message: format!(
-                    "{e} This can happen if another instance of Sonarr is already running another \
-                     application is using the same port (default: 8989) or the user has \
-                     insufficient permissions"
-                ),
-            }
-            .into());
+            return Err(e);
         }
     };
-    let listener = tokio::net::TcpListener::from_std(std_listener)?;
     let local = listener.local_addr()?;
 
     let app = prepared
@@ -481,6 +523,22 @@ pub async fn run(
     let mut handle = tokio::spawn(std::future::IntoFuture::into_future(server));
 
     tracing::info!(target: LIFETIME, "Now listening on: http://{}", server::display_addr(&local));
+    let tls_handle = match (tls_listener, tls) {
+        (Some(listener), Some(tls)) => {
+            let local = listener.local_addr()?;
+            let handle = tokio::spawn(crate::tls::serve(
+                listener,
+                tls,
+                prepared.router(),
+                stop_tx.subscribe(),
+            ));
+            tracing::info!(target: LIFETIME, "Now listening on: https://{}", server::display_addr(&local));
+            Some(handle)
+        }
+        _ => None,
+    };
+    let tls_abort = tls_handle.as_ref().map(|h| h.abort_handle());
+    let mut tls_handle = tls_handle;
     if !config.url_base.is_empty() {
         tracing::info!(target: LIFETIME, "URL base: {}", config.url_base);
     }
@@ -516,30 +574,42 @@ pub async fn run(
         None => {
             tracing::info!(target: LIFETIME, "Application is shutting down...");
             let _ = stop_tx.send(true);
-            match tokio::time::timeout(DRAIN_TIMEOUT, &mut handle).await {
-                Ok(_) => {}
-                Err(_) => {
-                    tracing::warn!(
-                        target: LIFETIME,
-                        "In-flight requests did not finish within {} s; closing them",
-                        DRAIN_TIMEOUT.as_secs()
-                    );
-                    handle.abort();
+            let drained = tokio::time::timeout(DRAIN_TIMEOUT, async {
+                let _ = (&mut handle).await;
+                if let Some(tls) = tls_handle.take() {
+                    let _ = tls.await;
                 }
+            })
+            .await;
+            if drained.is_err() {
+                tracing::warn!(
+                    target: LIFETIME,
+                    "In-flight requests did not finish within {} s; closing them",
+                    DRAIN_TIMEOUT.as_secs()
+                );
+                handle.abort();
             }
             Ok(())
         }
     };
+    let _ = stop_tx.send(true);
+    if let Some(tls) = tls_abort {
+        // Connections still open after the drain time (no-op when done).
+        tls.abort();
+    }
 
     config_watcher.abort();
     let _ = config_watcher.await;
     maintenance.stop().await;
     commands.stop().await;
+    crate::logging::detach_log_database().await;
     prepared.databases.close().await;
     apply_pending_restore(loaded.folders.app_data()).await;
     if result.is_ok() {
         tracing::info!(target: "sonarr::Bootstrap", "Sonarr has shut down completely");
     }
+    // Release the instance lock and PID file before a new process starts.
+    drop(instance);
     if result.is_ok()
         && lifecycle.requested()
             == Some(sonarr_core::services::maintenance::lifecycle::LifecycleRequest::Restart)
@@ -591,6 +661,9 @@ mod tests {
     #[test]
     fn build_info_is_sane() {
         let b = BuildInfo::current();
+        let major: u32 = b.version.split('.').next().unwrap().parse().unwrap();
+        assert!(major >= 4, "{}", b.version);
+        assert_eq!(b.version.split('.').count(), 4, "{}", b.version);
         assert!(b.build_time.timestamp() > 1_600_000_000);
     }
 

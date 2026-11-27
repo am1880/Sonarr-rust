@@ -14,7 +14,7 @@ use clap::Parser;
 #[derive(Debug, Clone, Default, PartialEq, Eq, Parser)]
 #[command(
     name = "sonarr",
-    version,
+    version = env!("SONARR_BUILD_VERSION"),
     about = "Smart PVR for newsgroup and bittorrent users",
     after_help = "Upstream-style arguments are accepted too, e.g. `sonarr -nobrowser -data=/config`."
 )]

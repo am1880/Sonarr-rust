@@ -8,10 +8,14 @@
 //!    `config.xml`, applying `SONARR__SECTION__KEY` overrides;
 //! 3. set up logging (console, rolling files under `<data>/logs`, secrets
 //!    scrubbed);
-//! 4. open `sonarr.db` and `logs.db` (refusing Postgres and upstream
-//!    databases we cannot handle);
-//! 5. build the API state, bind `BindAddress:Port` and serve until SIGTERM
-//!    or SIGINT, then drain requests and close the databases.
+//! 4. take the data folder's single-instance lock and write `sonarr.pid`
+//!    (see [`instance`]);
+//! 5. open `sonarr.db` and `logs.db` (refusing Postgres and upstream
+//!    databases we cannot handle), and start writing log events to the
+//!    `Logs` table;
+//! 6. build the API state, bind `BindAddress:Port` (and, with `EnableSsl`,
+//!    `BindAddress:SslPort` for HTTPS) and serve until SIGTERM or SIGINT,
+//!    then drain requests and close the databases.
 //!
 //! Exit codes are upstream's: 0 normal, 1 unknown failure, 2 recoverable
 //! (e.g. port in use), 3 non-recoverable (bad config or database). As
@@ -23,9 +27,11 @@ mod app;
 mod config;
 mod frontend;
 mod health;
+mod instance;
 mod logging;
 mod server;
 mod system;
+mod tls;
 
 use std::time::Duration;
 
@@ -81,6 +87,27 @@ fn main() -> std::process::ExitCode {
         );
     }
 
+    let instance = match instance::acquire(
+        loaded.folders.app_data(),
+        instance::Policy {
+            no_single_instance_check: parsed.args.no_single_instance_check,
+            terminate_existing: parsed.args.terminate_existing,
+        },
+    ) {
+        Ok(guard) => guard,
+        Err(instance::InstanceError::AlreadyRunning { .. }) => {
+            // Upstream's TerminateApplicationException: logged, normal exit.
+            tracing::info!(target: "sonarr::Bootstrap", "Another instance is already running");
+            log.flush();
+            return exit_code(ExitCode::Normal);
+        }
+        Err(e) => {
+            tracing::error!(target: "sonarr::ConsoleApp", "{e}");
+            log.flush();
+            return exit_code(ExitCode::NonRecoverableFailure);
+        }
+    };
+
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -95,7 +122,7 @@ fn main() -> std::process::ExitCode {
 
     let exit_immediately = parsed.args.exit_immediately;
     let code = runtime.block_on(async move {
-        match app::run(loaded, start_time, app::shutdown_signal()).await {
+        match app::run(loaded, start_time, app::shutdown_signal(), instance).await {
             Ok(()) => ExitCode::Normal,
             Err(e) => {
                 let code = match e.downcast_ref::<Fatal>() {

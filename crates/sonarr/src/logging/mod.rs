@@ -12,11 +12,17 @@
 //!   upstream filters `System.*` / `Microsoft.*`; with `LogSql` the
 //!   `sqlx::query` statements pass at the configured level.
 //!
+//! * once the databases are open, Info and up to the `Logs` table of
+//!   `logs.db` ([`database`], upstream's `DatabaseTarget`).
+//!
 //! Lines are written by one background thread, so logging never blocks the
 //! async runtime on file I/O. [`LogGuard::flush`] waits for it to drain.
 
 pub mod cleanse;
+pub mod database;
 pub mod rolling;
+
+pub use database::{attach as attach_log_database, detach as detach_log_database};
 
 use std::fmt::{self, Write as _};
 use std::io::Write as _;
@@ -224,7 +230,7 @@ impl SonarrLayer {
             .iter()
             .flatten()
             .copied()
-            .chain(std::iter::once(self.console_level))
+            .chain([self.console_level, LogLevel::Info])
             .min()
             .unwrap_or(LogLevel::Off)
     }
@@ -255,6 +261,7 @@ impl<S: Subscriber> Layer<S> for SonarrLayer {
         let level = nlog_level(metadata.level());
         let target = metadata.target();
         let to_console = self.passes(target, level, self.console_level);
+        let to_db = database::wanted(target, level) && self.passes(target, level, LogLevel::Info);
         let files: Vec<usize> = self
             .file_minimums
             .iter()
@@ -264,7 +271,7 @@ impl<S: Subscriber> Layer<S> for SonarrLayer {
                 _ => None,
             })
             .collect();
-        if !to_console && files.is_empty() {
+        if !to_console && files.is_empty() && !to_db {
             return;
         }
 
@@ -283,6 +290,9 @@ impl<S: Subscriber> Layer<S> for SonarrLayer {
                 }
             };
             let _ = self.sender.send(Msg::Console(line + "\n"));
+        }
+        if to_db {
+            database::enqueue(logger, level_name(level), cleanse::cleanse(&message));
         }
         if !files.is_empty() {
             let date = file_timestamp();

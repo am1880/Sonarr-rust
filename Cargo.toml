@@ -3,7 +3,11 @@ resolver = "2"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.1.0"
+# The Sonarr version this build reports (API, User-Agent): upstream v4 numbering,
+# as the v4 frontend and third-party tools gate features on it. The reported
+# version adds a build number: SONARR_BUILD_NUMBER (default 0), or the whole
+# SONARR_VERSION when set (see crates/sonarr/build.rs).
+version = "4.0.20"
 edition = "2021"
 license = "GPL-3.0-only"
 repository = "https://github.com/am1880/sonarr"

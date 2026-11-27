@@ -1,5 +1,5 @@
-//! Binding the HTTP listener as Kestrel does for upstream's
-//! `http://{BindAddress}:{Port}` URL.
+//! Binding the listeners as Kestrel does for upstream's
+//! `http://{BindAddress}:{Port}` and `https://{BindAddress}:{SslPort}` URLs.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
@@ -8,14 +8,15 @@ use socket2::{Domain, Protocol, Socket, Type};
 /// Why the listener could not be bound.
 #[derive(Debug, thiserror::Error)]
 pub enum BindError {
-    #[error("Failed to bind to address http://{addr}: address already in use.")]
-    AddressInUse { addr: String },
+    #[error("Failed to bind to address {scheme}://{addr}: address already in use.")]
+    AddressInUse { scheme: &'static str, addr: String },
 
     #[error("Invalid BindAddress '{0}': expected '*' or an IP address")]
     InvalidBindAddress(String),
 
-    #[error("Failed to bind to address http://{addr}: {source}")]
+    #[error("Failed to bind to address {scheme}://{addr}: {source}")]
     Io {
+        scheme: &'static str,
         addr: String,
         #[source]
         source: std::io::Error,
@@ -35,13 +36,24 @@ pub fn display_addr(addr: &SocketAddr) -> String {
 /// `*` binds a dual-stack IPv6 socket (`[::]`, which also accepts IPv4),
 /// falling back to `0.0.0.0` where IPv6 is unavailable (common in
 /// containers), as Kestrel does for `http://*:port`.
+#[cfg(test)]
 pub fn bind(bind_address: &str, port: u16) -> Result<std::net::TcpListener, BindError> {
+    bind_scheme("http", bind_address, port)
+}
+
+/// [`bind`] for the `scheme` listener (`http` or `https`, for messages).
+pub fn bind_scheme(
+    scheme: &'static str,
+    bind_address: &str,
+    port: u16,
+) -> Result<std::net::TcpListener, BindError> {
     let trimmed = bind_address.trim();
     if trimmed.is_empty() || trimmed == "*" {
         let v6 = SocketAddr::new(IpAddr::V6(Ipv6Addr::UNSPECIFIED), port);
-        return match bind_addr(v6, true) {
+        return match bind_addr(scheme, v6, true) {
             Ok(listener) => Ok(listener),
             Err(BindError::Io { .. }) => bind_addr(
+                scheme,
                 SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), port),
                 false,
             ),
@@ -53,16 +65,24 @@ pub fn bind(bind_address: &str, port: u16) -> Result<std::net::TcpListener, Bind
         .trim_end_matches(']')
         .parse()
         .map_err(|_| BindError::InvalidBindAddress(trimmed.to_string()))?;
-    bind_addr(SocketAddr::new(ip, port), false)
+    bind_addr(scheme, SocketAddr::new(ip, port), false)
 }
 
-fn bind_addr(addr: SocketAddr, dual_stack: bool) -> Result<std::net::TcpListener, BindError> {
+fn bind_addr(
+    scheme: &'static str,
+    addr: SocketAddr,
+    dual_stack: bool,
+) -> Result<std::net::TcpListener, BindError> {
     let io = |source: std::io::Error| {
         let addr = display_addr(&addr);
         if source.kind() == std::io::ErrorKind::AddrInUse {
-            BindError::AddressInUse { addr }
+            BindError::AddressInUse { scheme, addr }
         } else {
-            BindError::Io { addr, source }
+            BindError::Io {
+                scheme,
+                addr,
+                source,
+            }
         }
     };
     let socket =
@@ -88,7 +108,10 @@ mod tests {
         let first = bind("*", 0).unwrap();
         let port = first.local_addr().unwrap().port();
         match bind("*", port) {
-            Err(BindError::AddressInUse { addr }) => assert!(addr.ends_with(&format!(":{port}"))),
+            Err(BindError::AddressInUse { scheme, addr }) => {
+                assert_eq!(scheme, "http");
+                assert!(addr.ends_with(&format!(":{port}")))
+            }
             other => panic!("expected AddressInUse, got {other:?}"),
         }
         // IPv4 clients reach the `*` listener.

@@ -78,7 +78,8 @@ fn title_the() {
 fn clean_title() {
     for (title, expected) in [
         ("Florence + the Machine", "Florence + the Machine"),
-        ("Beyoncé X10", "Beyonce X10"),
+        ("Beyoncé X10", "Beyoncé X10"),
+        ("Shōgun", "Shōgun"),
         (
             "Girlfriends' Guide to Divorce",
             "Girlfriends Guide to Divorce",
@@ -123,7 +124,7 @@ fn clean_title() {
         ("Won`t Get Fooled Again", "Wont Get Fooled Again"),
         ("Don’t Blink", "Dont Blink"),
         ("The ` Legend of Kings", "The Legend of Kings"),
-        ("Joker: Folie à deux", "Joker Folie a deux"),
+        ("Joker: Folie à deux", "Joker Folie à deux"),
     ] {
         assert_eq!(
             file_name("{Series CleanTitle}", title, None),

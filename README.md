@@ -4,8 +4,8 @@ A Rust rewrite of the [Sonarr](https://github.com/Sonarr/Sonarr) backend. Sonarr
 
 The goal is a drop-in replacement for an existing Sonarr container: same port, same `/config` volume, same database, same API, and upstream's own v4 web UI. You change the `image:` line and nothing else.
 
-> **Status: feature-complete on paper, unproven in real use.**
-> The server runs, serves upstream's v4 web UI and opens an existing Sonarr v4 `/config` (after a one-way database upgrade, see below). The whole pipeline is implemented and tested against mock services: RSS sync, search, grabbing, importing, renaming, notifications. **It has not yet been run against a real indexer, download client or media library.** Importing moves and deletes files, so try it on a **copy** of your `/config` and a copy of some media first, and keep upstream Sonarr for real use until it has proven itself.
+> **Status: tested against real software, not yet run on a real user's library.**
+> The server has been run side by side with official Sonarr 4.0.20: it took over real `linuxserver/sonarr` and `hotio/sonarr` config folders with only the image changed, its API answers were compared request by request, the whole web UI was driven page by page against both, a 281-file library was imported, renamed and upgraded on both with identical results, and it was tried with real download clients (qBittorrent, Transmission, Deluge, SABnzbd, NZBGet, rTorrent, Flood, aria2) and real apps (Prowlarr, Jellyseerr, Bazarr, Recyclarr, Unpackerr). See [What was tested](#what-was-tested). **No one has yet run it on a real, years-old library.** Importing moves and deletes files, so start it on a **copy** of your `/config` first, and keep the pre-upgrade database backup it writes.
 
 ## What works
 
@@ -19,18 +19,34 @@ The goal is a drop-in replacement for an existing Sonarr container: same port, s
 | Library | Adding a series fetches its episodes and images from SkyHook; refresh, disk scan, rename and move |
 | Releases | RSS sync; episode, season, series, missing and cutoff-unmet searches; interactive search; delay profiles and pending releases; grabbing through the indexer to the download client |
 | Importing | Completed download handling (move, copy or hardlink), upgrades into the recycle bin, failed download handling with blocklist and re-search, manual import |
-| Extras | Subtitles and other extra files follow their video on import, rename and delete; metadata files for Kodi, Plex, Roksbox and WDTV |
-| Import lists | Another Sonarr instance, Plex watchlist, Trakt (list, popular, user), IMDb list, Simkl, MyAnimeList, custom list; sync and clean-up |
-| Notifications | 22 connection types (Webhook, Discord, Slack, Telegram, Email, Plex, Emby / Jellyfin, Kodi, Pushover, ntfy, Gotify, Apprise, Notifiarr, ...), sent on grab, import, upgrade, rename, series add / delete, file delete, health issue / restored and manual interaction required |
+| Extras | Subtitles and other extra files follow their video on import, rename and delete; metadata files for Kodi, Plex, Roksbox, WDTV and Kometa; script import |
+| Import lists | Another Sonarr instance, Plex watchlist, Plex RSS, Trakt (list, popular, user), IMDb list, Simkl, MyAnimeList, AniList, custom list; sync and clean-up |
+| Notifications | All 25 of upstream v4's connection types (Webhook, Discord, Slack, Telegram, Email, Plex, Emby / Jellyfin, Kodi, Pushover, ntfy, Gotify, Apprise, Notifiarr, ...), sent on grab, import, upgrade, rename, series add / delete, file delete, health issue / restored and manual interaction required |
 | Health checks | Upstream's checks with upstream's messages and wiki links; re-run on start-up, every 6 hours, on the relevant changes and on demand |
 | Backups | Manual and scheduled backups, named and laid out as upstream's; download, delete and restore |
 | Indexers | Newznab, Torznab, Torrent RSS, Nyaa, IPTorrents, Torrentleech, Fanzub, BroadcasTheNet, HDBits, FileList |
-| Download clients | SABnzbd, NZBGet, blackhole, qBittorrent, Transmission, Vuze, Deluge, rTorrent, uTorrent, Flood, Aria2, Download Station, Hadouken |
+| Download clients | SABnzbd, NZBGet, NZBVortex, Pneumatic, blackhole, qBittorrent, Transmission, Vuze, Deluge, rTorrent, uTorrent, Flood, Aria2, Download Station, Freebox, Hadouken |
 
-## What does not work yet
+## What does not work
 
-- Not implemented: AniList and Plex RSS import lists, script import, updates (the image is the update), PostgreSQL (refused at start-up), OIDC login, backup of anything but the database and `config.xml`.
+- Not implemented: PostgreSQL (refused at start-up; SQLite only), built-in updates (the image is the update), backup of anything but the database and `config.xml`.
+- The web UI never sends error reports to the Sonarr team's Sentry, whatever the analytics setting says.
+- A provider row of a type this build does not know is hidden and left untouched in the database (upstream deletes such rows).
+- After switching images you log in once more: login cookies do not carry over.
 - Known differences from upstream are noted in the code where they are deliberate; anything else that differs is a bug.
+
+## What was tested
+
+Against real software, in Docker, next to official Sonarr 4.0.20:
+
+- **Image swap**: real `linuxserver/sonarr` and `hotio/sonarr` config folders taken over by changing only `image:`; ownership, API key, port and data kept; rollback from the pre-upgrade backup confirmed with real Sonarr.
+- **API**: 209 GET requests and 62 writes compared with upstream's answers (the scripts are in [`tools/apidiff/`](tools/apidiff/)).
+- **Web UI**: every page driven with the same browser script on both servers.
+- **Files**: a 281-file library with messy names imported, renamed, upgraded and deleted on both; file trees and database rows compared after each step.
+- **Download clients**: qBittorrent 4 and 5, Transmission 3 and 4, Deluge 2, SABnzbd, NZBGet, rTorrent, Flood, aria2 and both blackholes, with real downloads completing and importing.
+- **Apps**: Prowlarr (with real public indexers), Jellyseerr, Bazarr, Recyclarr, Unpackerr; notifications delivered to ntfy, Gotify, Apprise, an SMTP server, Jellyfin and a webhook receiver.
+
+Not tested against the real thing (mocks only): uTorrent, Vuze, Hadouken, Download Station, Freebox, NZBVortex; AniList, Plex, Trakt and the other account-based import lists; most hosted notification services; the arm64 image at run time; HTTPS to download clients.
 
 ## Performance
 

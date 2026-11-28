@@ -533,7 +533,14 @@ async fn move_into_place(
     let source = file.path.clone().unwrap_or_default();
     let destination = destination.to_string();
     let date_added = file.date_added;
-    let air_date_utc = local.episodes.first().and_then(|e| e.air_date_utc);
+    let first = local.episodes.first();
+    let air_date = crate::media_files::file_date::AirDate {
+        local: crate::media_files::file_date::local_air_date(
+            first.and_then(|e| e.air_date.as_deref()),
+            series.air_time.as_deref(),
+        ),
+        utc: first.and_then(|e| e.air_date_utc),
+    };
     let file_date = FileDateType::from_i32(env.config.file_date).unwrap_or_default();
     let series_path = series.path.clone();
     let season_folders = series.season_folder;
@@ -560,7 +567,7 @@ async fn move_into_place(
                     season_folder: season_folders,
                     date_added,
                     mode,
-                    air_date_utc,
+                    air_date,
                     file_date,
                     permissions: &permissions,
                 },

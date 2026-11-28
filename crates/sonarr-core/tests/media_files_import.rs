@@ -15,7 +15,7 @@ use sonarr_core::disk::{
     DiskProvider, DiskTransferService, FileTransfer, LocalDiskProvider, TransferMode,
 };
 use sonarr_core::media_files::attributes::{set_file_permissions, set_folder_permissions};
-use sonarr_core::media_files::file_date::{change_file_date_for_file, with_subseconds_from};
+use sonarr_core::media_files::file_date::{change_file_date_for_file, AirDate};
 use sonarr_core::media_files::moving::{
     ensure_episode_folder, episode_file_path, select_transfer_mode, transfer_episode_file,
     EpisodeFileTransfer, EpisodeFolderPaths,
@@ -43,9 +43,11 @@ fn date_setup() -> DateFixture {
     let last_write = utc(2025, 7, 27, 12, 512, 512);
     let series = Series {
         path: os_agnostic(r"C:\Test\TV\Series Title"),
+        air_time: Some("21:00".into()),
         ..Series::default()
     };
     let episodes = vec![Episode {
+        air_date: Some("2025-07-29".into()),
         air_date_utc: Some(last_write + ChronoDuration::days(2)),
         ..Episode::default()
     }];
@@ -81,10 +83,22 @@ impl DateFixture {
     }
 }
 
+/// The server's local time for a wall-clock date and time (what .NET's
+/// `File.SetLastWriteTime` does with an unspecified `DateTime`).
+fn local(y: i32, m: u32, d: u32, h: u32, min: u32) -> DateTime<Utc> {
+    chrono::Local
+        .with_ymd_and_hms(y, m, d, h, min, 0)
+        .earliest()
+        .unwrap()
+        .with_timezone(&Utc)
+}
+
+/// Upstream v4 `LocalAirDate`: `Episode.AirDate` + `Series.AirTime` as
+/// local time, to the second (4.0.20 set 2008-02-10 21:00 for a Breaking
+/// Bad episode whose UTC air date is 2008-02-11 02:00).
 #[test]
 fn should_change_date_once_only() {
     let f = date_setup();
-    let previous_write = f.last_write();
 
     assert!(f.change(FileDateType::LocalAirDate));
     assert!(!f.change(FileDateType::LocalAirDate));
@@ -94,15 +108,13 @@ fn should_change_date_once_only() {
             .count(&format!("file_set_last_write_time({})", f.path)),
         1
     );
-    let expected = with_subseconds_from(f.episodes[0].air_date_utc.unwrap(), previous_write);
-    assert_eq!(f.last_write(), expected);
+    assert_eq!(f.last_write(), local(2025, 7, 29, 21, 0));
 }
 
 #[test]
 fn should_clamp_mtime_on_posix() {
     let mut f = date_setup();
-    let previous_write = f.last_write();
-    f.episodes[0].air_date_utc = Some(utc(1965, 1, 1, 0, 512, 512));
+    f.episodes[0].air_date = Some("1965-01-01".into());
 
     f.change(FileDateType::LocalAirDate);
     f.change(FileDateType::LocalAirDate);
@@ -112,33 +124,49 @@ fn should_clamp_mtime_on_posix() {
             .count(&format!("file_set_last_write_time({})", f.path)),
         1
     );
-    assert_eq!(
-        f.last_write(),
-        with_subseconds_from(DateTime::UNIX_EPOCH, previous_write)
-    );
+    assert_eq!(f.last_write(), DateTime::UNIX_EPOCH);
 }
 
 #[test]
 fn should_not_change_without_air_date_or_when_disabled() {
     let mut f = date_setup();
     assert!(!f.change(FileDateType::None));
-    f.episodes[0].air_date_utc = None;
+    f.series.air_time = None;
     assert!(!f.change(FileDateType::LocalAirDate));
+    f.series.air_time = Some("21:00".into());
+    f.episodes[0].air_date = None;
+    assert!(!f.change(FileDateType::LocalAirDate));
+    f.episodes[0].air_date_utc = None;
+    assert!(!f.change(FileDateType::UtcAirDate));
     assert_eq!(f.disk.count_prefix("file_set_last_write_time"), 0);
 }
 
+/// Upstream v4 `UtcAirDate`: the UTC instant, plus the old mtime's
+/// milliseconds.
 #[test]
-fn utc_air_date_treats_utc_wall_clock_as_local() {
+fn utc_air_date_is_the_utc_instant_keeping_milliseconds() {
     let f = date_setup();
     assert!(f.change(FileDateType::UtcAirDate));
 
     let air = f.episodes[0].air_date_utc.unwrap();
-    let expected_local = chrono::Local
-        .from_local_datetime(&air.naive_utc())
-        .earliest()
+    assert_eq!(f.last_write().timestamp(), air.timestamp());
+    assert_eq!(f.last_write().timestamp_subsec_millis(), 512);
+    assert_eq!(f.last_write().timestamp_subsec_nanos(), 512_000_000);
+}
+
+#[test]
+fn local_air_date_reads_the_air_time_formats() {
+    use sonarr_core::media_files::file_date::local_air_date;
+    let expected = chrono::NaiveDate::from_ymd_opt(2008, 2, 10)
         .unwrap()
-        .with_timezone(&Utc);
-    assert_eq!(f.last_write().timestamp(), expected_local.timestamp());
+        .and_hms_opt(21, 0, 0);
+    assert_eq!(local_air_date(Some("2008-02-10"), Some("21:00")), expected);
+    assert_eq!(
+        local_air_date(Some("2008-02-10"), Some("9:00 PM")),
+        expected
+    );
+    assert_eq!(local_air_date(Some("2008-02-10"), Some("")), None);
+    assert_eq!(local_air_date(None, Some("21:00")), None);
 }
 
 #[test]
@@ -153,15 +181,17 @@ fn changes_date_on_real_file() {
     let disk = LocalDiskProvider::new();
     let series = Series {
         path: root.clone(),
+        air_time: Some("21:00".into()),
         ..Series::default()
     };
     let file = EpisodeFile {
         relative_path: "Season 1/e.mkv".to_string(),
         ..EpisodeFile::default()
     };
-    let air = Utc.with_ymd_and_hms(2010, 3, 4, 21, 0, 0).unwrap();
+    let air = local(2010, 3, 4, 21, 0);
     let episodes = vec![Episode {
-        air_date_utc: Some(air),
+        air_date: Some("2010-03-04".into()),
+        air_date_utc: Some(Utc.with_ymd_and_hms(2010, 3, 5, 2, 0, 0).unwrap()),
         ..Episode::default()
     }];
 
@@ -420,8 +450,11 @@ fn moves_episode_file_into_place() {
         season_folder: true,
         date_added: Utc::now(),
         mode: select_transfer_mode(false, false),
-        air_date_utc: Some(air),
-        file_date: FileDateType::LocalAirDate,
+        air_date: AirDate {
+            local: None,
+            utc: Some(air),
+        },
+        file_date: FileDateType::UtcAirDate,
         permissions: &permissions,
     };
 
@@ -486,7 +519,7 @@ fn copies_with_hardlink_fallback() {
             season_folder: false,
             date_added: Utc::now(),
             mode: select_transfer_mode(true, true),
-            air_date_utc: None,
+            air_date: AirDate::default(),
             file_date: FileDateType::None,
             permissions: &permissions,
         },

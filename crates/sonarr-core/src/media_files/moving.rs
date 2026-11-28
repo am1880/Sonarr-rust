@@ -13,7 +13,7 @@ use crate::disk::path_ext::{
 use crate::disk::{DiskError, DiskProvider, FileTransfer, TransferMode};
 
 use super::attributes::{self, PermissionSettings};
-use super::file_date::{change_file_date, FileDateType};
+use super::file_date::{change_file_date, AirDate, FileDateType};
 
 /// Errors from moving an episode file into place.
 #[derive(Debug, thiserror::Error)]
@@ -153,7 +153,7 @@ pub struct EpisodeFileTransfer<'a> {
     pub date_added: DateTime<Utc>,
     pub mode: TransferMode,
     /// Air date of the first episode in the file.
-    pub air_date_utc: Option<DateTime<Utc>>,
+    pub air_date: AirDate,
     /// Configured `FileDate`.
     pub file_date: FileDateType,
     pub permissions: &'a PermissionSettings,
@@ -194,7 +194,7 @@ pub fn transfer_episode_file(
 
     let mode = transfer.transfer_file(source, destination, input.mode, false)?;
 
-    change_file_date(disk, destination, input.air_date_utc, input.file_date);
+    change_file_date(disk, destination, input.air_date, input.file_date);
 
     attributes::set_folder_last_write_time(disk, input.series_path, input.date_added);
     if input.season_folder {

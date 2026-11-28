@@ -75,6 +75,37 @@ async fn failed_login_redirects_back_with_login_failed() {
     }
 }
 
+/// The sign-in page sends the password only; the single account's name
+/// is filled in by the server.
+#[tokio::test]
+async fn login_with_the_password_only_uses_the_single_account() {
+    let t = with_user("").await;
+    for form in ["password=wrong", "username=&password=wrong", "password="] {
+        let r = send(&t.router, login("/login", form)).await;
+        assert_eq!(
+            r.header("location"),
+            Some("/login?returnUrl=&loginFailed=true"),
+            "{form}"
+        );
+        assert!(r.set_cookies().is_empty(), "{form}");
+    }
+    for form in ["password=s3cret", "username=&password=s3cret"] {
+        let r = send(&t.router, login("/login?returnUrl=%2Fseries", form)).await;
+        assert_eq!(r.header("location"), Some("/series"), "{form}");
+        assert_eq!(r.set_cookies().len(), 1, "{form}");
+    }
+    // A wrong username is still refused, as on upstream's page.
+    let r = send(
+        &t.router,
+        login("/login", "username=nobody&password=s3cret"),
+    )
+    .await;
+    assert_eq!(
+        r.header("location"),
+        Some("/login?returnUrl=&loginFailed=true")
+    );
+}
+
 #[tokio::test]
 async fn login_sets_cookie_and_grants_ui_access_until_logout() {
     let t = with_user("").await;

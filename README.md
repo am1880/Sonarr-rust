@@ -1,8 +1,65 @@
+<div align="center">
+
+<img src="screenshots/logo.svg" width="96" alt="">
+
 # Sonarr-rust
 
-A Rust rewrite of the [Sonarr](https://github.com/Sonarr/Sonarr) backend. Sonarr is a TV series PVR for Usenet and BitTorrent: it watches RSS feeds and indexers for new episodes, sends them to a download client, then imports, renames and organises the files.
+**Sonarr, rewritten in Rust.** Same UI, same API, same `/config`. Starts in milliseconds and uses a fraction of the memory.
 
-The goal is a drop-in replacement for an existing Sonarr container: same port, same `/config` volume, same database, same API, and upstream's own v4 web UI. You change the `image:` line and nothing else.
+[![CI](https://github.com/am1880/Sonarr-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/am1880/Sonarr-rust/actions/workflows/ci.yml)
+[![Docker](https://github.com/am1880/Sonarr-rust/actions/workflows/docker.yml/badge.svg)](https://github.com/am1880/Sonarr-rust/actions/workflows/docker.yml)
+[![Image size](https://ghcr-badge.egpl.dev/am1880/sonarr-rust/size)](https://github.com/am1880/Sonarr-rust/pkgs/container/sonarr-rust)
+[![Stars](https://img.shields.io/github/stars/am1880/Sonarr-rust?style=flat)](https://github.com/am1880/Sonarr-rust/stargazers)
+[![Issues](https://img.shields.io/github/issues/am1880/Sonarr-rust)](https://github.com/am1880/Sonarr-rust/issues)
+[![Last commit](https://img.shields.io/github/last-commit/am1880/Sonarr-rust)](https://github.com/am1880/Sonarr-rust/commits/main)
+[![Licence](https://img.shields.io/badge/licence-GPL--3.0-blue)](LICENSE)
+
+Image downloads are counted on the [package page](https://github.com/am1880/Sonarr-rust/pkgs/container/sonarr-rust).
+
+<img src="screenshots/series.png" width="820" alt="The series page">
+
+</div>
+
+## What it is
+
+An unofficial rewrite of the [Sonarr](https://github.com/Sonarr/Sonarr) backend in Rust. Sonarr is a TV series PVR for Usenet and BitTorrent: it watches RSS feeds and indexers for new episodes, sends them to a download client, then imports, renames and organises the files.
+
+It is a drop-in replacement for an existing Sonarr container: same port, same `/config` volume, same database, same API, and Sonarr's own v4 web UI. You change the `image:` line and nothing else.
+
+## Compared with official Sonarr
+
+Measured once against official Sonarr 4.0.20 on the same 4-core machine with the same 10 series. Details and caveats are in [`bench/`](bench/).
+
+| | Sonarr-rust | Sonarr 4.0.20 |
+|---|---|---|
+| Cold start | 49 ms | 3,099 ms |
+| Install size | 31 MB | 232 MB |
+| `GET /series` (p50) | 5.5 ms | 7.8 ms |
+| `GET /wanted/missing` (p50) | 8.3 ms | 20.8 ms |
+
+Memory at idle was about 7 times lower.
+
+## Quick start
+
+```yaml
+services:
+  sonarr:
+    image: ghcr.io/am1880/sonarr-rust:latest
+    container_name: sonarr
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=Etc/UTC
+    volumes:
+      - /path/to/config:/config
+      - /path/to/tv:/tv
+      - /path/to/downloads:/downloads
+    ports:
+      - 8989:8989
+    restart: unless-stopped
+```
+
+Already running Sonarr? Stop it, **copy your `/config` folder**, change only the `image:` line, and start it again. Read [the one-way upgrade](#existing-databases-a-one-way-upgrade) first.
 
 > **Status: tested against real software, not yet run on a real user's library.**
 > The server has been run side by side with official Sonarr 4.0.20: it took over real `linuxserver/sonarr` and `hotio/sonarr` config folders with only the image changed, its API answers were compared request by request, the whole web UI was driven page by page against both, a 281-file library was imported, renamed and upgraded on both with identical results, and it was tried with real download clients (qBittorrent, Transmission, Deluge, SABnzbd, NZBGet, rTorrent, Flood, aria2) and real apps (Prowlarr, Jellyseerr, Bazarr, Recyclarr, Unpackerr). See [What was tested](#what-was-tested). **No one has yet run it on a real, years-old library.** Importing moves and deletes files, so start it on a **copy** of your `/config` first, and keep the pre-upgrade database backup it writes.
@@ -47,10 +104,6 @@ Against real software, in Docker, next to official Sonarr 4.0.20:
 - **Apps**: Prowlarr (with real public indexers), Jellyseerr, Bazarr, Recyclarr, Unpackerr; notifications delivered to ntfy, Gotify, Apprise, an SMTP server, Jellyfin and a webhook receiver.
 
 Not tested against the real thing (mocks only): uTorrent, Vuze, Hadouken, Download Station, Freebox, NZBVortex; AniList, Plex, Trakt and the other account-based import lists; most hosted notification services; the arm64 image at run time; HTTPS to download clients.
-
-## Performance
-
-Measured once against official Sonarr 4.0.20 on the same 4-core machine with the same 10 series: about 35 to 55 times faster to start, about 7 times less memory, and equal or faster on every API request measured. The harness, numbers and caveats are in [`bench/`](bench/).
 
 ## Existing databases: a one-way upgrade
 

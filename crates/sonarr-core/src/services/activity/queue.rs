@@ -35,6 +35,7 @@ use crate::models::{
     ReleaseSourceType, RemoteEpisode, Series, SeriesMatchType,
 };
 use crate::parsing::{validate_for_series_type, NoIndexers, RemoteEpisodeAggregator};
+use crate::services::imports::completed::local_item;
 
 int_enum! {
     /// `QueueStatus`.
@@ -191,8 +192,18 @@ pub fn queue_entries(trackable: &[TrackedDownload]) -> Vec<QueueEntry> {
 
 /// `Handle(TrackedDownloadRefreshedEvent)`: rebuilds the queue and tells
 /// clients (`queue`, `queue/details` sync and the `queue/status` counts).
+///
+/// Upstream clients remap output paths to local paths in `GetItems`, so the
+/// queue shows local paths; here items keep the client's paths, so map them
+/// for the queue.
 pub async fn on_tracked_downloads_refreshed(ctx: &AppContext, trackable: &[TrackedDownload]) {
-    *queue_store(ctx).lock() = queue_entries(trackable);
+    let mut local = Vec::with_capacity(trackable.len());
+    for t in trackable.iter().filter(|t| t.is_trackable) {
+        let mut t = t.clone();
+        t.download_item = local_item(ctx, &t.download_item).await;
+        local.push(t);
+    }
+    *queue_store(ctx).lock() = queue_entries(&local);
     publish_queue_changed(ctx).await;
 }
 
@@ -519,7 +530,10 @@ impl QueueService {
             let client = client_by_id(&self.ctx, t.download_client)
                 .await?
                 .ok_or_else(|| ActivityError::BadRequest(String::new()))?;
-            client.remove_item(&t.download_item, true).await?;
+            // Clients delete data by its local path (upstream items carry
+            // remapped paths).
+            let local = local_item(&self.ctx, &t.download_item).await;
+            client.remove_item(&local, true).await?;
         } else if options.change_category {
             let client = client_by_id(&self.ctx, t.download_client)
                 .await?

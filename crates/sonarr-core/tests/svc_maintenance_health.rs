@@ -448,9 +448,11 @@ async fn download_client_check() {
         HealthCheckResult::Error,
         "#unable-to-communicate-with-download-client",
     );
+    // Upstream fills {errorMessage} with ex.Message (real-client finding:
+    // ours showed "download client unavailable: ..." against qBittorrent).
     assert_eq!(
         c.message,
-        "Unable to communicate with Client2. download client unavailable: connection refused"
+        "Unable to communicate with Client2. connection refused"
     );
 }
 
@@ -646,6 +648,48 @@ async fn remote_path_mapping_check() {
         .set_value("enablecompleteddownloadhandling", "False")
         .await
         .unwrap();
+    assert_ok(&run(&RemotePathMappingCheck, &ctx, &e).await);
+}
+
+/// Real-client finding (NZBGet / Flood in Docker): the check reported the
+/// client's own folder (`/downloads`) as missing although a remote path
+/// mapping maps it to an existing local folder. Upstream clients remap
+/// their output root folders in `GetStatus`.
+#[tokio::test]
+async fn remote_path_mapping_check_maps_the_client_folders() {
+    let (ctx, dir) = context().await;
+    let mut row = sonarr_db::repositories::providers::DownloadClientRow {
+        enable: true,
+        name: "nzbget".into(),
+        implementation: "Nzbget".into(),
+        config_contract: "NzbgetSettings".into(),
+        settings: serde_json::json!({"host": "nas"}),
+        priority: 1,
+        ..Default::default()
+    };
+    let id =
+        sonarr_db::repositories::providers::DownloadClientRepository::new(ctx.main_db().pool())
+            .insert(&mut row)
+            .await
+            .unwrap();
+    sonarr_core::services::settings::RemotePathMappingService::new(&ctx)
+        .add(&sonarr_core::disk::RemotePathMapping {
+            host: "nas".into(),
+            remote_path: "/downloads".into(),
+            local_path: dir.path().display().to_string(),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let e = env_with(FakeClients::default().with(
+        id,
+        "Nzbget",
+        DownloadClientInfo {
+            is_localhost: false,
+            output_root_folders: vec!["/downloads".into()],
+            ..Default::default()
+        },
+    ));
     assert_ok(&run(&RemotePathMappingCheck, &ctx, &e).await);
 }
 

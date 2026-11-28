@@ -486,9 +486,9 @@ impl DownloadClient for Flood {
         match self.proxy.auth_verify(&self.settings).await {
             Ok(()) => Vec::new(),
             Err(e @ DownloadClientError::Auth(_)) => {
-                vec![ValidationFailure::error("Password", e.to_string())]
+                vec![ValidationFailure::error("Password", e.message())]
             }
-            Err(e) => vec![ValidationFailure::error("Host", e.to_string())],
+            Err(e) => vec![ValidationFailure::error("Host", e.message())],
         }
     }
 }
@@ -497,6 +497,19 @@ impl DownloadClient for Flood {
 mod tests {
     use super::*;
     use crate::ReleaseSeriesInfo;
+
+    /// Real-client finding (Flood 4.8): a wrong password showed
+    /// "authentication failed: Failed to authenticate with Flood."; upstream
+    /// shows the exception message alone.
+    #[test]
+    fn test_messages_carry_no_error_kind_prefix() {
+        let e = DownloadClientError::Auth("Failed to authenticate with Flood.".into());
+        assert_eq!(e.message(), "Failed to authenticate with Flood.");
+        assert_eq!(
+            ValidationFailure::aborted(&e).message,
+            "Test was aborted due to an error: Failed to authenticate with Flood."
+        );
+    }
 
     fn torrent(status: &[&str], tags: &[&str]) -> FloodTorrent {
         FloodTorrent {

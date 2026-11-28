@@ -607,7 +607,7 @@ impl DownloadClient for Aria2 {
             Ok(version) => version,
             Err(e) => {
                 tracing::error!("Failed to test Aria2: {e}");
-                return unable(e.to_string());
+                return unable(e.message());
             }
         };
         match Version::parse(&version) {

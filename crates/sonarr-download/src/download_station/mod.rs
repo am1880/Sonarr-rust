@@ -467,7 +467,7 @@ impl Inner {
                         "Host",
                         format!("Unable to connect to {}", self.name()),
                     )
-                    .detail(e.to_string()),
+                    .detail(e.message()),
                 );
             }
         };
@@ -531,13 +531,13 @@ impl Inner {
             Err(e @ DownloadClientError::Auth(_)) => {
                 // The user may lack permission to access Download Station.
                 tracing::error!("{e}");
-                Some(ValidationFailure::error("", e.to_string()))
+                Some(ValidationFailure::error("", e.message()))
             }
             Err(e) => {
                 tracing::error!("Error testing Download Station output path: {e}");
                 Some(ValidationFailure::error(
                     "",
-                    format!("Unknown exception: {e}"),
+                    format!("Unknown exception: {}", e.message()),
                 ))
             }
         }

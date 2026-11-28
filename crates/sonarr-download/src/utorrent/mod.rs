@@ -433,7 +433,7 @@ impl DownloadClient for UTorrent {
                     "Host",
                     format!("Unable to connect to {NAME}"),
                 )
-                .detail(e.to_string())];
+                .detail(e.message())];
             }
         }
 
@@ -443,7 +443,7 @@ impl DownloadClient for UTorrent {
                 tracing::error!("Failed to get torrents: {e}");
                 vec![ValidationFailure::error(
                     "",
-                    format!("Failed to get the list of torrents: {e}"),
+                    format!("Failed to get the list of torrents: {}", e.message()),
                 )]
             }
         }

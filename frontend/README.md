@@ -1,6 +1,6 @@
 # Frontend (upstream Sonarr v4 web UI)
 
-This directory holds the unmodified web UI source of upstream
+This directory holds the web UI source of upstream
 [Sonarr](https://github.com/Sonarr/Sonarr), taken from the stable v4 branch
 (`main`) at commit
 **`bc54afbdd0e38bdb0fca4785fcf7d7a6af77bf9a`** (2026-10-12, API v3,
@@ -24,7 +24,10 @@ frontend/
   node_modules/                                     <- (git-ignored)
 ```
 
-No upstream file has been modified.
+Two upstream files are modified, and nothing else:
+
+- `frontend/src/login.html`: a redesigned sign-in page (same form fields).
+- `frontend/src/System/Status/MoreInfo/MoreInfo.tsx`: the *More Info* links on System → Status point at this project instead of upstream's support channels.
 
 ## Building
 

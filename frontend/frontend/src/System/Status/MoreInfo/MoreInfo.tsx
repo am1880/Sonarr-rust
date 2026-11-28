@@ -11,10 +11,21 @@ function MoreInfo() {
     <FieldSet legend={translate('MoreInfo')}>
       <DescriptionList>
         <DescriptionListItemTitle>
-          {translate('HomePage')}
+          {translate('Source')}
         </DescriptionListItemTitle>
         <DescriptionListItemDescription>
-          <Link to="https://sonarr.tv/">sonarr.tv</Link>
+          <Link to="https://github.com/am1880/Sonarr-rust">
+            github.com/am1880/Sonarr-rust
+          </Link>
+        </DescriptionListItemDescription>
+
+        <DescriptionListItemTitle>
+          {translate('FeatureRequests')}
+        </DescriptionListItemTitle>
+        <DescriptionListItemDescription>
+          <Link to="https://github.com/am1880/Sonarr-rust/issues">
+            github.com/am1880/Sonarr-rust/issues
+          </Link>
         </DescriptionListItemDescription>
 
         <DescriptionListItemTitle>{translate('Wiki')}</DescriptionListItemTitle>
@@ -24,65 +35,15 @@ function MoreInfo() {
           </Link>
         </DescriptionListItemDescription>
 
-        <DescriptionListItemTitle>
-          {translate('Forums')}
-        </DescriptionListItemTitle>
-        <DescriptionListItemDescription>
-          <Link to="https://forums.sonarr.tv/">forums.sonarr.tv</Link>
-        </DescriptionListItemDescription>
-
-        <DescriptionListItemTitle>
-          {translate('Twitter')}
-        </DescriptionListItemTitle>
-        <DescriptionListItemDescription>
-          <Link to="https://twitter.com/sonarrtv">@sonarrtv</Link>
-        </DescriptionListItemDescription>
-
-        <DescriptionListItemTitle>
-          {translate('Discord')}
-        </DescriptionListItemTitle>
-        <DescriptionListItemDescription>
-          <Link to="https://discord.sonarr.tv/">discord.sonarr.tv</Link>
-        </DescriptionListItemDescription>
-
-        <DescriptionListItemTitle>{translate('IRC')}</DescriptionListItemTitle>
-        <DescriptionListItemDescription>
-          <Link to="irc://irc.libera.chat/#sonarr">
-            {translate('IRCLinkText')}
-          </Link>
-        </DescriptionListItemDescription>
-        <DescriptionListItemDescription>
-          <Link to="https://web.libera.chat/?channels=#sonarr">
-            {translate('LiberaWebchat')}
-          </Link>
-        </DescriptionListItemDescription>
-
-        <DescriptionListItemTitle>
-          {translate('Donations')}
-        </DescriptionListItemTitle>
-        <DescriptionListItemDescription>
-          <Link to="https://sonarr.tv/donate">sonarr.tv/donate</Link>
-        </DescriptionListItemDescription>
-
-        <DescriptionListItemTitle>
-          {translate('Source')}
-        </DescriptionListItemTitle>
+        <DescriptionListItemTitle>Based on</DescriptionListItemTitle>
         <DescriptionListItemDescription>
           <Link to="https://github.com/Sonarr/Sonarr/">
             github.com/Sonarr/Sonarr
           </Link>
         </DescriptionListItemDescription>
-
-        <DescriptionListItemTitle>
-          {translate('FeatureRequests')}
-        </DescriptionListItemTitle>
         <DescriptionListItemDescription>
-          <Link to="https://forums.sonarr.tv/">forums.sonarr.tv</Link>
-        </DescriptionListItemDescription>
-        <DescriptionListItemDescription>
-          <Link to="https://github.com/Sonarr/Sonarr/issues">
-            github.com/Sonarr/Sonarr/issues
-          </Link>
+          Unofficial Rust rewrite, not affiliated with the Sonarr team. Please
+          do not report its problems to them.
         </DescriptionListItemDescription>
       </DescriptionList>
     </FieldSet>

@@ -14,7 +14,7 @@ The goal is a drop-in replacement for an existing Sonarr container: same port, s
 | Startup | `config.xml` (port, URL base, API key, authentication), `SONARR__SECTION__KEY` overrides, upstream's command-line arguments and exit codes, single-instance check, graceful shutdown on SIGTERM |
 | HTTPS | `EnableSsl` serves HTTPS on `SslPort` next to HTTP, with a PKCS#12 (`.pfx`) or PEM certificate |
 | Existing data | Opens upstream's `sonarr.db` and `logs.db`; v4 databases are upgraded to schema 241 after a backup copy (see below). The API key and existing logins stay the same |
-| Web UI | Upstream's unmodified v4 frontend (built from [`frontend/`](frontend/)), Forms / Basic / external authentication, live updates over SignalR |
+| Web UI | Upstream's v4 frontend (built from [`frontend/`](frontend/); only the sign-in page and the *More Info* links are changed), Forms / Basic / external authentication, live updates over SignalR |
 | API v3 | Series, episodes, episode files, calendar, wanted, root folders, all settings pages, indexers, download clients, notifications, import lists, metadata, commands and scheduled tasks, history, blocklist, queue, releases (interactive search and grab), manual import, rename preview, logs, disk space, file system browser, health, backups, system status, shutdown and restart |
 | Library | Adding a series fetches its episodes and images from SkyHook; refresh, disk scan, rename and move |
 | Releases | RSS sync; episode, season, series, missing and cutoff-unmet searches; interactive search; delay profiles and pending releases; grabbing through the indexer to the download client |
@@ -105,7 +105,7 @@ crates/
   sonarr-download/   download client integrations
   sonarr-metadata/   series metadata source (SkyHook)
   sonarr-notify/     notifications
-frontend/            upstream's v4 web UI (unmodified)
+frontend/            upstream's v4 web UI
 migrations/          schema baselines and forward migrations
 docker/              container entrypoint and healthcheck
 ```

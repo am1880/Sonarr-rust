@@ -8,7 +8,7 @@ A **Rust rewrite of [Sonarr](https://github.com/Sonarr/Sonarr)**, the TV series 
 
 - Upstream is C#/.NET (backend) with a React/TypeScript frontend. This repo reimplements the **backend in Rust**.
 - Upstream is the **behavioural reference**. When something is unspecified, read how upstream does it (`src/NzbDrone.Core`, `src/Sonarr.Api.V3`) and match it, rather than inventing behaviour.
-- The reference for **behaviour** is upstream's stable **v4** (`main` branch, 4.0.x, API v3), because the bundled UI is upstream's unmodified v4 frontend (`frontend/`). Upstream's `develop` branch (v5, `/api/v5`) is only the source of the database schema (see below). Do not port v5-only behaviour.
+- The reference for **behaviour** is upstream's stable **v4** (`main` branch, 4.0.x, API v3), because the bundled UI is upstream's v4 frontend (`frontend/`). Upstream's `develop` branch (v5, `/api/v5`) is only the source of the database schema (see below). Do not port v5-only behaviour.
 - Port behaviour, not structure: write idiomatic Rust, do not transliterate C# class hierarchies, DI containers or interface-per-class patterns.
 - Licence: upstream is **GPL-3.0**, and this is a derivative work, so this repo is GPL-3.0 too. Keep the `LICENSE` file and do not add dependencies with GPL-incompatible licences.
 
@@ -80,7 +80,7 @@ Dependency direction: `sonarr` → `sonarr-api` → `sonarr-core` → leaf crate
 - **Providers** (indexers, download clients, notifications, import lists, metadata consumers) are registries keyed by upstream's `Implementation` name, with `settings_schema` producing what `/schema` returns. Stored `Settings` JSON is upstream's. A row whose implementation is unknown is hidden from the API and never rewritten or deleted.
 - **The pipeline**: RSS sync / search (`services::releases`, decisions in `decision/`) → grab through the indexer to the download client → tracked downloads and queue (`services::activity`) → completed-download import (`services::imports`, `media_files/`) → extras and metadata (`services::extras`) → notifications (`services::maintenance::notifications`).
 - **Start-up** is in `crates/sonarr/src/app.rs`: `prepare()` builds the context and API state, `seed_and_recover()` runs each area's `on_startup`, then the command runtime starts. Config comes from `config.xml` plus `SONARR__SECTION__KEY` overrides; HTTPS is rustls; a PID file enforces one instance per data folder.
-- `frontend/` is upstream's v4 UI, **unmodified**: fix the backend, never the UI. The server always tells the UI analytics are off, so it never reports errors to upstream's Sentry.
+- `frontend/` is upstream's v4 UI. Only two files differ from upstream (the sign-in page and the *More Info* links, listed in `frontend/README.md`); when the UI misbehaves, fix the backend, not the UI. The server always tells the UI analytics are off, so it never reports errors to upstream's Sentry.
 
 ### Comparing with real upstream
 

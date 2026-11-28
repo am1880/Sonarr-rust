@@ -60,117 +60,153 @@
     <title>Login - Sonarr</title>
 
     <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
       body {
+        margin: 0;
+        height: 100%;
+      }
+
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px 16px;
+        min-height: 100vh;
         background-color: var(--pageBackground);
         color: var(--textColor);
         font-family: 'Roboto', 'open sans', 'Helvetica Neue', Helvetica, Arial,
           sans-serif;
-      }
-
-      .center {
-        display: flex;
-        justify-content: center;
+        -webkit-font-smoothing: antialiased;
       }
 
       .content {
-        flex: 0 0 325px;
+        width: 100%;
+        max-width: 380px;
+      }
+
+      .brand {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        margin-bottom: 28px;
       }
 
       .logo {
-        width: 32px;
-        height: 32px;
+        width: 64px;
+        height: 64px;
       }
 
-      .panel {
-        margin-top: 50px;
-        border-radius: 4px;
-      }
-
-      .panel-header {
-        display: flex;
-        justify-content: center;
-        padding: 10px;
-        border-top-left-radius: 4px;
-        border-top-right-radius: 4px;
-        background-color: var(--themeDarkColor);
-      }
-
-      .panel-body {
-        padding: 20px;
-        border-bottom-right-radius: 4px;
-        border-bottom-left-radius: 4px;
-        background-color: var(--panelBackground);
+      .brand-name {
+        margin: 14px 0 0;
+        color: var(--headingColor);
+        font-weight: 500;
+        font-size: 26px;
+        letter-spacing: 0.01em;
       }
 
       .sign-in {
-        padding: 10px 0;
-        text-align: center;
+        margin: 6px 0 0;
+        color: var(--mutedColor);
+        font-size: 14px;
+      }
+
+      .panel {
+        padding: 28px 28px 24px;
+        border: 1px solid var(--panelBorder);
+        border-radius: 12px;
+        background-color: var(--panelBackground);
+        box-shadow: 0 12px 40px var(--panelShadow);
       }
 
       .form-group {
-        margin: 20px 0;
+        margin-bottom: 18px;
+      }
+
+      .form-label {
+        display: block;
+        margin-bottom: 6px;
+        color: var(--labelColor);
+        font-weight: 500;
+        font-size: 13px;
+      }
+
+      .input-wrap {
+        position: relative;
       }
 
       .form-input {
-        box-sizing: border-box;
-        padding: 6px 16px;
+        padding: 0 14px;
         width: 100%;
-        height: 35px;
-        background-color: var(--inputBackgroundColor);
+        height: 44px;
         border: 1px solid var(--inputBorderColor);
-        border-radius: 4px;
-        box-shadow: inset 0 1px 1px var(--inputBoxShadowColor);
-        color: var(--textColor);
+        border-radius: 8px;
+        background-color: var(--inputBackgroundColor);
+        color: var(--headingColor);
+        font-size: 16px;
+        font-family: inherit;
+        transition: border-color 0.15s, box-shadow 0.15s;
+      }
+
+      .form-input.has-toggle {
+        padding-right: 64px;
       }
 
       .form-input:focus {
         outline: 0;
         border-color: var(--inputFocusBorderColor);
-        box-shadow: inset 0 1px 1px var(--inputBoxShadowColor),
-          0 0 8px var(--inputFocusBoxShadowColor);
+        box-shadow: 0 0 0 3px var(--inputFocusBoxShadowColor);
       }
 
-      .button {
-        overflow: hidden;
-        margin-top: 20px;
-        padding: 10px 0;
-        width: 100%;
-        border: 1px solid;
-        border-color: var(--primaryBorderColor);
-        border-radius: 4px;
-        background-color: var(--primaryBackgroundColor);
-        color: var(--white);
-        vertical-align: middle;
-        text-align: center;
-        white-space: nowrap;
-        line-height: normal;
+      .toggle-password {
+        position: absolute;
+        top: 0;
+        right: 0;
+        padding: 0 14px;
+        height: 44px;
+        border: 0;
+        background: none;
+        color: var(--mutedColor);
+        font-size: 13px;
+        font-family: inherit;
+        cursor: pointer;
       }
 
-      .button:hover {
-        border-color: var(--primaryHoverBorderColor);
-        background-color: var(--primaryHoverBackgroundColor);
-        color: var(--white);
-        text-decoration: none;
-      }
-
-      .copy {
-        margin-top: 15px;
-        text-align: center;
-        font-size: 14px;
+      .toggle-password:hover,
+      .toggle-password:focus-visible {
+        color: var(--headingColor);
+        outline: 0;
       }
 
       .remember-me-container {
         display: flex;
+        align-items: center;
         justify-content: space-between;
-        line-height: 25px;
-      }
-
-      .remember-me {
+        gap: 12px;
         font-size: 14px;
       }
 
-      .forgot-password {
-        margin-left: auto;
+      .remember-me {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+      }
+
+      .remember-me input {
+        margin: 0;
+        width: 16px;
+        height: 16px;
+        accent-color: var(--primaryBackgroundColor);
+      }
+
+      .forgot-password,
+      .forgot-password:visited {
         color: var(--forgotPasswordColor);
         text-decoration: none;
         font-size: 13px;
@@ -178,162 +214,207 @@
 
       .forgot-password:focus,
       .forgot-password:hover {
-        color: var(--forgotPasswordAltColor);
+        color: var(--headingColor);
         text-decoration: underline;
       }
 
-      .forgot-password:visited {
-        color: var(--forgotPasswordAltColor);
+      .button {
+        margin-top: 22px;
+        width: 100%;
+        height: 44px;
+        border: 0;
+        border-radius: 8px;
+        background-color: var(--primaryBackgroundColor);
+        color: var(--white);
+        font-weight: 500;
+        font-size: 15px;
+        font-family: inherit;
+        cursor: pointer;
+        transition: background-color 0.15s, box-shadow 0.15s;
+      }
+
+      .button:hover {
+        background-color: var(--primaryHoverBackgroundColor);
+      }
+
+      .button:focus-visible {
+        outline: 0;
+        box-shadow: 0 0 0 3px var(--inputFocusBoxShadowColor);
       }
 
       .login-failed {
-        margin-top: 20px;
+        margin-bottom: 18px;
+        padding: 10px 12px;
+        border: 1px solid var(--failedBorder);
+        border-radius: 8px;
+        background-color: var(--failedBackground);
         color: var(--failedColor);
         font-size: 14px;
+      }
+
+      .copy {
+        margin-top: 20px;
+        color: var(--mutedColor);
+        text-align: center;
+        font-size: 12px;
       }
 
       .hidden {
         display: none;
       }
 
-      @media only screen and (min-device-width: 375px) and (max-device-width: 812px) {
-        .form-input {
-          font-size: 16px;
+      @media (max-width: 420px) {
+        .panel {
+          padding: 22px 18px 20px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .form-input,
+        .button {
+          transition: none;
         }
       }
     </style>
   </head>
 
   <body>
-    <div class="center">
-      <div class="content">
-        <div class="panel">
-          <div class="panel-header">
-            <img src="/Content/Images/logo.svg" alt="Image" class="logo" />
-          </div>
-
-          <div class="panel-body">
-            <div class="sign-in">SIGN IN TO CONTINUE</div>
-
-            <form
-              role="form"
-              data-parsley-validate=""
-              novalidate=""
-              class="mb-lg"
-              method="POST"
-            >
-              <div class="form-group">
-                <input
-                  type="email"
-                  name="username"
-                  class="form-input"
-                  placeholder="Username"
-                  autocomplete="off"
-                  pattern=".{1,}"
-                  required
-                  title="User name is required"
-                  autofocus="true"
-                  autocapitalize="false"
-                />
-              </div>
-
-              <div class="form-group">
-                <input
-                  type="password"
-                  name="password"
-                  class="form-input"
-                  placeholder="Password"
-                  required
-                />
-              </div>
-
-              <div class="remember-me-container">
-                <span class="remember-me">
-                  <input
-                    type="checkbox"
-                    name="rememberMe"
-                    id="rememberMe"
-                    checked="checked"
-                  />
-                  <label for="rememberMe">Remember Me</label>
-                </span>
-
-                <a
-                  href="https://wiki.servarr.com/sonarr/faq#help-i-have-locked-myself-out"
-                  class="forgot-password"
-                  >Forgot your password?</a
-                >
-              </div>
-              <button type="submit" class="button">Login</button>
-
-              <div id="login-failed" class="login-failed hidden">
-                Incorrect Username or Password
-              </div>
-            </form>
-          </div>
-        </div>
-
-        <div id="copy" class="copy hidden">
-          <span>&copy;</span>
-          <span id="year"></span>
-          <span>-</span>
-          <span>Sonarr</span>
-        </div>
+    <main class="content">
+      <div class="brand">
+        <img src="/Content/Images/logo.svg" alt="" class="logo" />
+        <h1 class="brand-name">Sonarr</h1>
+        <p class="sign-in">Sign in to continue</p>
       </div>
-    </div>
+
+      <div class="panel">
+        <form role="form" novalidate="" method="POST">
+          <div id="login-failed" class="login-failed hidden" role="alert">
+            Incorrect username or password
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="username">Username</label>
+            <input
+              type="text"
+              name="username"
+              id="username"
+              class="form-input"
+              autocomplete="username"
+              autocapitalize="none"
+              autocorrect="off"
+              spellcheck="false"
+              required
+              autofocus
+            />
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="password">Password</label>
+            <div class="input-wrap">
+              <input
+                type="password"
+                name="password"
+                id="password"
+                class="form-input has-toggle"
+                autocomplete="current-password"
+                required
+              />
+              <button
+                type="button"
+                id="toggle-password"
+                class="toggle-password"
+                aria-pressed="false"
+              >
+                Show
+              </button>
+            </div>
+          </div>
+
+          <div class="remember-me-container">
+            <label class="remember-me" for="rememberMe">
+              <input
+                type="checkbox"
+                name="rememberMe"
+                id="rememberMe"
+                checked="checked"
+              />
+              Remember me
+            </label>
+
+            <a
+              href="https://wiki.servarr.com/sonarr/faq#help-i-have-locked-myself-out"
+              class="forgot-password"
+              >Forgot your password?</a
+            >
+          </div>
+
+          <button type="submit" class="button">Sign in</button>
+        </form>
+      </div>
+
+      <div class="copy">Sonarr-rust &middot; unofficial Rust rewrite of Sonarr</div>
+    </main>
   </body>
 
   <script type="text/javascript">
-    var yearSpan = document.getElementById('year');
-    yearSpan.innerHTML = '2010-' + new Date().getFullYear();
-
-    var copyDiv = document.getElementById('copy');
-    copyDiv.classList.remove('hidden');
-
     if (window.location.search.indexOf('loginFailed=true') > -1) {
-      var loginFailedDiv = document.getElementById('login-failed');
-
-      loginFailedDiv.classList.remove('hidden');
+      document.getElementById('login-failed').classList.remove('hidden');
+      document.getElementById('password').focus();
     }
+
+    var passwordInput = document.getElementById('password');
+    var toggle = document.getElementById('toggle-password');
+
+    toggle.addEventListener('click', function () {
+      var show = passwordInput.type === 'password';
+
+      passwordInput.type = show ? 'text' : 'password';
+      toggle.textContent = show ? 'Hide' : 'Show';
+      toggle.setAttribute('aria-pressed', show ? 'true' : 'false');
+    });
 
     var light = {
       white: '#fff',
-      pageBackground: '#f5f7fa',
+      pageBackground: '#f3f5f8',
       textColor: '#515253',
-      themeDarkColor: '#3a3f51',
+      headingColor: '#1f2328',
+      mutedColor: '#6b7680',
+      labelColor: '#3c444c',
       panelBackground: '#fff',
+      panelBorder: '#e3e8ee',
+      panelShadow: 'rgba(31, 35, 40, 0.08)',
       inputBackgroundColor: '#fff',
-      inputBorderColor: '#dde6e9',
-      inputBoxShadowColor: 'rgba(0, 0, 0, 0.075)',
-      inputFocusBorderColor: '#66afe9',
-      inputFocusBoxShadowColor: 'rgba(102, 175, 233, 0.6)',
-      primaryBackgroundColor: '#5d9cec',
-      primaryBorderColor: '#5899eb',
-      primaryHoverBackgroundColor: '#4b91ea',
-      primaryHoverBorderColor: '#3483e7',
-      failedColor: '#f05050',
-      forgotPasswordColor: '#909fa7',
-      forgotPasswordAltColor: '#748690',
+      inputBorderColor: '#cfd7df',
+      inputFocusBorderColor: '#2f9fd0',
+      inputFocusBoxShadowColor: 'rgba(53, 197, 244, 0.3)',
+      primaryBackgroundColor: '#1b86c4',
+      primaryHoverBackgroundColor: '#1674ab',
+      failedColor: '#b3261e',
+      failedBackground: '#fdecea',
+      failedBorder: '#f5c2bd',
+      forgotPasswordColor: '#6b7680',
     };
 
     var dark = {
       white: '#fff',
-      pageBackground: '#202020',
+      pageBackground: '#17181a',
       textColor: '#ccc',
-      themeDarkColor: '#494949',
-      panelBackground: '#111',
-      inputBackgroundColor: '#333',
-      inputBorderColor: '#dde6e9',
-      inputBoxShadowColor: 'rgba(0, 0, 0, 0.075)',
-      inputFocusBorderColor: '#66afe9',
-      inputFocusBoxShadowColor: 'rgba(102, 175, 233, 0.6)',
-      primaryBackgroundColor: '#5d9cec',
-      primaryBorderColor: '#5899eb',
-      primaryHoverBackgroundColor: '#4b91ea',
-      primaryHoverBorderColor: '#3483e7',
-      failedColor: '#f05050',
-      forgotPasswordColor: '#737d83',
-      forgotPasswordAltColor: '#546067',
+      headingColor: '#f1f3f5',
+      mutedColor: '#8b949e',
+      labelColor: '#c2c9d0',
+      panelBackground: '#212326',
+      panelBorder: '#30343a',
+      panelShadow: 'rgba(0, 0, 0, 0.45)',
+      inputBackgroundColor: '#17181a',
+      inputBorderColor: '#3a3f46',
+      inputFocusBorderColor: '#35c5f4',
+      inputFocusBoxShadowColor: 'rgba(53, 197, 244, 0.28)',
+      primaryBackgroundColor: '#1b86c4',
+      primaryHoverBackgroundColor: '#2196d9',
+      failedColor: '#ffb4ab',
+      failedBackground: 'rgba(240, 80, 80, 0.12)',
+      failedBorder: 'rgba(240, 80, 80, 0.4)',
+      forgotPasswordColor: '#8b949e',
     };
 
     var theme = '_THEME_';

@@ -367,7 +367,7 @@ async fn apply_pending_restore(app_data: &std::path::Path) {
 
 /// Handlers for the commands whose work exists so far; every other command
 /// fails with a "not implemented yet" message the UI shows.
-fn command_handlers() -> sonarr_core::services::commands::HandlerRegistry {
+fn command_handlers(prepared: &Prepared) -> sonarr_core::services::commands::HandlerRegistry {
     use sonarr_core::services::activity;
     use sonarr_core::services::commands::{CommandError, HandlerRegistry};
 
@@ -400,6 +400,17 @@ fn command_handlers() -> sonarr_core::services::commands::HandlerRegistry {
             .await
             .map_err(failed)
     });
+    if let Some(store) = prepared.frontend.host_config().cloned() {
+        let state = prepared.state.clone();
+        registry.register_fn("ResetApiKey", move |_, _| {
+            let (state, store) = (state.clone(), store.clone());
+            async move {
+                sonarr_api::controllers::maintenance::reset_api_key(&state, store.as_ref())
+                    .await
+                    .map_err(failed)
+            }
+        });
+    }
     sonarr_core::services::library::register_handlers(&mut registry);
     sonarr_core::services::releases::register_handlers(&mut registry);
     sonarr_core::services::imports::register_handlers(&mut registry);
@@ -565,7 +576,7 @@ pub async fn run(
     }
     let commands = sonarr_core::services::commands::CommandRuntime::start(
         &prepared.core,
-        command_handlers(),
+        command_handlers(&prepared),
         std::future::pending::<()>(),
     );
     tracing::info!(target: LIFETIME, "Application started. Press Ctrl+C to shut down.");

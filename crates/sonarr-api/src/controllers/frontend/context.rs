@@ -34,6 +34,14 @@ pub trait HostConfigStore: Send + Sync {
     /// case-insensitively; `ApiKey` and unknown names ignored) and returns
     /// the HTTP configuration to apply from now on.
     async fn save(&self, values: BTreeMap<String, String>) -> Result<ApiConfig, ApiError>;
+
+    /// `ResetApiKeyCommand`: stores a newly generated API key and returns
+    /// the HTTP configuration to apply from now on.
+    async fn reset_api_key(&self) -> Result<ApiConfig, ApiError> {
+        Err(ApiError::Internal(
+            "this configuration store cannot reset the API key".into(),
+        ))
+    }
 }
 
 /// Forms-authentication sessions: the `{instanceName}Auth` cookie.

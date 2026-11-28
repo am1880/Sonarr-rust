@@ -66,10 +66,12 @@ crates/
   sonarr-metadata/    # series metadata source (SkyHook / TVDB)
   sonarr-notify/      # notifications / connections
 migrations/
-frontend/             # upstream UI, if and when it is brought in
+frontend/             # upstream's v4 web UI (two files changed, see frontend/README.md)
+tools/apidiff/        # scripts that diff this server's API against real Sonarr
+bench/                # start-up / memory / latency benchmark against real Sonarr
 ```
 
-Dependency direction: `sonarr` → `sonarr-api` → `sonarr-core` → leaf crates. `sonarr-parser` depends on nothing in the workspace. API resource types stay in `sonarr-api`; never serialise domain or database types directly to the wire.
+Dependency direction: `sonarr` → `sonarr-api` → `sonarr-core` → leaf crates. `sonarr-parser` depends on nothing in the workspace (one known exception: `sonarr-db` uses it for a ported upstream migration). API resource types stay in `sonarr-api`; never serialise domain or database types directly to the wire.
 
 ## Architecture
 
@@ -79,6 +81,8 @@ Dependency direction: `sonarr` → `sonarr-api` → `sonarr-core` → leaf crate
 - **Events**: services publish `ResourceEvent { name, action, resource }` on `ctx.events()`; the SignalR hub at `/signalr/messages` forwards them to the UI (only the resource names upstream sends). Work that must happen as part of an operation (renaming extras, notifications, metadata files) is called directly from the service, not hung off the event bus: a lagging receiver must never lose it.
 - **Providers** (indexers, download clients, notifications, import lists, metadata consumers) are registries keyed by upstream's `Implementation` name, with `settings_schema` producing what `/schema` returns. Stored `Settings` JSON is upstream's. A row whose implementation is unknown is hidden from the API and never rewritten or deleted.
 - **The pipeline**: RSS sync / search (`services::releases`, decisions in `decision/`) → grab through the indexer to the download client → tracked downloads and queue (`services::activity`) → completed-download import (`services::imports`, `media_files/`) → extras and metadata (`services::extras`) → notifications (`services::maintenance::notifications`).
+- **Authentication** follows `AuthenticationMethod` in `config.xml` as upstream v4 does: `Forms` serves the sign-in page (`frontend/frontend/src/login.html`), `Basic` makes the browser show its own login box, `External` trusts a reverse proxy, and the API always needs the key. There is one account, and sign-in needs both its username and password.
+- **Shutdown** stops the command runtime, then checkpoints and closes the databases, so the `.db` files alone hold everything; SIGTERM handlers are installed before start-up, not at first poll.
 - **Start-up** is in `crates/sonarr/src/app.rs`: `prepare()` builds the context and API state, `seed_and_recover()` runs each area's `on_startup`, then the command runtime starts. Config comes from `config.xml` plus `SONARR__SECTION__KEY` overrides; HTTPS is rustls; a PID file enforces one instance per data folder.
 - `frontend/` is upstream's v4 UI. Only two files differ from upstream (the sign-in page and the *More Info* links, listed in `frontend/README.md`); when the UI misbehaves, fix the backend, not the UI. The server always tells the UI analytics are off, so it never reports errors to upstream's Sentry.
 
@@ -102,6 +106,7 @@ Before every commit: `cargo fmt --all`, `cargo clippy ... -D warnings`, and `car
 - The web UI is built separately: `cd frontend && yarn install --frozen-lockfile && yarn build --env production`. Run the server against it with `SONARR_UI_FOLDER=$PWD/frontend/_output/UI cargo run -p sonarr -- -nobrowser -data=./data` (the API key is then in `./data/config.xml`; `SONARR__AUTH__METHOD=External` skips the login).
 - Integration tests are per crate under `crates/<crate>/tests/` (`cargo test -p sonarr-api --test api_settings <name>`). `crates/sonarr/tests/startup.rs` starts the real binary.
 - CI (`.github/workflows/ci.yml`) pins the Rust toolchain and runs on every push to `main`. The Docker workflow takes about half an hour, so it does **not** run on a push to `main`: it runs on `v*` tags and when started by hand (`workflow_dispatch` on `main` publishes `:latest`). Build an image only when the user asks for one.
+- `.github/workflows/downloads.yml` runs daily and commits the image's download count into the README between the `downloads:start` / `downloads:end` markers, so `main` can move without anyone pushing: fetch before you push, and keep those markers in place.
 - A full debug build with tests is several GB. Where disk is tight, build with `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0`.
 
 ## Coding rules
@@ -127,7 +132,8 @@ When the user says **"run upp agents"** (or "run up agents"), do the work with s
 
 ## Git
 
-- **Always push to `main`.** Commit work and push it directly to `main` — do not leave it on a feature or session branch, and do not open a pull request unless asked.
+- **Always push to `main`.** Commit work and push it directly to `main` — do not leave it on a feature or session branch, and do not open a pull request unless asked. Do not push session or scratch branches to GitHub at all: the owner deletes them.
 - If the push is rejected because `main` has moved, fetch and merge `origin/main`, then push again. Never force-push `main`.
+- The history of `main` was rewritten once by the owner (to remove an email address). If a local copy has diverged from `origin/main` with identical files, reset to `origin/main`; never merge the old history back in.
 - Commit messages carry **no** `Co-Authored-By` line, no model name and no session link.
-- The repository is `am1880/Sonarr-rust`. The project and image are named Sonarr-rust; the application itself still reports the name "Sonarr" (API clients such as Prowlarr check it), and file names in `/config`, the port and the `SONARR__` variables keep upstream's names.
+- The repository is `am1880/Sonarr-rust`, public, and described as beta in the README. The project and image are named Sonarr-rust; the application itself still reports the name "Sonarr" (API clients such as Prowlarr check it), and file names in `/config`, the port and the `SONARR__` variables keep upstream's names.

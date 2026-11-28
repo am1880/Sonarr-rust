@@ -539,3 +539,22 @@ async fn media_cover_is_served_from_app_data() {
         .unwrap();
     assert_eq!(res.status(), StatusCode::NOT_FOUND);
 }
+
+/// The file browser adds a root folder with a trailing slash; the resource
+/// path is `GetCleanPath()`ed, so the Library Import page links and the
+/// add-series root folder picker show it without one.
+#[tokio::test]
+async fn root_folder_resource_path_has_no_trailing_slash() {
+    let e = env().await;
+    let (status, body) = e
+        .call(
+            Method::POST,
+            "/api/v3/rootfolder",
+            Some(json!({"path": format!("{}/", e.root())})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["path"], e.root());
+    let (_, list) = e.call(Method::GET, "/api/v3/rootfolder", None).await;
+    assert_eq!(list[0]["path"], e.root());
+}

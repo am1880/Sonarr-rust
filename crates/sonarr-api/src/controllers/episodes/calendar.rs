@@ -159,24 +159,21 @@ fn escape_text(text: &str) -> String {
     out
 }
 
-/// Appends a content line, folded at 75 octets as RFC 5545 requires.
+/// Appends a content line folded as Ical.Net 4 (upstream's serialiser)
+/// folds it: every physical line, the continuation's leading space
+/// included, holds at most 74 UTF-16 code units (counted in characters,
+/// not octets, as a real Sonarr 4.0.20 writes its feed).
 fn push_line(out: &mut String, line: &str) {
+    const LIMIT: usize = 74;
     let mut current = 0;
-    let mut first = true;
-    let mut chunk = String::new();
     for c in line.chars() {
-        let limit = if first { 75 } else { 74 };
-        if current + c.len_utf8() > limit {
-            out.push_str(&chunk);
+        if current + c.len_utf16() > LIMIT {
             out.push_str("\r\n ");
-            chunk.clear();
-            current = 0;
-            first = false;
+            current = 1;
         }
-        chunk.push(c);
-        current += c.len_utf8();
+        out.push(c);
+        current += c.len_utf16();
     }
-    out.push_str(&chunk);
     out.push_str("\r\n");
 }
 
@@ -194,10 +191,14 @@ pub fn ical_feed(
 ) -> String {
     let mut out = String::new();
     let name = "Sonarr TV Schedule";
+    // Upstream's header, Ical.Net's default product id included.
     push_line(&mut out, "BEGIN:VCALENDAR");
-    push_line(&mut out, "PRODID:-//sonarr.tv//Sonarr//EN");
-    push_line(&mut out, "VERSION:2.0");
     push_line(&mut out, &format!("NAME:{name}"));
+    push_line(
+        &mut out,
+        "PRODID:-//github.com/ical-org/ical.net//NONSGML ical.net 4.0//EN",
+    );
+    push_line(&mut out, "VERSION:2.0");
     push_line(&mut out, &format!("X-WR-CALNAME:{name}"));
 
     let mut ordered: Vec<&Episode> = episodes
@@ -275,7 +276,15 @@ mod tests {
     fn folds_long_lines_and_escapes() {
         let mut out = String::new();
         push_line(&mut out, &"a".repeat(80));
-        assert_eq!(out, format!("{}\r\n {}\r\n", "a".repeat(75), "a".repeat(5)));
+        assert_eq!(out, format!("{}\r\n {}\r\n", "a".repeat(74), "a".repeat(6)));
+        // Folded by characters, not octets, as in a real Sonarr 4.0.20 feed
+        // (where a line holding a right single quote is 76 octets long).
+        let mut out = String::new();
+        let line = format!("DESCRIPTION:{}\u{2019}{}", "x".repeat(60), "y".repeat(20));
+        push_line(&mut out, &line);
+        let first = out.split("\r\n").next().unwrap();
+        assert_eq!(first.chars().count(), 74);
+        assert_eq!(first.len(), 76);
         assert_eq!(escape_text("a,b;c\\d\ne"), "a\\,b\\;c\\\\d\\ne");
     }
 }

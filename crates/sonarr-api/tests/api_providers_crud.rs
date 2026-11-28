@@ -105,7 +105,7 @@ async fn schema_lists_every_implementation_with_fields() {
             "notification",
             NotificationService::new(&ctx).implementations().len(),
         ),
-        ("metadata", 5),
+        ("metadata", 4),
         ("importlist", 9),
     ] {
         let (status, schema) =
@@ -479,7 +479,7 @@ async fn metadata_definitions_after_startup() {
     let (status, list) = call(&app, Method::GET, "/api/v3/metadata", None).await;
     assert_eq!(status, StatusCode::OK);
     let items = list.as_array().unwrap();
-    assert_eq!(items.len(), 5);
+    assert_eq!(items.len(), 4);
     let kodi = items
         .iter()
         .find(|m| m["implementation"] == "XbmcMetadata")

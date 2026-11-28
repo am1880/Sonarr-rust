@@ -246,8 +246,19 @@ impl Database {
         Ok(version.unwrap_or(0))
     }
 
-    /// Close every connection (checkpointing the WAL).
+    /// Close every connection. The WAL is checkpointed into the database
+    /// file first, so the file alone holds everything even when a
+    /// connection is still finishing on its worker thread at exit and
+    /// SQLite does not get to remove the `-wal` file itself.
     pub async fn close(&self) {
+        if !self.pool.is_closed() {
+            if let Err(e) = sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
+                .execute(&self.pool)
+                .await
+            {
+                tracing::debug!("WAL checkpoint before close failed: {e}");
+            }
+        }
         self.pool.close().await;
     }
 }

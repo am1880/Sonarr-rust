@@ -248,11 +248,12 @@ async fn fresh_start_serves_and_shuts_down_cleanly() {
         output.contains("Sonarr has shut down completely"),
         "{output}"
     );
-    // WAL checkpointed and removed on close.
-    assert!(
-        !data.join("sonarr.db-wal").exists(),
-        "WAL left behind:\n{output}"
-    );
+    // Everything is checkpointed into the database file on close: the WAL
+    // is gone, or (when a connection was still closing at exit) empty.
+    let wal_len = std::fs::metadata(data.join("sonarr.db-wal"))
+        .map(|m| m.len())
+        .unwrap_or(0);
+    assert_eq!(wal_len, 0, "WAL not checkpointed:\n{output}");
 
     // Second start: same API key, still valid.
     let again = Sonarr::start(data, &[], &[]);

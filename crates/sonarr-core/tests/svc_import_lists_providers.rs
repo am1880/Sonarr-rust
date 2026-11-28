@@ -776,10 +776,12 @@ async fn catalogue_and_schema_templates() {
     assert_eq!(
         names,
         vec![
+            "AniListImport",
             "CustomImport",
             "ImdbListImport",
             "MyAnimeListImport",
             "PlexImport",
+            "PlexRssImport",
             "SimklUserImport",
             "SonarrImport",
             "TraktListImport",

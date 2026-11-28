@@ -1,6 +1,6 @@
 //! Extras through their triggers: a disk scan claiming existing extras
-//! (the `on_series_scanned` hook), renames (the `RenameFiles` completion
-//! broadcast), deleting episode files, imports with metadata, downloads
+//! (the `on_series_scanned` hook), renames (`series_renamed`, called by
+//! the rename service), deleting episode files, imports with metadata, downloads
 //! processed, folders created and media covers updated.
 
 mod svc_extras_support;
@@ -239,7 +239,8 @@ async fn rename_moves_extras_with_the_episode_file() {
     // Something is already where the image would go: it is not replaced.
     write(&season.join("New Name - S01E01.jpg"), "user image");
 
-    // What RenameFiles does to the video, then its completion broadcast.
+    // What RenameFiles does to the video, then its `SeriesRenamedEvent`
+    // handler (called by the rename service before the command completes).
     std::fs::rename(
         season.join("Old Name - S01E01.mkv"),
         season.join("New Name - S01E01.mkv"),
@@ -247,16 +248,7 @@ async fn rename_moves_extras_with_the_episode_file() {
     .unwrap();
     file.relative_path = "Season 1/New Name - S01E01.mkv".into();
     EpisodeFileService::new(&f.ctx).update(&file).await.unwrap();
-    f.ctx.events().publish(completed(
-        "RenameFiles",
-        serde_json::json!({ "seriesId": f.series.id.get(), "files": [file.id.get()] }),
-    ));
-
-    let target = season.join("New Name - S01E01.fr.forced.srt");
-    let thumb_target = season.join("New Name - S01E01-thumb.jpg");
-    wait_until(|| exists(&target) && exists(&thumb_target)).await;
-    // Give the listener a moment to finish its last moves.
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    sonarr_core::services::extras::series_renamed(&f.ctx, f.series.id).await;
 
     for name in [
         "New Name - S01E01.1.en.srt",

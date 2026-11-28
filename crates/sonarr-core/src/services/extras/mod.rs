@@ -14,8 +14,9 @@
 //!
 //! - `SeriesScannedEvent` → [`imports::events::on_series_scanned`] hook
 //!   (registered by [`start`]).
-//! - `SeriesRenamedEvent` → completion broadcast of the `RenameFiles` /
-//!   `RenameSeries` commands (listener started by [`start`]).
+//! - `SeriesRenamedEvent` → [`series_renamed`], called by the rename
+//!   service once it has renamed a series' files (before the command
+//!   completes, as upstream's synchronous handler).
 //! - `DownloadsProcessedEvent` → completion broadcast of
 //!   `ProcessMonitoredDownloads`.
 //! - `ImportApprovedEpisodes` calling `ExtraService.ImportEpisode` →
@@ -279,8 +280,6 @@ pub async fn start(ctx: &AppContext) {
 /// A finished command extras reacts to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum FinishedCommand {
-    /// `RenameFiles` / `RenameSeries` (upstream `SeriesRenamedEvent`).
-    Renamed(Vec<SeriesId>),
     /// `ProcessMonitoredDownloads` (upstream `DownloadsProcessedEvent`).
     DownloadsProcessed,
 }
@@ -293,25 +292,7 @@ fn finished_command(event: &ResourceEvent) -> Option<FinishedCommand> {
     if resource.get("status")?.as_str()? != "completed" {
         return None;
     }
-    let body = resource.get("body");
-    let id = |v: &serde_json::Value| {
-        v.as_i64()
-            .and_then(|id| i32::try_from(id).ok())
-            .map(SeriesId::new)
-    };
     match resource.get("name")?.as_str()? {
-        "RenameFiles" => {
-            let series = body.and_then(|b| b.get("seriesId")).and_then(id)?;
-            Some(FinishedCommand::Renamed(vec![series]))
-        }
-        "RenameSeries" => {
-            let ids = body
-                .and_then(|b| b.get("seriesIds"))
-                .and_then(|v| v.as_array())
-                .map(|a| a.iter().filter_map(id).collect())
-                .unwrap_or_default();
-            Some(FinishedCommand::Renamed(ids))
-        }
         "ProcessMonitoredDownloads" => Some(FinishedCommand::DownloadsProcessed),
         _ => None,
     }
@@ -319,11 +300,6 @@ fn finished_command(event: &ResourceEvent) -> Option<FinishedCommand> {
 
 async fn after_command(ctx: &AppContext, done: FinishedCommand) {
     match done {
-        FinishedCommand::Renamed(ids) => {
-            for id in ids {
-                series_renamed(ctx, id).await;
-            }
-        }
         FinishedCommand::DownloadsProcessed => downloads_processed(ctx).await,
     }
 }
@@ -641,8 +617,11 @@ mod tests {
         );
     }
 
+    /// Renames are not taken from the command broadcast (a lagging
+    /// receiver would miss them, and they would run after the command
+    /// completed); the rename service calls [`series_renamed`] itself.
     #[test]
-    fn finished_rename_commands_are_recognised() {
+    fn only_finished_download_processing_is_recognised() {
         let event = |name: &str, status: &str, body: serde_json::Value| ResourceEvent {
             name: "command".into(),
             action: ResourceAction::Updated,
@@ -654,24 +633,13 @@ mod tests {
                 "completed",
                 serde_json::json!({"seriesId": 3})
             )),
-            Some(FinishedCommand::Renamed(vec![SeriesId::new(3)]))
+            None
         );
         assert_eq!(
             finished_command(&event(
-                "RenameSeries",
-                "completed",
-                serde_json::json!({"seriesIds": [1, 2]})
-            )),
-            Some(FinishedCommand::Renamed(vec![
-                SeriesId::new(1),
-                SeriesId::new(2)
-            ]))
-        );
-        assert_eq!(
-            finished_command(&event(
-                "RenameFiles",
+                "ProcessMonitoredDownloads",
                 "started",
-                serde_json::json!({"seriesId": 3})
+                serde_json::json!({})
             )),
             None
         );

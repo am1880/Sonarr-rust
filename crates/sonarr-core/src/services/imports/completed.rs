@@ -693,9 +693,11 @@ pub async fn downloaded_episodes_scan(
         .all(|r| r.result() != ImportResultType::Imported)
     {
         // Allow the command to complete successfully, but report as unsuccessful
+        // `ProgressDebug`: also the command's message.
         tracing::debug!("Failed to import");
-        CommandQueueManager::for_context(&env.ctx)
-            .set_result(command.id, CommandResult::Unsuccessful);
+        let queue = CommandQueueManager::for_context(&env.ctx);
+        queue.set_message(command.id, "Failed to import");
+        queue.set_result(command.id, CommandResult::Unsuccessful);
     }
     Ok(())
 }

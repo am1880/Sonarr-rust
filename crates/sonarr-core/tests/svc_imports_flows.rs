@@ -1085,6 +1085,39 @@ async fn downloaded_episodes_scan_command_imports_a_folder() {
     assert_eq!(err.to_string(), "A path must be provided");
 }
 
+/// Upstream completes a scan that imported nothing as `unsuccessful` with
+/// the progress message "Failed to import" (seen in 4.0.20's /command).
+#[tokio::test]
+async fn downloaded_episodes_scan_that_imports_nothing_says_so() {
+    let f = Fixture::new().await;
+    let file = f.downloads.join("random_download.mkv");
+    write(&file, 100);
+    let body = CommandBody::from_typed(
+        &sonarr_core::services::commands::types::DownloadedEpisodesScan {
+            path: Some(s(&file)),
+            download_client_id: None,
+            import_mode: ImportMode::Move,
+        },
+    )
+    .unwrap();
+    let queue = CommandQueueManager::for_context(&f.ctx);
+    let command = queue
+        .push(body, CommandPriority::Normal, CommandTrigger::Manual)
+        .await
+        .unwrap();
+    let id = command.id;
+    imports::downloaded_episodes_scan(f.ctx.clone(), command)
+        .await
+        .unwrap();
+    let after = queue.find(id).unwrap();
+    assert_eq!(after.message.as_deref(), Some("Failed to import"));
+    assert_eq!(
+        after.result,
+        sonarr_core::services::commands::CommandResult::Unsuccessful
+    );
+    assert!(file.exists());
+}
+
 #[tokio::test]
 async fn rescan_command_scans_every_series() {
     let f = Fixture::new().await;

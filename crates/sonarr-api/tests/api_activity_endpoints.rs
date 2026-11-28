@@ -211,7 +211,11 @@ async fn empty_database_returns_well_formed_pages() {
     ] {
         assert_eq!(h.json(uri).await, json!([]), "{uri}");
     }
-    assert!(h.json("/api/v3/diskspace").await.is_array());
+    let disks = h.json("/api/v3/diskspace").await;
+    // Real Sonarr 4.0.20 writes `"label": ""` for every mount on Linux.
+    for d in disks.as_array().unwrap() {
+        assert!(d["label"].is_string(), "{d}");
+    }
 }
 
 #[tokio::test]

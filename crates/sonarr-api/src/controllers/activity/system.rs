@@ -57,7 +57,9 @@ async fn disk_space(State(state): State<AppState>) -> ApiResult<ApiJson<Vec<Disk
             .map(|d| DiskSpaceResource {
                 id: 0,
                 path: Some(d.path),
-                label: d.label,
+                // .NET's `DriveInfo.VolumeLabel` is "" on Linux; upstream
+                // always writes the key.
+                label: Some(d.label.unwrap_or_default()),
                 free_space: d.free_space,
                 total_space: d.total_space,
             })

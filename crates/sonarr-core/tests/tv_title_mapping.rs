@@ -68,6 +68,9 @@ fn maps_titles_languages_and_translations() {
     ];
 
     let series = map_series(&remote);
+    // A lookup result's `added` is .NET's default(DateTime), as a real
+    // Sonarr 4.0.20 shows it (`0001-01-01T00:00:00Z`), not the Unix epoch.
+    assert_eq!(series.added.to_rfc3339(), "0001-01-01T00:00:00+00:00");
     assert_eq!(series.clean_title, "atoz");
     assert_eq!(series.sort_title, "a to z");
     assert_eq!(

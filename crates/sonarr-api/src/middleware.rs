@@ -135,6 +135,17 @@ pub async fn prepare_request(
         next.run(req).await
     };
 
+    // `SonarrErrorPipeline`: a SQLite constraint failure on a PUT or POST
+    // is a 409 Conflict (e.g. a second quality profile with a taken name).
+    if res
+        .extensions()
+        .get::<crate::error::ConstraintFailure>()
+        .is_some()
+        && (method == Method::PUT || method == Method::POST)
+    {
+        *res.status_mut() = axum::http::StatusCode::CONFLICT;
+    }
+
     let headers = res.headers_mut();
     if ctx.is_api {
         if let Ok(v) = HeaderValue::from_str(&config.version) {

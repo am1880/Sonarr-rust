@@ -267,8 +267,25 @@ impl ApiError {
     }
 }
 
+/// Response extension marking a 500 caused by a SQLite constraint failure;
+/// [`crate::middleware::prepare_request`] turns it into upstream's 409 for
+/// PUT and POST.
+#[derive(Debug, Clone, Copy)]
+pub struct ConstraintFailure;
+
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
+        let constraint = matches!(&self, ApiError::Internal(m) if m.contains("constraint failed"));
+        let mut res = self.into_response_inner();
+        if constraint {
+            res.extensions_mut().insert(ConstraintFailure);
+        }
+        res
+    }
+}
+
+impl ApiError {
+    fn into_response_inner(self) -> Response {
         let status = self.status();
         if status.is_server_error() {
             tracing::error!(error = %self, "request failed");

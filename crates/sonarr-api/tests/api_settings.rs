@@ -256,8 +256,16 @@ async fn quality_profile_sizes_are_not_sent_and_survive_updates() {
     body["name"] = json!("Sized");
     body["items"][1]["allowed"] = json!(true);
     body["cutoff"] = json!(1);
-    let created = app.post("/api/v3/qualityprofile", body).await;
+    let created = app.post("/api/v3/qualityprofile", body.clone()).await;
     assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    // A taken name trips the UNIQUE index: a real Sonarr 4.0.20 answers
+    // 409 Conflict (its error pipeline), we answered 500.
+    let dup = app.post("/api/v3/qualityprofile", body).await;
+    assert_eq!(dup.status, StatusCode::CONFLICT, "{}", dup.body);
+    assert!(dup.body["message"]
+        .as_str()
+        .unwrap()
+        .contains("UNIQUE constraint failed"));
     let new_id = created.body["id"].as_i64().unwrap();
     assert!(stored_sizes(&app, new_id)
         .await

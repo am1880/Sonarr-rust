@@ -456,7 +456,7 @@ impl TransmissionBase {
             Ok(_) => {}
             Err(e) => failures.push(ValidationFailure::error(
                 "",
-                format!("Unknown exception: {e}"),
+                format!("Unknown exception: {}", e.message()),
             )),
         }
 
@@ -464,7 +464,7 @@ impl TransmissionBase {
             tracing::error!("Failed to get torrents: {e}");
             failures.push(ValidationFailure::error(
                 "",
-                format!("Failed to get the list of torrents: {e}"),
+                format!("Failed to get the list of torrents: {}", e.message()),
             ));
         }
         failures
@@ -496,7 +496,7 @@ impl TransmissionBase {
                 tracing::error!("Failed to test: {e}");
                 Some(ValidationFailure::error(
                     "",
-                    format!("Unknown exception: {e}"),
+                    format!("Unknown exception: {}", e.message()),
                 ))
             }
         }

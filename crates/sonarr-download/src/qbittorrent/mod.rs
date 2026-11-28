@@ -193,7 +193,7 @@ impl QBittorrent {
                 tracing::error!("Unable to test qBittorrent: {e}");
                 Some(
                     ValidationFailure::error("Host", format!("Unable to connect to {NAME}"))
-                        .detail(e.to_string()),
+                        .detail(e.message()),
                 )
             }
         }
@@ -250,7 +250,7 @@ impl QBittorrent {
             Ok(f) => f,
             Err(e) => Some(ValidationFailure::error(
                 "",
-                format!("Unknown exception: {e}"),
+                format!("Unknown exception: {}", e.message()),
             )),
         }
     }
@@ -315,7 +315,7 @@ impl QBittorrent {
                 tracing::error!("Failed to test qBittorrent: {e}");
                 Some(ValidationFailure::error(
                     "",
-                    format!("Unknown exception: {e}"),
+                    format!("Unknown exception: {}", e.message()),
                 ))
             }
         }
@@ -338,7 +338,7 @@ impl QBittorrent {
                     ),
             ),
             Ok(_) => None,
-            Err(e) => Some(ValidationFailure::error("", format!("Unknown exception: {e}"))),
+            Err(e) => Some(ValidationFailure::error("", format!("Unknown exception: {}", e.message()))),
         }
     }
 
@@ -349,7 +349,10 @@ impl QBittorrent {
         };
         result.err().map(|e| {
             tracing::error!("Failed to get torrents: {e}");
-            ValidationFailure::error("", format!("Failed to get the list of torrents: {e}"))
+            ValidationFailure::error(
+                "",
+                format!("Failed to get the list of torrents: {}", e.message()),
+            )
         })
     }
 

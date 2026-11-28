@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Standing instructions for Claude Code sessions in this repository.
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## Project
 
@@ -8,6 +8,7 @@ A **Rust rewrite of [Sonarr](https://github.com/Sonarr/Sonarr)**, the TV series 
 
 - Upstream is C#/.NET (backend) with a React/TypeScript frontend. This repo reimplements the **backend in Rust**.
 - Upstream is the **behavioural reference**. When something is unspecified, read how upstream does it (`src/NzbDrone.Core`, `src/Sonarr.Api.V3`) and match it, rather than inventing behaviour.
+- The reference for **behaviour** is upstream's stable **v4** (`main` branch, 4.0.x, API v3), because the bundled UI is upstream's unmodified v4 frontend (`frontend/`). Upstream's `develop` branch (v5, `/api/v5`) is only the source of the database schema (see below). Do not port v5-only behaviour.
 - Port behaviour, not structure: write idiomatic Rust, do not transliterate C# class hierarchies, DI containers or interface-per-class patterns.
 - Licence: upstream is **GPL-3.0**, and this is a derivative work, so this repo is GPL-3.0 too. Keep the `LICENSE` file and do not add dependencies with GPL-incompatible licences.
 
@@ -25,6 +26,7 @@ The app ships as a Docker image that people can `docker pull` and swap in for an
 - Same container contract as the common images: port **8989**, config volume at **`/config`**, and the `PUID`, `PGID`, `UMASK` and `TZ` environment variables. Media and download paths are whatever the user mounts.
 - **Existing data must keep working.** On start, read an upstream `/config` directory as-is: `config.xml` (port, URL base, API key, auth settings) and the upstream SQLite databases (`sonarr.db`, `logs.db`). The API key must stay the same so connected apps keep working.
 - That makes the **upstream database schema the schema**. Use upstream's table and column names and value encodings; do not design a new one. Our migrations start from upstream's latest schema version and only move forward from there.
+- The schema here is upstream's version **241** (develop); stable v4 stops at 217. A v4 database (217..240) is backed up, then upgraded in one transaction by the ported upstream migrations in `crates/sonarr-db/src/upstream_migrations`; anything older than 217 is refused. The upgrade is one-way (upstream v4 cannot open the result) and the README says so. `crates/sonarr-db/SCHEMA.md` documents tables and encodings.
 - Before the first migration of an upstream database, write a backup copy into `/config/Backups`. Never modify user data in a way that stops upstream Sonarr from opening it again unless the user has been warned.
 - Also honour upstream's `SONARR__SECTION__KEY` environment-variable overrides (for example `SONARR__SERVER__PORT`, `SONARR__AUTH__APIKEY`).
 - Small image: static binary (musl) on a minimal base, running as a non-root user, with a `HEALTHCHECK` against `/ping`.
@@ -69,6 +71,21 @@ frontend/             # upstream UI, if and when it is brought in
 
 Dependency direction: `sonarr` → `sonarr-api` → `sonarr-core` → leaf crates. `sonarr-parser` depends on nothing in the workspace. API resource types stay in `sonarr-api`; never serialise domain or database types directly to the wire.
 
+## Architecture
+
+- **`AppContext`** (`sonarr_core::app`) is the one shared handle: main and log databases, the app-data folder, the HTTP client, the event bus, cloud URLs (`with_cloud_urls` redirects SkyHook and friends in tests) and typed extensions (`extensions().get_or_init::<T>()`) for per-process state. There is no DI container: services are cheap structs built per call from the context (`SeriesService::new(&ctx)`).
+- **Feature areas** live in `crates/sonarr-core/src/services/<area>` (series, episodes, settings, providers, commands, activity, auth, library, releases, imports, maintenance, import_lists, extras) and are mirrored in `crates/sonarr-api/src/controllers/<area>/mod.rs`, each exposing `v3_routes()` (and where needed `ui_routes()` / `anonymous_routes()`), merged in `controllers/mod.rs`. axum panics on duplicate routes, so an endpoint must be registered in exactly one area.
+- **Commands** (everything upstream runs as a `Command`: refresh, RSS sync, searches, imports, backups, housekeeping) go through `services::commands`: each area has `register_handlers(&mut HandlerRegistry)`, the binary collects them in `crates/sonarr/src/app.rs::command_handlers()`, and `CommandRuntime` runs the queue and the scheduled tasks. A new command needs a handler registered there, or it fails as "not implemented".
+- **Events**: services publish `ResourceEvent { name, action, resource }` on `ctx.events()`; the SignalR hub at `/signalr/messages` forwards them to the UI (only the resource names upstream sends). Work that must happen as part of an operation (renaming extras, notifications, metadata files) is called directly from the service, not hung off the event bus: a lagging receiver must never lose it.
+- **Providers** (indexers, download clients, notifications, import lists, metadata consumers) are registries keyed by upstream's `Implementation` name, with `settings_schema` producing what `/schema` returns. Stored `Settings` JSON is upstream's. A row whose implementation is unknown is hidden from the API and never rewritten or deleted.
+- **The pipeline**: RSS sync / search (`services::releases`, decisions in `decision/`) → grab through the indexer to the download client → tracked downloads and queue (`services::activity`) → completed-download import (`services::imports`, `media_files/`) → extras and metadata (`services::extras`) → notifications (`services::maintenance::notifications`).
+- **Start-up** is in `crates/sonarr/src/app.rs`: `prepare()` builds the context and API state, `seed_and_recover()` runs each area's `on_startup`, then the command runtime starts. Config comes from `config.xml` plus `SONARR__SECTION__KEY` overrides; HTTPS is rustls; a PID file enforces one instance per data folder.
+- `frontend/` is upstream's v4 UI, **unmodified**: fix the backend, never the UI. The server always tells the UI analytics are off, so it never reports errors to upstream's Sentry.
+
+### Comparing with real upstream
+
+Behaviour questions are settled by running real Sonarr 4.0.x next to this server, not by reading alone. `tools/apidiff/` holds scripts that populate an upstream instance, capture every GET endpoint from both, replay writes and diff the results (see its README); `bench/` holds the start-up / memory / latency benchmark. When a response differs from upstream's for no deliberate reason, it is a bug here.
+
 ## Commands
 
 ```sh
@@ -81,6 +98,11 @@ cargo run -p sonarr                     # serves on http://localhost:8989
 ```
 
 Before every commit: `cargo fmt --all`, `cargo clippy ... -D warnings`, and `cargo test --workspace` must all pass. Do not report work as done without running them.
+
+- The web UI is built separately: `cd frontend && yarn install --frozen-lockfile && yarn build --env production`. Run the server against it with `SONARR_UI_FOLDER=$PWD/frontend/_output/UI cargo run -p sonarr -- -nobrowser -data=./data` (the API key is then in `./data/config.xml`; `SONARR__AUTH__METHOD=External` skips the login).
+- Integration tests are per crate under `crates/<crate>/tests/` (`cargo test -p sonarr-api --test api_settings <name>`). `crates/sonarr/tests/startup.rs` starts the real binary.
+- CI (`.github/workflows/ci.yml`) pins the Rust toolchain; the Docker workflow builds and publishes the image on every push to `main` and takes about half an hour. Both cancel an in-progress run for the same branch when a new commit is pushed, so do not push to `main` while a build someone is waiting for is running.
+- A full debug build with tests is several GB. Where disk is tight, build with `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0`.
 
 ## Coding rules
 
@@ -107,3 +129,5 @@ When the user says **"run upp agents"** (or "run up agents"), do the work with s
 
 - **Always push to `main`.** Commit work and push it directly to `main` — do not leave it on a feature or session branch, and do not open a pull request unless asked.
 - If the push is rejected because `main` has moved, fetch and merge `origin/main`, then push again. Never force-push `main`.
+- Commit messages carry **no** `Co-Authored-By` line, no model name and no session link.
+- The repository is `am1880/Sonarr-rust`. The project and image are named Sonarr-rust; the application itself still reports the name "Sonarr" (API clients such as Prowlarr check it), and file names in `/config`, the port and the `SONARR__` variables keep upstream's names.

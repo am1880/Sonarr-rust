@@ -171,7 +171,9 @@ pub fn format_video_codec(media_info: Option<&MediaInfo>, scene_name: Option<&st
         "mpeg1video" => "MPEG",
         f if f == "mpeg4" || f.contains("msmpeg4") => {
             let upper = codec_id.to_uppercase();
-            if upper == "XVID" {
+            // Upstream v4 compares `XVID` case-sensitively, so the common
+            // lowercase `xvid` tag formats as "" (and so do file names).
+            if codec_id == "XVID" {
                 "XviD"
             } else if codec_id == "DIV3" || codec_id == "DX50" || upper == "DIVX" {
                 "DivX"

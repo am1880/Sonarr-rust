@@ -3,15 +3,19 @@
 //! `config/importlist`. Each has `GET`, `GET /{id}` and `PUT /{id}`; the
 //! resource id is always 1.
 
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
 use axum::extract::State;
 use axum::response::Response;
 use axum::routing::get;
-use axum::Router;
+use axum::{Extension, Router};
 use sonarr_core::disk::LocalDiskProvider;
 use sonarr_core::services::settings::{Config, ConfigService, LIST_SYNC_KEEP_AND_TAG};
 use sonarr_core::Language;
 
 use super::{accepted, put_id, service_error, Validation};
+use crate::controllers::frontend::context::Frontend;
 use crate::error::ApiResult;
 use crate::extract::{validate_id, ApiJsonBody, IdPath};
 use crate::json::ApiJson;
@@ -80,11 +84,12 @@ async fn get_ui_by_id(
 }
 
 /// `UiConfigController.SaveConfig`: database settings plus `Theme`, which
-/// lives in `config.xml`. The theme is applied to the running
-/// configuration; writing it back to `config.xml` is the host config
-/// owner's job and not done yet.
+/// lives in `config.xml` and is written there before the response (a
+/// real Sonarr 4.0.20 keeps a theme saved just before a host-config save;
+/// we lost it when the host save reloaded `config.xml` first).
 async fn put_ui(
     State(state): State<AppState>,
+    frontend: Option<Extension<Arc<Frontend>>>,
     IdPath(id): IdPath,
     ApiJsonBody(mut r): ApiJsonBody<UiConfigResource>,
 ) -> ApiResult<Response> {
@@ -125,10 +130,25 @@ async fn put_ui(
     svc.save(&c).await.map_err(service_error)?;
 
     if let Some(theme) = r.theme.filter(|t| !t.is_empty()) {
-        let mut config = (*state.config()).clone();
-        if config.theme != theme {
-            config.theme = theme;
-            state.set_config(config);
+        let store = frontend.as_ref().and_then(|f| f.host_config().cloned());
+        match store {
+            Some(store) => {
+                let saved = store
+                    .save(BTreeMap::from([("Theme".to_string(), theme)]))
+                    .await?;
+                let mut config = (*state.config()).clone();
+                if config.theme != saved.theme {
+                    config.theme = saved.theme;
+                    state.set_config(config);
+                }
+            }
+            None => {
+                let mut config = (*state.config()).clone();
+                if config.theme != theme {
+                    config.theme = theme;
+                    state.set_config(config);
+                }
+            }
         }
     }
     let (_, c) = load(&state).await?;

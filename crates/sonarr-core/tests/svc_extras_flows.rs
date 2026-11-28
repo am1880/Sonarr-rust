@@ -5,10 +5,6 @@
 
 mod svc_extras_support;
 
-use std::path::Path;
-use std::time::Duration;
-
-use sonarr_core::app::{ResourceAction, ResourceEvent};
 use sonarr_core::media_files::EpisodeFolderCreated;
 use sonarr_core::models::Language;
 use sonarr_core::services::episodes::{DeleteMediaFileReason, EpisodeFileService};
@@ -20,27 +16,6 @@ use sonarr_core::services::imports::{disk_scan, ImportEnv};
 use svc_extras_support::{s, write, Fixture};
 
 const KODI_NFO: &str = "<?xml version=\"1.0\"?>\n<tvshow>\n  <title>x</title>\n</tvshow>";
-
-async fn wait_until(mut done: impl FnMut() -> bool) {
-    for _ in 0..100 {
-        if done() {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-}
-
-fn completed(name: &str, body: serde_json::Value) -> ResourceEvent {
-    ResourceEvent {
-        name: "command".into(),
-        action: ResourceAction::Updated,
-        resource: Some(serde_json::json!({ "name": name, "status": "completed", "body": body })),
-    }
-}
-
-fn exists(p: &Path) -> bool {
-    p.exists()
-}
 
 // ---- Disk scan --------------------------------------------------------------------
 
@@ -508,11 +483,12 @@ async fn downloads_processed_writes_series_metadata_of_imported_series() {
     let plexmatch = f.series_path().join(".plexmatch");
     assert!(!plexmatch.exists());
 
-    f.ctx.events().publish(completed(
-        "ProcessMonitoredDownloads",
-        serde_json::json!({}),
-    ));
-    wait_until(|| exists(&plexmatch)).await;
+    // `ProcessMonitoredDownloads` raises `DownloadsProcessedEvent` itself
+    // (upstream 4.0.20 rewrote .plexmatch after a blackhole import; we did
+    // not, waiting for a command broadcast that never came).
+    sonarr_core::services::imports::completed::process_monitored_downloads(&f.ctx)
+        .await
+        .unwrap();
     let content = std::fs::read_to_string(&plexmatch).unwrap();
     assert!(
         content.contains("Episode: S01E01: Season 1/Series Title - S01E01.mkv"),

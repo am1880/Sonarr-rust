@@ -637,7 +637,10 @@ pub async fn process_monitored_downloads(ctx: &AppContext) -> ImportResultT<()> 
         }
     }
 
-    // `DownloadsProcessedEvent` → `NotificationService.ProcessQueue`.
+    // `DownloadsProcessedEvent` → `ExtraService` (series metadata of the
+    // series that got files, e.g. Plex's `.plexmatch`), then
+    // `NotificationService.ProcessQueue`.
+    crate::services::extras::downloads_processed(ctx).await;
     let dispatcher = NotificationDispatcher::new(ctx);
     dispatch_in_background(ctx, async move { dispatcher.process_queue().await });
 

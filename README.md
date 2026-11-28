@@ -8,6 +8,9 @@
 
 [![CI](https://github.com/am1880/Sonarr-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/am1880/Sonarr-rust/actions/workflows/ci.yml)
 [![Status](https://img.shields.io/badge/status-beta-orange)](#what-was-tested)
+[![Stars](https://img.shields.io/github/stars/am1880/Sonarr-rust?style=flat)](https://github.com/am1880/Sonarr-rust/stargazers)
+[![Issues](https://img.shields.io/github/issues/am1880/Sonarr-rust)](https://github.com/am1880/Sonarr-rust/issues)
+[![Last commit](https://img.shields.io/github/last-commit/am1880/Sonarr-rust)](https://github.com/am1880/Sonarr-rust/commits/main)
 [![Licence](https://img.shields.io/badge/licence-GPL--3.0-blue)](LICENSE)
 
 <!-- downloads:start -->

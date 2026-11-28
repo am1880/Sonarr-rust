@@ -211,7 +211,40 @@ async fn empty_database_returns_well_formed_pages() {
     ] {
         assert_eq!(h.json(uri).await, json!([]), "{uri}");
     }
-    assert!(h.json("/api/v3/diskspace").await.is_array());
+    let disks = h.json("/api/v3/diskspace").await;
+    // Upstream writes `label` even when the volume has none.
+    for d in disks.as_array().unwrap() {
+        assert!(d["label"].is_string(), "{d}");
+    }
+}
+
+/// Deprecated upstream but still served (v3 clients such as Overseerr and
+/// LunaSea call it); we answered 404.
+#[tokio::test]
+async fn language_profile_endpoints_answer_the_deprecated_profile() {
+    let h = Harness::new(false).await;
+    let profile = json!({
+        "name": "Deprecated",
+        "upgradeAllowed": true,
+        "cutoff": {"id": 1, "name": "English"},
+        "languages": [{"language": {"id": 1, "name": "English"}, "allowed": true}],
+        "id": 1
+    });
+    assert_eq!(h.json("/api/v3/languageprofile").await, json!([profile]));
+    assert_eq!(h.json("/api/v3/languageprofile/1").await, profile);
+    assert_eq!(h.json("/api/v3/languageprofile/schema").await, profile);
+    let (status, _, _) = h
+        .send(
+            Method::PUT,
+            "/api/v3/languageprofile/1",
+            Some(profile.clone()),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let (status, _, _) = h
+        .send(Method::DELETE, "/api/v3/languageprofile/0", None)
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]

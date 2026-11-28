@@ -24,6 +24,7 @@ mod custom_formats;
 mod delay_profiles;
 mod import_list_exclusions;
 mod indexer_flags;
+mod language_profiles;
 mod naming;
 mod quality_definitions;
 mod quality_profiles;
@@ -47,6 +48,7 @@ pub fn v3_routes() -> Router<AppState> {
         .merge(import_list_exclusions::routes())
         .merge(custom_filters::routes())
         .merge(indexer_flags::routes())
+        .merge(language_profiles::routes())
 }
 
 /// Routes under the UI policy (frontend pages and assets).

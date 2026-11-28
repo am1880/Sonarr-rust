@@ -98,7 +98,10 @@ LABEL org.opencontainers.image.title="Sonarr" \
 
 # tzdata: TZ; su-exec + shadow: PUID/PGID; tini: signal forwarding and zombie
 # reaping (Sonarr runs custom scripts); busybox wget serves the healthcheck.
-RUN apk add --no-cache ca-certificates tzdata su-exec shadow tini \
+# ffmpeg: ffprobe, which reads media info (resolution, codecs, languages,
+# run time) from video files; upstream bundles its own ffprobe build.
+RUN apk add --no-cache ca-certificates tzdata su-exec shadow tini ffmpeg \
+ && ffprobe -version >/dev/null \
  && addgroup -g 1000 abc \
  && adduser -D -H -u 1000 -G abc -h /config -s /sbin/nologin abc \
  && mkdir -p /config /app/sonarr/bin \

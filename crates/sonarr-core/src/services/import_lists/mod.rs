@@ -24,6 +24,7 @@ pub mod model;
 pub mod my_anime_list;
 mod oauth;
 pub mod plex;
+pub mod plex_rss;
 pub mod provider;
 mod schema;
 pub mod simkl;

@@ -696,10 +696,13 @@ pub async fn manual_import(env: &ImportEnv, command: &CommandModel) -> Result<()
 
     let mut imported: Vec<ImportResult> = Vec::new();
     let mut tracked_imports: Vec<ManuallyImportedFile> = Vec::new();
+    // Index in `imported` of every tracked import.
+    let mut tracked_indices: Vec<usize> = Vec::new();
 
     for file in &files {
         match import_file(env, file, body.import_mode).await {
             Ok((result, Some(t))) => {
+                tracked_indices.push(imported.len());
                 imported.push(result.clone());
                 tracked_imports.push(ManuallyImportedFile { tracked: t, result });
             }
@@ -713,6 +716,8 @@ pub async fn manual_import(env: &ImportEnv, command: &CommandModel) -> Result<()
             }
         }
     }
+
+    untracked_download_completed(env, &imported, &tracked_indices);
 
     // Group the tracked imports by download.
     let mut groups: Vec<Vec<ManuallyImportedFile>> = Vec::new();
@@ -872,5 +877,73 @@ async fn import_file(
                 .ok_or_else(|| ImportError::Other("No import result".into()))?;
             Ok((result, Some(t)))
         }
+    }
+}
+
+/// Upstream `ManualImportService`'s `UntrackedDownloadCompletedEvent`: the
+/// imported files that are not part of a tracked download, per series and
+/// season, notify `OnImportComplete` (with upstream's selection: an import
+/// counts as untracked when no *other* import is tracked).
+fn untracked_download_completed(
+    env: &ImportEnv,
+    imported: &[ImportResult],
+    tracked_indices: &[usize],
+) {
+    let untracked: Vec<&ImportResult> = imported
+        .iter()
+        .enumerate()
+        .filter(|(i, r)| {
+            r.result() == ImportResultType::Imported
+                && r.episode_file.is_some()
+                && tracked_indices.iter().all(|t| t == i)
+        })
+        .map(|(_, r)| r)
+        .collect();
+    let mut groups: Vec<((SeriesId, i32), Vec<&ImportResult>)> = Vec::new();
+    for r in untracked {
+        let Some(file) = r.episode_file.as_ref() else {
+            continue;
+        };
+        let key = (file.series_id, file.season_number);
+        match groups.iter_mut().find(|(k, _)| *k == key) {
+            Some((_, g)) => g.push(r),
+            None => groups.push((key, vec![r])),
+        }
+    }
+    for (_, group) in groups {
+        let locals: Vec<&LocalEpisode> = group.iter().filter_map(|r| r.local_episode()).collect();
+        let Some(first) = locals.first() else {
+            continue;
+        };
+        let Some(series) = first.series.clone() else {
+            continue;
+        };
+        let Some(parsed) = first
+            .folder_episode_info
+            .clone()
+            .or_else(|| first.file_episode_info.clone())
+        else {
+            continue;
+        };
+        let paths: Vec<String> = locals.iter().map(|l| l.path.clone()).collect();
+        let input = crate::services::maintenance::notifications::ImportCompleteInput {
+            series,
+            episodes: locals.iter().flat_map(|l| l.episodes.clone()).collect(),
+            episode_files: group
+                .iter()
+                .filter_map(|r| r.episode_file.clone())
+                .collect(),
+            source_title: Some(parsed.release_title.clone()),
+            parsed_episode_info: parsed,
+            download_client: None,
+            download_id: None,
+            release: None,
+            source_path: crate::disk::path_ext::get_longest_common_path(&paths),
+        };
+        let dispatcher =
+            crate::services::maintenance::notifications::NotificationDispatcher::new(&env.ctx);
+        crate::services::maintenance::notifications::dispatch_in_background(&env.ctx, async move {
+            dispatcher.on_import_complete(&input).await;
+        });
     }
 }

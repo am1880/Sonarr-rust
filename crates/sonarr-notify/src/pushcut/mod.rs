@@ -57,13 +57,6 @@ struct PushcutPayload<'a> {
     is_time_sensitive: bool,
 }
 
-/// Upstream `PushcutResponse`.
-#[derive(Debug, Default, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-struct PushcutResponse {
-    error: Option<String>,
-}
-
 /// Pushcut notification.
 #[derive(Debug, Clone)]
 pub struct Pushcut {
@@ -145,15 +138,6 @@ fn urlencoding_segment(segment: &str) -> String {
     out
 }
 
-/// .NET `HttpStatusCode.ToString()` for a status (the enum member name).
-fn status_name(status: u16) -> String {
-    reqwest::StatusCode::from_u16(status)
-        .ok()
-        .and_then(|s| s.canonical_reason())
-        .map(|r| r.chars().filter(|c| c.is_ascii_alphanumeric()).collect())
-        .unwrap_or_else(|| status.to_string())
-}
-
 #[async_trait]
 impl Notification for Pushcut {
     fn name(&self) -> &str {
@@ -232,52 +216,35 @@ impl Notification for Pushcut {
             .await
     }
 
-    /// Upstream `PushcutProxy.Test`: HTTP failures become field failures;
-    /// anything else (no response at all) propagates.
+    /// Upstream `PushcutProxy.Test`. Its `catch (PushcutException) when
+    /// (InnerException is HttpException)` never matches: the exception is
+    /// built with the `params object[]` constructor, so it has no inner
+    /// exception, and a real Sonarr 4.0.20 answers any HTTP failure of the
+    /// test with a 500 carrying `Unable to send Pushcut notification:
+    /// <HTTP error>`. We report that same message as a test failure (a 400
+    /// with the message, as for any failed test) instead of an error page;
+    /// upstream's per-status field mapping (403 -> `API Key`, response body
+    /// -> `Url`, else `Host`) is unreachable there and so not reproduced.
     async fn test(&self) -> Result<(), NotifyError> {
         self.settings.validate()?;
-        let err = match self
+        match self
             .send_notification(
                 "Sonarr Test Title",
                 "Success! You have properly configured your Pushcut notification settings.",
             )
             .await
         {
-            Ok(()) => return Ok(()),
-            Err(e) => e,
-        };
-        let NotifyError::HttpStatus { status, message } = &err else {
-            return Err(err);
-        };
-        let exception = format!(
-            "Unable to send Pushcut notification: {}",
-            error_message(&err, "POST")
-        );
-        let failure = if *status == 403 {
-            tracing::error!("API Key is invalid: {exception}");
-            ValidationFailure::new("API Key", format!("API Key is invalid: {exception}"))
-        } else if !message.trim().is_empty() {
-            let response: PushcutResponse = serde_json::from_str(message).unwrap_or_default();
-            let error = response.error.unwrap_or_default();
-            tracing::error!("Unable to send test notification. Response from Pushcut: {error}");
-            ValidationFailure::new(
-                "Url",
-                format!("Unable to send test message. Response from API: {error}"),
-            )
-        } else {
-            tracing::error!(
-                "Unable to connect to Pushcut API. Server connection failed: ({}) {exception}",
-                status_name(*status)
-            );
-            ValidationFailure::new(
-                "Host",
-                format!(
-                    "Unable to connect to {{service}} API. Server connection failed: ({}) {exception}",
-                    status_name(*status)
-                ),
-            )
-        };
-        Err(NotifyError::Validation(vec![failure]))
+            Ok(()) => Ok(()),
+            Err(e @ NotifyError::HttpStatus { .. }) => {
+                Err(NotifyError::Validation(vec![ValidationFailure::general(
+                    format!(
+                        "Unable to send Pushcut notification: {}",
+                        error_message(&e, "POST")
+                    ),
+                )]))
+            }
+            Err(e) => Err(e),
+        }
     }
 }
 
@@ -288,7 +255,5 @@ mod tests {
     #[test]
     fn helpers() {
         assert_eq!(urlencoding_segment("My Notif/1"), "My%20Notif%2F1");
-        assert_eq!(status_name(500), "InternalServerError");
-        assert_eq!(status_name(404), "NotFound");
     }
 }

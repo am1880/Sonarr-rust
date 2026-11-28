@@ -1,8 +1,12 @@
-//! Provider rows whose `Implementation` this version does not know (a
-//! provider a newer or older upstream has): they must be hidden from the
-//! API, as upstream never lists them, and never be rewritten or deleted by
-//! anything we do, so the user's settings survive a swap in both
-//! directions.
+//! Provider rows as upstream wrote them:
+//!
+//! - rows whose `Implementation` this version does not know (a provider a
+//!   newer or older upstream has) must be hidden from the API, as upstream
+//!   never lists them, and never be rewritten or deleted by anything we do,
+//!   so the user's settings survive a swap in both directions;
+//! - rows of known providers must survive a save from the UI: an unchanged
+//!   save is neither tested nor written (upstream `hasDefinitionChanged`),
+//!   and what we write omits null members as upstream's serializer does.
 
 use std::net::SocketAddr;
 
@@ -324,4 +328,69 @@ async fn upstream_v4_notifications_are_in_the_schema() {
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     assert!(body.to_string().contains("Consumer Key"), "{body}");
+}
+
+/// The Sabnzbd row of a real Sonarr 4.0.20 database (nulls such as
+/// `urlBase` omitted), enabled, pointing at a client that is down.
+const UPSTREAM_SAB: &str = "{\n  \"host\": \"127.0.0.1\",\n  \"port\": 1,\n  \"useSsl\": false,\n  \"apiKey\": \"sabsecretkey\",\n  \"username\": \"u\",\n  \"password\": \"sabpass\",\n  \"tvCategory\": \"tv\",\n  \"recentTvPriority\": 1,\n  \"olderTvPriority\": -100\n}";
+
+async fn sab_settings(ctx: &AppContext) -> String {
+    sqlx::query_scalar("SELECT \"Settings\" FROM \"DownloadClients\" WHERE \"Id\" = 3")
+        .fetch_one(ctx.main_db().pool())
+        .await
+        .unwrap()
+}
+
+/// Upstream answers an unchanged save with 202 without testing or writing
+/// (checked against a real Sonarr 4.0.20: unchanged PUT 202, changed PUT
+/// 400 while the client is down). We used to see the rebuilt settings
+/// (`"urlBase": null`, ...) as a change, test the client and refuse.
+#[tokio::test]
+async fn unchanged_save_of_an_upstream_row_is_not_tested_or_rewritten() {
+    let (app, ctx) = setup().await;
+    exec(&ctx, &format!(
+        "INSERT INTO \"DownloadClients\" (\"Id\", \"Enable\", \"Name\", \"Implementation\", \"Settings\", \"ConfigContract\", \"Priority\", \"RemoveCompletedDownloads\", \"RemoveFailedDownloads\", \"Tags\") \
+         VALUES (3, 1, 'SAB', 'Sabnzbd', '{UPSTREAM_SAB}', 'SabnzbdSettings', 3, 1, 1, '[]')"
+    )).await;
+
+    let (status, sab) = call(&app, Method::GET, "/api/v3/downloadclient/3", None).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, body) = call(
+        &app,
+        Method::PUT,
+        "/api/v3/downloadclient/3",
+        Some(sab.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    assert_eq!(
+        sab_settings(&ctx).await,
+        UPSTREAM_SAB,
+        "an unchanged save writes nothing"
+    );
+
+    let mut changed = sab.clone();
+    changed["priority"] = json!(2);
+    let (status, _) = call(&app, Method::PUT, "/api/v3/downloadclient/3", Some(changed)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "a real change is tested");
+
+    // A forced save writes it the way upstream would: no null members, all
+    // of upstream's values kept.
+    let mut changed = sab;
+    changed["priority"] = json!(2);
+    let (status, _) = call(
+        &app,
+        Method::PUT,
+        "/api/v3/downloadclient/3?forceSave=true",
+        Some(changed),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let stored = sab_settings(&ctx).await;
+    assert!(!stored.contains("null"), "{stored}");
+    let stored: Value = serde_json::from_str(&stored).unwrap();
+    let upstream: Value = serde_json::from_str(UPSTREAM_SAB).unwrap();
+    for (key, value) in upstream.as_object().unwrap() {
+        assert_eq!(&stored[key], value, "{key}");
+    }
 }

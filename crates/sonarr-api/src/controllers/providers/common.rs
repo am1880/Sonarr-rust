@@ -512,7 +512,7 @@ async fn update<A: ProviderApi>(
     if enabled {
         verify(svc.validate_settings(&d).await, !force_save)?;
     }
-    let changed = d != existing;
+    let changed = svc.has_changed(&d, &existing);
     if enabled && !force_save && changed {
         run_test::<A>(&svc, &d, true).await?;
     }

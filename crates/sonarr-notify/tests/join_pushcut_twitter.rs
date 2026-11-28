@@ -233,28 +233,22 @@ async fn pushcut_posts_json_with_api_key_header() {
 
 #[tokio::test]
 async fn pushcut_test_maps_http_errors_like_upstream() {
+    // What a real Sonarr 4.0.20 answers (checked against api.pushcut.io: a
+    // bad key gives `401 {"error": "Invalid API-Key provided."}` and
+    // upstream reports `Unable to send Pushcut notification: HTTP request
+    // failed: [401:Unauthorized] [POST] at [...]`, whatever the status).
+    let failure = |status: &str| {
+        ValidationFailure::general(format!(
+            "Unable to send Pushcut notification: HTTP request failed: [{status}] [POST]"
+        ))
+    };
     let cases = [
+        (ResponseTemplate::new(403), failure("403:Forbidden")),
         (
-            ResponseTemplate::new(403),
-            ValidationFailure::new(
-                "API Key",
-                "API Key is invalid: Unable to send Pushcut notification: HTTP request failed: [403:Forbidden] [POST]",
-            ),
+            ResponseTemplate::new(401).set_body_json(json!({"error": "Invalid API-Key provided."})),
+            failure("401:Unauthorized"),
         ),
-        (
-            ResponseTemplate::new(400).set_body_json(json!({"error": "Notification not found"})),
-            ValidationFailure::new(
-                "Url",
-                "Unable to send test message. Response from API: Notification not found",
-            ),
-        ),
-        (
-            ResponseTemplate::new(502),
-            ValidationFailure::new(
-                "Host",
-                "Unable to connect to {service} API. Server connection failed: (BadGateway) Unable to send Pushcut notification: HTTP request failed: [502:Bad Gateway] [POST]",
-            ),
-        ),
+        (ResponseTemplate::new(502), failure("502:Bad Gateway")),
     ];
     for (response, expected) in cases {
         let server = MockServer::start().await;

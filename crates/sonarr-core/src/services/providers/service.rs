@@ -156,6 +156,35 @@ impl<K: ProviderKind> ProviderService<K> {
         fields::read_from_schema(&schema, defaults.as_ref(), submitted, existing)
     }
 
+    /// Whether saving `updated` over `existing` changes anything (upstream
+    /// `UpdateProvider`'s `hasDefinitionChanged`: the definitions compared
+    /// as objects, settings memberwise after deserialisation). Settings are
+    /// compared as a save would rebuild them, so a row upstream wrote
+    /// (nulls omitted, computed `isValid`) is unchanged when the user saved
+    /// it without edits; an unchanged save is neither tested nor written.
+    pub fn has_changed(
+        &self,
+        updated: &ProviderDefinition<K::Extra>,
+        existing: &ProviderDefinition<K::Extra>,
+    ) -> bool {
+        let same_shell = updated.id == existing.id
+            && updated.name == existing.name
+            && updated.implementation == existing.implementation
+            && updated.config_contract == existing.config_contract
+            && updated.tags == existing.tags
+            && updated.extra == existing.extra;
+        if !same_shell {
+            return true;
+        }
+        if updated.settings == existing.settings {
+            return false;
+        }
+        let schema = K::schema(&updated.implementation);
+        let defaults = K::default_settings(&updated.implementation);
+        fields::normalized_settings(&schema, defaults.as_ref(), &updated.settings)
+            != fields::normalized_settings(&schema, defaults.as_ref(), &existing.settings)
+    }
+
     /// Upstream `ProviderDefinition.Enable`.
     pub fn is_enabled(definition: &ProviderDefinition<K::Extra>) -> bool {
         K::enable(&definition.extra)

@@ -296,6 +296,48 @@ fn coerce(value: Value, default: Option<&Value>) -> Value {
     }
 }
 
+/// The settings document as upstream stores it: System.Text.Json with
+/// `DefaultIgnoreCondition = WhenWritingNull` (`ProviderRepository`) omits
+/// every property whose value is null, at any depth (array elements are
+/// kept).
+pub fn stored_settings(settings: &Value) -> Value {
+    fn strip(value: &Value) -> Value {
+        match value {
+            Value::Object(map) => Value::Object(
+                map.iter()
+                    .filter(|(_, v)| !v.is_null())
+                    .map(|(k, v)| (k.clone(), strip(v)))
+                    .collect(),
+            ),
+            Value::Array(items) => Value::Array(items.iter().map(strip).collect()),
+            other => other.clone(),
+        }
+    }
+    strip(settings)
+}
+
+/// `settings` as a save from the UI would rebuild it (upstream deserialises
+/// the stored JSON into the settings class, so keys it does not model and
+/// null-vs-missing make no difference): the default settings overwritten
+/// with each schema field's value, nulls dropped.
+pub fn normalized_settings(
+    schema: &[ProviderField],
+    defaults: Option<&Value>,
+    settings: &Value,
+) -> Value {
+    if schema.is_empty() {
+        return stored_settings(settings);
+    }
+    let submitted: Vec<SubmittedField> = schema
+        .iter()
+        .map(|f| SubmittedField {
+            name: f.name.clone(),
+            value: get_path(settings, &f.name).cloned().unwrap_or(Value::Null),
+        })
+        .collect();
+    stored_settings(&read_from_schema(schema, defaults, &submitted, None))
+}
+
 /// A submitted field: its name and value.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SubmittedField {

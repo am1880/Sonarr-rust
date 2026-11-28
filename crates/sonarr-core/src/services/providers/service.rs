@@ -5,7 +5,7 @@ use std::marker::PhantomData;
 
 use serde_json::Value;
 use sonarr_db::repositories::profiles::ConfigRepository;
-use sonarr_db::repositories::providers::{Repository, Table};
+use sonarr_db::repositories::providers::Repository;
 
 use super::catalog::ImplementationInfo;
 use super::fields::{self, ProviderField, SubmittedField};
@@ -162,8 +162,22 @@ impl<K: ProviderKind> ProviderService<K> {
     }
 
     // ---- CRUD ------------------------------------------------------------
+    //
+    // Rows whose `Implementation` is not known here (a provider upstream
+    // has and we do not, or one a newer upstream added) are invisible to
+    // every method below: upstream never lists such a row either, because
+    // its `RemoveMissingImplementations` deletes it at start-up. We do not
+    // delete it (that would lose the user's settings on a swap and on the
+    // way back to upstream); we leave the row exactly as stored, never
+    // update or delete it, and never hand it to the API, where a save
+    // through a schema-less resource would wipe its settings.
 
-    /// Every definition, by id (upstream `All`).
+    fn is_known(&self, implementation: &str) -> bool {
+        implementation_info::<K>(implementation).is_some()
+    }
+
+    /// Every definition of a known implementation, by id (upstream `All`
+    /// after `RemoveMissingImplementations`).
     pub async fn all(&self) -> ProviderResult<Vec<ProviderDefinition<K::Extra>>> {
         Ok(self
             .repo
@@ -171,12 +185,31 @@ impl<K: ProviderKind> ProviderService<K> {
             .await?
             .into_iter()
             .map(K::from_row)
+            .filter(|d| self.is_known(&d.implementation))
             .collect())
     }
 
-    /// Upstream `Find`.
+    /// The stored definitions whose implementation is not known here (left
+    /// untouched; see the note above).
+    pub async fn unknown(&self) -> ProviderResult<Vec<ProviderDefinition<K::Extra>>> {
+        Ok(self
+            .repo
+            .all()
+            .await?
+            .into_iter()
+            .map(K::from_row)
+            .filter(|d| !self.is_known(&d.implementation))
+            .collect())
+    }
+
+    /// Upstream `Find`; `None` for a row of an unknown implementation.
     pub async fn find(&self, id: i32) -> ProviderResult<Option<ProviderDefinition<K::Extra>>> {
-        Ok(self.repo.find(id).await?.map(K::from_row))
+        Ok(self
+            .repo
+            .find(id)
+            .await?
+            .map(K::from_row)
+            .filter(|d| self.is_known(&d.implementation)))
     }
 
     /// Upstream `Get`: [`ProviderError::NotFound`] if missing.
@@ -189,19 +222,43 @@ impl<K: ProviderKind> ProviderService<K> {
 
     /// Upstream `Get(ids)`: every id must exist.
     pub async fn get_many(&self, ids: &[i32]) -> ProviderResult<Vec<ProviderDefinition<K::Extra>>> {
-        let rows = self.repo.find_many(ids).await?;
-        if let Some(missing) = ids.iter().find(|id| !rows.iter().any(|r| r.id() == **id)) {
+        let definitions: Vec<_> = self
+            .repo
+            .find_many(ids)
+            .await?
+            .into_iter()
+            .map(K::from_row)
+            .filter(|d| self.is_known(&d.implementation))
+            .collect();
+        if let Some(missing) = ids
+            .iter()
+            .find(|id| !definitions.iter().any(|d| d.id == **id))
+        {
             return Err(ProviderError::NotFound {
                 kind: K::DISPLAY,
                 id: *missing,
             });
         }
-        Ok(rows.into_iter().map(K::from_row).collect())
+        Ok(definitions)
     }
 
     /// Upstream `Exists`.
     pub async fn exists(&self, id: i32) -> ProviderResult<bool> {
-        Ok(self.repo.find(id).await?.is_some())
+        Ok(self.find(id).await?.is_some())
+    }
+
+    /// The ids in `ids` that belong to a stored row of an unknown
+    /// implementation (which must not be deleted).
+    async fn unknown_ids(&self, ids: &[i32]) -> ProviderResult<Vec<i32>> {
+        Ok(self
+            .repo
+            .find_many(ids)
+            .await?
+            .into_iter()
+            .map(K::from_row)
+            .filter(|d| !self.is_known(&d.implementation))
+            .map(|d| d.id)
+            .collect())
     }
 
     /// Upstream `Create`: inserts and returns the definition with its id.
@@ -215,11 +272,10 @@ impl<K: ProviderKind> ProviderService<K> {
         Ok(definition)
     }
 
-    /// Upstream `Update`.
+    /// Upstream `Update`. A row stored for an unknown implementation is
+    /// never overwritten.
     pub async fn update(&self, definition: &ProviderDefinition<K::Extra>) -> ProviderResult<()> {
-        self.repo.update(&K::to_row(definition)).await?;
-        K::invalidate(&self.env, definition.id);
-        Ok(())
+        self.update_many(std::slice::from_ref(definition)).await
     }
 
     /// Upstream `Update(definitions)`.
@@ -227,6 +283,17 @@ impl<K: ProviderKind> ProviderService<K> {
         &self,
         definitions: &[ProviderDefinition<K::Extra>],
     ) -> ProviderResult<()> {
+        let ids: Vec<i32> = definitions.iter().map(|d| d.id).collect();
+        let unknown = self.unknown_ids(&ids).await?;
+        if let Some(d) = definitions
+            .iter()
+            .find(|d| unknown.contains(&d.id) || !self.is_known(&d.implementation))
+        {
+            return Err(ProviderError::UnknownImplementation {
+                kind: K::DISPLAY,
+                implementation: d.implementation.clone(),
+            });
+        }
         let rows: Vec<K::Row> = definitions.iter().map(K::to_row).collect();
         self.repo.update_many(&rows).await?;
         for d in definitions {
@@ -235,16 +302,32 @@ impl<K: ProviderKind> ProviderService<K> {
         Ok(())
     }
 
-    /// Upstream `Delete`, plus its status row and cached instance.
+    /// Upstream `Delete`, plus its status row and cached instance. A row
+    /// stored for an unknown implementation is left in place.
     pub async fn delete(&self, id: i32) -> ProviderResult<()> {
-        self.repo.delete(id).await?;
-        K::on_deleted(&self.env, id).await
+        self.delete_many(&[id]).await
     }
 
     /// Upstream `Delete(ids)`.
     pub async fn delete_many(&self, ids: &[i32]) -> ProviderResult<()> {
-        self.repo.delete_many(ids).await?;
-        for id in ids {
+        let unknown = self.unknown_ids(ids).await?;
+        let ids: Vec<i32> = ids
+            .iter()
+            .copied()
+            .filter(|id| !unknown.contains(id))
+            .collect();
+        if !unknown.is_empty() {
+            tracing::warn!(
+                "Not deleting {} definition(s) {:?} of an implementation this version does not know",
+                K::DISPLAY,
+                unknown
+            );
+        }
+        if ids.is_empty() {
+            return Ok(());
+        }
+        self.repo.delete_many(&ids).await?;
+        for id in &ids {
             K::on_deleted(&self.env, *id).await?;
         }
         Ok(())

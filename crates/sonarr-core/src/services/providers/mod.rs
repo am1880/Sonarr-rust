@@ -165,11 +165,30 @@ pub fn tags_match(provider_tags: &BTreeSet<i32>, tags: &BTreeSet<i32>) -> bool {
 /// `MetadataFactory.InitializeProviders`).
 ///
 /// Unlike upstream, definitions of implementations we do not know are not
-/// deleted (`RemoveMissingImplementations`): not every upstream
-/// implementation is ported (e.g. the AniList and Plex RSS import lists),
-/// and their definitions must survive.
+/// deleted (`RemoveMissingImplementations`): a database can hold a provider
+/// a newer (or older) upstream has and this version does not, and its
+/// definition must survive a swap in both directions. Such rows are logged
+/// here, hidden from the provider services (as upstream, which no longer has
+/// them) and never modified.
 pub async fn on_startup(ctx: &AppContext) -> ProviderResult<()> {
     let _ = status::runtime_start(ctx);
+    warn_unknown(&IndexerService::new(ctx)).await?;
+    warn_unknown(&DownloadClientService::new(ctx)).await?;
+    warn_unknown(&NotificationService::new(ctx)).await?;
+    warn_unknown(&ImportListService::new(ctx)).await?;
+    warn_unknown(&MetadataService::new(ctx)).await?;
     MetadataService::new(ctx).initialize_defaults().await?;
+    Ok(())
+}
+
+async fn warn_unknown<K: ProviderKind>(svc: &ProviderService<K>) -> ProviderResult<()> {
+    for d in svc.unknown().await? {
+        tracing::warn!(
+            "Ignoring {} '{}': implementation '{}' is not available in this version; its stored definition is kept unchanged",
+            K::DISPLAY,
+            d.name,
+            d.implementation
+        );
+    }
     Ok(())
 }

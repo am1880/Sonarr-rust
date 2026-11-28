@@ -101,7 +101,7 @@ Before every commit: `cargo fmt --all`, `cargo clippy ... -D warnings`, and `car
 
 - The web UI is built separately: `cd frontend && yarn install --frozen-lockfile && yarn build --env production`. Run the server against it with `SONARR_UI_FOLDER=$PWD/frontend/_output/UI cargo run -p sonarr -- -nobrowser -data=./data` (the API key is then in `./data/config.xml`; `SONARR__AUTH__METHOD=External` skips the login).
 - Integration tests are per crate under `crates/<crate>/tests/` (`cargo test -p sonarr-api --test api_settings <name>`). `crates/sonarr/tests/startup.rs` starts the real binary.
-- CI (`.github/workflows/ci.yml`) pins the Rust toolchain; the Docker workflow builds and publishes the image on every push to `main` and takes about half an hour. Both cancel an in-progress run for the same branch when a new commit is pushed, so do not push to `main` while a build someone is waiting for is running.
+- CI (`.github/workflows/ci.yml`) pins the Rust toolchain and runs on every push to `main`. The Docker workflow takes about half an hour, so it does **not** run on a push to `main`: it runs on `v*` tags and when started by hand (`workflow_dispatch` on `main` publishes `:latest`). Build an image only when the user asks for one.
 - A full debug build with tests is several GB. Where disk is tight, build with `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0`.
 
 ## Coding rules

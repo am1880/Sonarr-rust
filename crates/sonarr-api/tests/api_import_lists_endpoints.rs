@@ -224,6 +224,19 @@ async fn schema_lists_the_implementations_with_fields() {
     assert_eq!(trakt["listType"], "trakt");
     assert_eq!(trakt["listOrder"], 2);
     assert_eq!(trakt["minRefreshInterval"], "12:00:00");
+    // Orders renumbered 0..n like upstream's SchemaBuilder (a real Sonarr
+    // 4.0.20 reports the OAuth sign-in as the last index, not 99).
+    let orders: Vec<i64> = trakt["fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["order"].as_i64().unwrap())
+        .collect();
+    assert_eq!(orders, (0..orders.len() as i64).collect::<Vec<_>>());
+    assert_eq!(
+        field(&plex, "signIn")["order"],
+        plex["fields"].as_array().unwrap().len() as i64 - 1
+    );
     let sorting = field(&trakt, "traktWatchSorting");
     assert_eq!(sorting["selectOptions"][2]["name"], "Title");
     assert_eq!(

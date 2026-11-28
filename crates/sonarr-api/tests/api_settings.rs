@@ -888,6 +888,16 @@ async fn auto_tagging_crud_and_schema() {
     let st = schema.as_array().unwrap().last().unwrap();
     assert_eq!(st["fields"][0]["type"], "select");
     assert_eq!(st["fields"][0]["selectOptions"][2]["name"], "Anime");
+    // Field order is 0-based, as a real Sonarr 4.0.20 reports it.
+    assert_eq!(st["fields"][0]["order"], 0);
+    let year = schema
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["implementation"] == "YearSpecification")
+        .unwrap();
+    assert_eq!(year["fields"][1]["name"], "max");
+    assert_eq!(year["fields"][1]["order"], 1);
 
     let body = json!({
         "name": "anime", "removeTagsAutomatically": true, "tags": [1],

@@ -836,9 +836,17 @@ impl ProviderKind for ImportListKind {
     }
 
     fn schema(implementation: &str) -> Vec<ProviderField> {
-        crate::services::import_lists::provider::find(implementation)
+        let mut fields = crate::services::import_lists::provider::find(implementation)
             .map(|d| (d.fields)())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        // `SchemaBuilder.GetFieldMappings`: ordered by the attribute's
+        // `Order` (stable), then renumbered 0..n, as a real Sonarr 4.0.20
+        // reports them (`listId` is 0, an OAuth `signIn` is not 99).
+        fields.sort_by_key(|f| f.order);
+        for (i, f) in fields.iter_mut().enumerate() {
+            f.order = i32::try_from(i).unwrap_or(i32::MAX);
+        }
+        fields
     }
 
     fn default_settings(implementation: &str) -> Option<Value> {

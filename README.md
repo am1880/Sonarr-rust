@@ -7,14 +7,7 @@
 **Sonarr, rewritten in Rust.** Same UI, same API, same `/config`. Starts in milliseconds and uses a fraction of the memory.
 
 [![CI](https://github.com/am1880/Sonarr-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/am1880/Sonarr-rust/actions/workflows/ci.yml)
-[![Docker](https://github.com/am1880/Sonarr-rust/actions/workflows/docker.yml/badge.svg)](https://github.com/am1880/Sonarr-rust/actions/workflows/docker.yml)
-[![Image size](https://ghcr-badge.egpl.dev/am1880/sonarr-rust/size)](https://github.com/am1880/Sonarr-rust/pkgs/container/sonarr-rust)
-[![Stars](https://img.shields.io/github/stars/am1880/Sonarr-rust?style=flat)](https://github.com/am1880/Sonarr-rust/stargazers)
-[![Issues](https://img.shields.io/github/issues/am1880/Sonarr-rust)](https://github.com/am1880/Sonarr-rust/issues)
-[![Last commit](https://img.shields.io/github/last-commit/am1880/Sonarr-rust)](https://github.com/am1880/Sonarr-rust/commits/main)
 [![Licence](https://img.shields.io/badge/licence-GPL--3.0-blue)](LICENSE)
-
-Image downloads are counted on the [package page](https://github.com/am1880/Sonarr-rust/pkgs/container/sonarr-rust).
 
 <img src="screenshots/series.png" width="820" alt="The series page">
 

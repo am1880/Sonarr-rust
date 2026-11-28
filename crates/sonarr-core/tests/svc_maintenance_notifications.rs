@@ -698,3 +698,55 @@ async fn webhook_failure_is_recorded() {
         .unwrap();
     assert_eq!(status.escalation_level, 1);
 }
+
+/// Real upstream's webhook carries each image's local `/MediaCover/...`
+/// URL (with the URL base) beside the remote one; found by diffing our
+/// webhook against Sonarr 4.0.20's for the same import.
+#[tokio::test]
+async fn webhook_series_images_carry_local_urls() {
+    use sonarr_core::models::{MediaCover, MediaCoverType};
+    use sonarr_core::services::maintenance::host::{set_identity, HostIdentity};
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/hook"))
+        .respond_with(ResponseTemplate::new(200))
+        .mount(&server)
+        .await;
+    let (ctx, _d) = context().await;
+    set_identity(
+        &ctx,
+        HostIdentity {
+            url_base: "/sonarr".into(),
+            ..Default::default()
+        },
+    );
+    webhook(&ctx, &format!("{}/hook", server.uri())).await;
+    let mut s = series(SeriesType::Standard, &[]);
+    s.images = vec![MediaCover {
+        cover_type: MediaCoverType::Poster,
+        url: None,
+        remote_url: Some("https://artworks.thetvdb.com/poster.jpg".into()),
+    }];
+    NotificationDispatcher::new(&ctx)
+        .on_grab(&GrabInput {
+            remote_episode: remote(
+                s,
+                vec![episode(1, 2, "Episode Title")],
+                quality(Quality::HDTV_720P, 1),
+            ),
+            download_client: None,
+            download_id: None,
+        })
+        .await;
+    let body = received(&server).await;
+    assert_eq!(
+        body["series"]["images"],
+        json!([{
+            "coverType": "poster",
+            "url": "/sonarr/MediaCover/7/poster.jpg",
+            "remoteUrl": "https://artworks.thetvdb.com/poster.jpg"
+        }])
+    );
+}

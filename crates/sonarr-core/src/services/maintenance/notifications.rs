@@ -646,10 +646,27 @@ impl NotificationDispatcher {
     }
 
     /// The series summary with tag labels and root folder.
+    ///
+    /// Like upstream's `WebhookBase.GetSeries` (`ConvertToLocalUrls`), each
+    /// image's `url` is the local `/MediaCover/...` URL; providers that
+    /// link to artwork use `remote_url`.
     pub async fn series_summary(&self, series: &Series) -> SeriesInfo {
         let labels = self.tag_labels(series).await;
         let root = self.root_folder(series).await;
-        series_info(series, labels, root)
+        let mut covers = series.images.clone();
+        let url_base = super::host::identity(&self.ctx).url_base;
+        crate::services::series::media_covers::convert_to_local_urls(
+            &self.ctx,
+            &url_base,
+            series.id.get(),
+            &mut covers,
+        )
+        .await;
+        let mut info = series_info(series, labels, root);
+        for (image, cover) in info.images.iter_mut().zip(&covers) {
+            image.url = cover.url.clone();
+        }
+        info
     }
 
     /// Sends `message` with `call` to every connection enabled for `event`

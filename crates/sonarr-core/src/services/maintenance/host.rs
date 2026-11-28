@@ -86,6 +86,9 @@ impl HostSettingsSource for StaticHostSettings {
 pub struct HostIdentity {
     /// `InstanceName` from `config.xml` (notifications use it).
     pub instance_name: String,
+    /// `UrlBase` from `config.xml` (`""` or `"/sonarr"`): notifications
+    /// that carry local media cover URLs prefix it.
+    pub url_base: String,
     /// Reported version (`BuildInfo.Version`), used in backup names.
     pub version: String,
     pub build_time: DateTime<Utc>,
@@ -96,6 +99,7 @@ impl Default for HostIdentity {
     fn default() -> Self {
         Self {
             instance_name: "Sonarr".into(),
+            url_base: String::new(),
             version: "4.0.0.0".into(),
             build_time: DateTime::<Utc>::default(),
             is_docker: false,

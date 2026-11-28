@@ -27,7 +27,8 @@ use crate::services::activity::backups::BackupType;
 use crate::services::commands::{CommandError, CommandTrigger, HandlerRegistry};
 
 /// Registers this area's command handlers: `CheckHealth` (replacing the
-/// built-in one), `Backup`, `Shutdown` and `Restart`.
+/// built-in one), `Backup`, `Shutdown`, `Restart` and
+/// `ApplicationUpdateCheck`.
 pub fn register_handlers(registry: &mut HandlerRegistry) {
     registry.register_fn("CheckHealth", |ctx, command| async move {
         let manual = command.trigger == CommandTrigger::Manual;
@@ -54,6 +55,18 @@ pub fn register_handlers(registry: &mut HandlerRegistry) {
     });
     registry.register_fn("Restart", |ctx, _| async move {
         lifecycle::Lifecycle::for_context(&ctx).restart();
+        Ok(())
+    });
+    // Upstream `InstallUpdateService.Execute(ApplicationUpdateCheckCommand)`
+    // with an external update mechanism: nothing is installed in-app (this
+    // build is updated by pulling a new image), and the scheduled task
+    // completes instead of failing every six hours.
+    registry.register_fn("ApplicationUpdateCheck", |ctx, command| async move {
+        let message =
+            "Built-In updater disabled, please update the container image to install updates";
+        tracing::debug!("{message}");
+        crate::services::commands::CommandQueueManager::for_context(&ctx)
+            .set_message(command.id, message);
         Ok(())
     });
 }

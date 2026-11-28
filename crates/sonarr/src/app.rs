@@ -680,6 +680,30 @@ mod tests {
         assert_eq!(reported_version(None), DEFAULT_VERSION);
     }
 
+    /// A scheduled task whose command has no handler fails "<name> is not
+    /// implemented yet" every time it runs (UpdateSceneMapping,
+    /// CleanUpRecycleBin and ApplicationUpdateCheck did; upstream 4.0.20
+    /// completes all of them).
+    #[test]
+    fn every_scheduled_task_has_a_handler() {
+        let registry = command_handlers();
+        for task in [
+            "RefreshMonitoredDownloads",
+            "MessagingCleanup",
+            "ApplicationUpdateCheck",
+            "UpdateSceneMapping",
+            "CheckHealth",
+            "RefreshSeries",
+            "Housekeeping",
+            "CleanUpRecycleBin",
+            "ImportListSync",
+            "Backup",
+            "RssSync",
+        ] {
+            assert!(registry.get(task).is_some(), "{task}");
+        }
+    }
+
     #[test]
     fn build_info_is_sane() {
         let b = BuildInfo::current();

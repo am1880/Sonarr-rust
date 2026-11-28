@@ -375,6 +375,7 @@ struct NewznabPreset {
     url: &'static str,
     api_path: Option<&'static str>,
     categories: Option<&'static [i32]>,
+    anime_categories: Option<&'static [i32]>,
 }
 
 const fn preset(name: &'static str, url: &'static str) -> NewznabPreset {
@@ -383,6 +384,7 @@ const fn preset(name: &'static str, url: &'static str) -> NewznabPreset {
         url,
         api_path: None,
         categories: None,
+        anime_categories: None,
     }
 }
 
@@ -402,6 +404,12 @@ const NEWZNAB_PRESETS: &[NewznabPreset] = &[
     NewznabPreset {
         api_path: Some("/api/v1/api"),
         ..preset("Tabula Rasa", "https://www.tabula-rasa.pw")
+    },
+    NewznabPreset {
+        api_path: Some("/nabapi"),
+        categories: Some(&[]),
+        anime_categories: Some(&[5070]),
+        ..preset("AnimeTosho Usenet", "https://feed.animetosho.org")
     },
 ];
 
@@ -424,6 +432,9 @@ pub fn presets(implementation: &str) -> Vec<PresetDefinition> {
             }
             if let Some(categories) = p.categories {
                 settings.categories = categories.to_vec();
+            }
+            if let Some(categories) = p.anime_categories {
+                settings.anime_categories = categories.to_vec();
             }
             Some(PresetDefinition {
                 name: p.name.to_string(),
@@ -536,7 +547,7 @@ mod tests {
         assert!(!newznab.enable_rss);
 
         let newznab_presets = presets("Newznab");
-        assert_eq!(newznab_presets.len(), 9);
+        assert_eq!(newznab_presets.len(), 10);
         let finder = newznab_presets
             .iter()
             .find(|p| p.name == "NZBFinder.ws")
@@ -550,6 +561,14 @@ mod tests {
             .find(|p| p.name == "Tabula Rasa")
             .unwrap();
         assert_eq!(tabula.settings["apiPath"], "/api/v1/api");
+        // Listed by a real Sonarr 4.0.20 (and missing here before).
+        let tosho = newznab_presets
+            .iter()
+            .find(|p| p.name == "AnimeTosho Usenet")
+            .unwrap();
+        assert_eq!(tosho.settings["apiPath"], "/nabapi");
+        assert_eq!(tosho.settings["categories"], serde_json::json!([]));
+        assert_eq!(tosho.settings["animeCategories"], serde_json::json!([5070]));
         assert!(newznab_presets.iter().all(|p| !p.enable_rss));
         assert!(presets("Torznab").is_empty());
     }

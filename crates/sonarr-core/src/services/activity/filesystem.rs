@@ -137,9 +137,7 @@ fn result_for(disk: &LocalDiskProvider, path: &str, include_files: bool) -> File
                 .into_iter()
                 .map(|f| FileSystemModel {
                     kind: FileSystemEntityType::File,
-                    extension: Path::new(&f.name)
-                        .extension()
-                        .map(|e| format!(".{}", e.to_string_lossy())),
+                    extension: Some(dotnet_extension(&f.name).to_owned()),
                     name: f.name,
                     path: f.full_path,
                     size: i64::try_from(f.length).unwrap_or(i64::MAX),
@@ -221,9 +219,28 @@ pub async fn media_files(folder: &str) -> ActivityResult<Vec<MediaFile>> {
     .map_err(|e| ActivityError::Io(e.to_string()))
 }
 
+/// .NET `Path.GetExtension` of a file name: from the last dot, `""`
+/// when there is none or it ends the name (`.bashrc` keeps its dot).
+fn dotnet_extension(name: &str) -> &str {
+    match name.rfind('.') {
+        Some(i) if i + 1 < name.len() => &name[i..],
+        _ => "",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A real Sonarr 4.0.20 writes `"extension": ""` for a file without one.
+    #[test]
+    fn extensions_like_dotnet() {
+        assert_eq!(dotnet_extension("a.mkv"), ".mkv");
+        assert_eq!(dotnet_extension("a.b.srt"), ".srt");
+        assert_eq!(dotnet_extension("Makefile"), "");
+        assert_eq!(dotnet_extension("trailing."), "");
+        assert_eq!(dotnet_extension(".bashrc"), ".bashrc");
+    }
 
     #[test]
     fn parents() {

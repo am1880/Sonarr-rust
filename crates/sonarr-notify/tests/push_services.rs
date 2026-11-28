@@ -417,5 +417,9 @@ async fn test_failures_carry_upstream_field_names() {
     let Err(NotifyError::Validation(failures)) = webhook.validate_settings() else {
         panic!("expected a validation failure");
     };
-    assert_eq!(failures, vec![ValidationFailure::new("Url", "Invalid Url")]);
+    // Upstream UrlValidator message, as a real Sonarr 4.0.20 answers.
+    assert_eq!(
+        failures,
+        vec![ValidationFailure::new("Url", "Invalid Url: 'not a url'")]
+    );
 }

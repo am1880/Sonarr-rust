@@ -268,7 +268,8 @@ impl AutoTagSpecification {
         }
     }
 
-    /// `SchemaBuilder.ToSchema(spec)` fields.
+    /// `SchemaBuilder.ToSchema(spec)` fields (0-based `order`, as a real
+    /// Sonarr 4.0.20 reports them).
     pub fn fields(&self) -> Vec<Field> {
         use AutoTaggingSpecificationKind as K;
         let field = |order: i32, name: &str, label: &str, field_type: &str, value: Value| Field {
@@ -295,7 +296,7 @@ impl AutoTagSpecification {
         };
         match &self.kind {
             K::Genre { value } => vec![field(
-                1,
+                0,
                 "value",
                 "Genre(s)",
                 "tag",
@@ -306,7 +307,7 @@ impl AutoTagSpecification {
                 let mut languages: Vec<&Language> =
                     Language::all().iter().filter(|l| l.id >= 0).collect();
                 languages.sort_by(|a, b| (a.id > 0).cmp(&(b.id > 0)).then(a.name.cmp(b.name)));
-                let mut f = field(1, "value", "Language", "select", Value::from(*value));
+                let mut f = field(0, "value", "Language", "select", Value::from(*value));
                 f.select_options = Some(
                     languages
                         .into_iter()
@@ -321,27 +322,27 @@ impl AutoTagSpecification {
                 vec![f]
             }
             K::QualityProfile { value } => vec![field(
-                1,
+                0,
                 "value",
                 "Quality Profile",
                 "qualityProfile",
                 Value::from(*value),
             )],
             K::RootFolder { value } => vec![field(
-                1,
+                0,
                 "value",
                 "Root Folder",
                 "rootFolder",
                 Value::from(value.as_str()),
             )],
             K::SeriesType { value } => {
-                let mut f = field(1, "value", "Series Type", "select", Value::from(*value));
+                let mut f = field(0, "value", "Series Type", "select", Value::from(*value));
                 f.select_options =
                     Some(enum_options(&[("Standard", 0), ("Daily", 1), ("Anime", 2)]));
                 vec![f]
             }
             K::Status { status } => {
-                let mut f = field(1, "status", "Status", "select", Value::from(*status));
+                let mut f = field(0, "status", "Status", "select", Value::from(*status));
                 f.select_options = Some(enum_options(&[
                     ("Deleted", -1),
                     ("Continuing", 0),
@@ -350,10 +351,10 @@ impl AutoTagSpecification {
                 ]));
                 vec![f]
             }
-            K::Tag { value } => vec![field(1, "value", "Tag", "seriesTag", Value::from(*value))],
+            K::Tag { value } => vec![field(0, "value", "Tag", "seriesTag", Value::from(*value))],
             K::Year { min, max } => vec![
-                field(1, "min", "Minimum Year", "number", Value::from(*min)),
-                field(2, "max", "Maximum Year", "number", Value::from(*max)),
+                field(0, "min", "Minimum Year", "number", Value::from(*min)),
+                field(1, "max", "Maximum Year", "number", Value::from(*max)),
             ],
         }
     }

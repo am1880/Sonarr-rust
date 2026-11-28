@@ -232,7 +232,7 @@ pub fn percent_of_episodes(episode_file_count: i32, episode_count: i32) -> f64 {
     if episode_count == 0 {
         0.0
     } else {
-        f64::from(episode_file_count) / f64::from(episode_count) * 100.0
+        f64::from(episode_file_count) * 100.0 / f64::from(episode_count)
     }
 }
 

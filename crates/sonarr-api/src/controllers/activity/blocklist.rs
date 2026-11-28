@@ -5,9 +5,11 @@ use axum::extract::State;
 use axum::routing::{delete, get};
 use axum::Router;
 use sonarr_core::services::activity::blocklist::{BlocklistService, BlocklistWithSeries};
+use sonarr_core::services::episodes::EpisodeFileCalculator;
 use sonarr_db::repositories::media::BlocklistFilter;
 
 use super::common::{api_error, count_i32, db_spec, ids, languages, protocol, quality, series};
+use crate::controllers::episodes::common::custom_format_refs;
 use crate::error::ApiResult;
 use crate::extract::{ApiJsonBody, IdPath};
 use crate::json::ApiJson;
@@ -23,8 +25,12 @@ pub fn routes() -> Router<AppState> {
         .route("/blocklist/{id}", delete(remove))
 }
 
-/// `BlocklistResourceMapper.MapToResource` (custom formats not calculated).
-pub fn blocklist_resource(b: &BlocklistWithSeries) -> BlocklistResource {
+/// `BlocklistResourceMapper.MapToResource`, custom formats from
+/// `ParseCustomFormat(blocklist, series)`.
+pub fn blocklist_resource(
+    b: &BlocklistWithSeries,
+    calc: &EpisodeFileCalculator,
+) -> BlocklistResource {
     let item = &b.item;
     BlocklistResource {
         id: item.id,
@@ -33,7 +39,7 @@ pub fn blocklist_resource(b: &BlocklistWithSeries) -> BlocklistResource {
         source_title: Some(item.source_title.clone()),
         languages: Some(languages(&item.languages)),
         quality: Some(quality(&item.quality)),
-        custom_formats: Some(Vec::new()),
+        custom_formats: Some(custom_format_refs(&calc.blocklist_formats(item, &b.series))),
         date: item.date,
         protocol: protocol(item.protocol),
         indexer: item.indexer.clone(),
@@ -67,11 +73,16 @@ async fn list(
         series_ids: ids(&q, "seriesIds")?,
         protocols,
     };
+    let calc = EpisodeFileCalculator::load(ctx).await?;
     let page = BlocklistService::new(ctx)
         .paged(&db_spec(&spec), &filter)
         .await
         .map_err(api_error)?;
-    let records = page.records.iter().map(blocklist_resource).collect();
+    let records = page
+        .records
+        .iter()
+        .map(|b| blocklist_resource(b, &calc))
+        .collect();
     Ok(ApiJson::ok(
         spec.into_resource(count_i32(page.total_records), records),
     ))

@@ -101,13 +101,14 @@ pub(crate) fn is_valid_url(url: &str) -> bool {
 }
 
 /// `IsValidUrl()` as used by the webhook-style notifiers: an absolute
-/// http(s) URL. Fails with `"<field>: Invalid Url"`.
+/// http(s) URL. Fails with upstream `UrlValidator`'s message,
+/// `Invalid Url: '<url>'` (as a real Sonarr 4.0.20 answers).
 pub(crate) fn validate_url(url: &str, field: &str) -> Result<(), NotifyError> {
     match url::Url::parse(url) {
         Ok(u) if u.scheme() == "http" || u.scheme() == "https" => Ok(()),
         _ => Err(NotifyError::Validation(vec![ValidationFailure::new(
             field,
-            "Invalid Url",
+            format!("Invalid Url: '{url}'"),
         )])),
     }
 }

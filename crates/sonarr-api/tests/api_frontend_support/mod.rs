@@ -91,6 +91,7 @@ impl MemoryStore {
             ("UpdateMechanism", "Docker"),
             ("UpdateScriptPath", ""),
             ("TrustCgnatIpAddresses", "False"),
+            ("Theme", "auto"),
         ] {
             v.insert(k.to_string(), val.to_string());
         }
@@ -122,6 +123,7 @@ impl HostConfigStore for MemoryStore {
             _ => AuthenticationType::None,
         };
         c.instance_name = v["InstanceName"].clone();
+        c.theme = v["Theme"].clone();
         Ok(c)
     }
 }

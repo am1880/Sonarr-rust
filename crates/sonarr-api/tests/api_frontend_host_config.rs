@@ -162,3 +162,27 @@ async fn validation_rules() {
     // Nothing was saved by the rejected requests.
     assert_eq!(t.store.values.lock().unwrap()["Port"], "8989");
 }
+
+/// Replayed against a real Sonarr 4.0.20: `PUT config/ui` with a new theme,
+/// then `PUT config/host`, keeps the theme. We kept it only in memory until
+/// a background task wrote it, and the host save reloaded the old one from
+/// `config.xml`.
+#[tokio::test]
+async fn ui_theme_is_written_to_config_xml_before_a_host_save() {
+    let t = app(config(), true).await;
+    let mut ui = send(&t.router, api("GET", "/api/v3/config/ui", None))
+        .await
+        .json();
+    ui["theme"] = json!("light");
+    let r = send(&t.router, api("PUT", "/api/v3/config/ui/1", Some(&ui))).await;
+    assert_eq!(r.status, StatusCode::ACCEPTED);
+    let host = send(&t.router, api("GET", "/api/v3/config/host", None))
+        .await
+        .json();
+    let r = send(&t.router, api("PUT", "/api/v3/config/host/1", Some(&host))).await;
+    assert_eq!(r.status, StatusCode::ACCEPTED, "{}", r.json());
+    let ui = send(&t.router, api("GET", "/api/v3/config/ui", None))
+        .await
+        .json();
+    assert_eq!(ui["theme"], "light");
+}

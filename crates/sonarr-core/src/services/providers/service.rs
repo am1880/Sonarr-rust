@@ -125,7 +125,10 @@ impl<K: ProviderKind> ProviderService<K> {
     /// presets.
     pub fn default_definitions(&self) -> Vec<DefaultDefinition<K::Extra>> {
         let mut infos = K::implementations();
-        infos.sort_by(|a, b| a.name.cmp(&b.name));
+        // `OrderBy(p => p.ImplementationName)` uses .NET's culture-aware
+        // comparer, which ignores case at the first level ("ntfy.sh"
+        // between "Notifiarr" and "Plex", "qBittorrent" before "rTorrent").
+        infos.sort_by_cached_key(|info| info.name.to_lowercase());
         infos
             .into_iter()
             .map(|info| {

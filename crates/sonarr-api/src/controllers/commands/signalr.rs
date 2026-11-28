@@ -152,6 +152,38 @@ pub fn invocation(message: Value) -> Value {
     json!({ "type": 1, "target": "receiveMessage", "arguments": [message] })
 }
 
+/// Resources upstream v4 broadcasts: the `RestControllerWithSignalR`
+/// controllers (and the calendar / wanted views of episodes). Other
+/// resource events stay internal; the UI logs an error for any name it has
+/// no handler for.
+const BROADCAST_RESOURCES: &[&str] = &[
+    "calendar",
+    "command",
+    "downloadclient",
+    "episode",
+    "episodefile",
+    "health",
+    "importlist",
+    "indexer",
+    "metadata",
+    "notification",
+    "qualitydefinition",
+    "queue",
+    "queue/details",
+    "queue/status",
+    "rootfolder",
+    "series",
+    "system/task",
+    "tag",
+    "wanted/cutoff",
+    "wanted/missing",
+];
+
+/// Whether a resource event is sent to SignalR clients.
+pub fn is_broadcast(name: &str) -> bool {
+    BROADCAST_RESOURCES.contains(&name)
+}
+
 /// Upstream v4 `SignalRMessage` for a resource change:
 /// `{"body":{"resource","action"},"name"}` (null resource omitted).
 pub fn signalr_message(event: &ResourceEvent) -> Value {
@@ -240,6 +272,7 @@ async fn serve_connection(
             }
             event = rx.recv() => {
                 match event {
+                    Ok(event) if !is_broadcast(&event.name) => {}
                     Ok(event) => {
                         let text = record(&invocation(signalr_message(&event)));
                         sink.send(Message::Text(text.into())).await?;

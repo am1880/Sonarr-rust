@@ -175,8 +175,14 @@ async fn fallback(State(state): State<AppState>, req: Request) -> Response {
         .get::<net::ClientInfo>()
         .cloned()
         .unwrap_or_default();
-    if !auth::ui_authorized(&state, &config, req.headers(), &client) {
-        return auth::login_challenge(Some(&ctx), &client, req.uri().query(), req.headers());
+    if !auth::ui_authorized(&state, &config, req.headers(), &client).await {
+        return auth::ui_challenge(
+            &config,
+            Some(&ctx),
+            &client,
+            req.uri().query(),
+            req.headers(),
+        );
     }
     middleware::url_base_redirect(&format!("{}{}", config.url_base, ctx.path_and_query()))
 }

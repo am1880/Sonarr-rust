@@ -366,6 +366,26 @@ async fn apply_pending_restore(app_data: &std::path::Path) {
     }
 }
 
+/// Commands that need the running HTTP state and `config.xml`
+/// (`ResetApiKey`).
+fn register_config_handlers(
+    registry: &mut sonarr_core::services::commands::HandlerRegistry,
+    prepared: &Prepared,
+) {
+    use sonarr_core::services::commands::CommandError;
+    if let Some(store) = prepared.frontend.host_config().cloned() {
+        let state = prepared.state.clone();
+        registry.register_fn("ResetApiKey", move |_, _| {
+            let (state, store) = (state.clone(), store.clone());
+            async move {
+                sonarr_api::controllers::maintenance::reset_api_key(&state, store.as_ref())
+                    .await
+                    .map_err(|e| CommandError::Failed(e.to_string()))
+            }
+        });
+    }
+}
+
 /// Handlers for the commands whose work exists so far; every other command
 /// fails with a "not implemented yet" message the UI shows.
 fn command_handlers() -> sonarr_core::services::commands::HandlerRegistry {
@@ -567,7 +587,11 @@ pub async fn run(
     }
     let commands = sonarr_core::services::commands::CommandRuntime::start(
         &prepared.core,
-        command_handlers(),
+        {
+            let mut registry = command_handlers();
+            register_config_handlers(&mut registry, &prepared);
+            registry
+        },
         std::future::pending::<()>(),
     );
     tracing::info!(target: LIFETIME, "Application started. Press Ctrl+C to shut down.");

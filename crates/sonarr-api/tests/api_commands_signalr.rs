@@ -160,6 +160,13 @@ async fn websocket_handshake_version_and_forwarded_events() {
         action: ResourceAction::Updated,
         resource: Some(json!({"id": 3, "name": "RssSync"})),
     });
+    // Not a SignalR resource upstream: the UI has no handler for it and
+    // logs "Unable to find handler for customfilter".
+    ctx.events().publish(ResourceEvent {
+        name: "customfilter".into(),
+        action: ResourceAction::Created,
+        resource: None,
+    });
     ctx.events().publish(ResourceEvent {
         name: "health".into(),
         action: ResourceAction::Sync,

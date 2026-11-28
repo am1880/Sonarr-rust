@@ -79,6 +79,19 @@ impl HostConfigStore for ConfigFileStore {
         .await
         .map_err(|e| ApiError::Internal(format!("saving config.xml failed: {e}")))?
     }
+
+    async fn reset_api_key(&self) -> Result<ApiConfig, ApiError> {
+        let file = self.file.clone();
+        let build = self.build.clone();
+        tokio::task::spawn_blocking(move || {
+            let mut file = lock(&file);
+            file.reset_api_key()
+                .map_err(|e| ApiError::Internal(format!("saving config.xml failed: {e}")))?;
+            Ok(api_config(file.config(), &build))
+        })
+        .await
+        .map_err(|e| ApiError::Internal(format!("saving config.xml failed: {e}")))?
+    }
 }
 
 /// Builds the [`Frontend`] extension and the session validator.
@@ -319,6 +332,55 @@ mod tests {
         let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(v["port"], 9090);
         assert_eq!(v["password"], "********");
+    }
+
+    /// `ResetApiKey` (General settings → Reset API key): a new key in
+    /// `config.xml` that the API accepts at once; the old one stops working.
+    #[tokio::test]
+    async fn reset_api_key_command_applies_a_new_key() {
+        use axum::body::Body;
+        use axum::http::Request;
+        use tower::ServiceExt as _;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.xml");
+        let file = ConfigFile::load(&path, &Env::from_pairs::<&str, &str>([])).unwrap();
+        let old = file.config().api_key.expose().to_string();
+        let build_info = BuildInfo::current();
+        let (frontend, _) = build_frontend(&file, dir.path(), &build_info).await;
+        let state = sonarr_api::AppState::new(api_config(file.config(), &build_info));
+        let store = frontend.host_config().cloned().unwrap();
+        sonarr_api::controllers::maintenance::reset_api_key(&state, store.as_ref())
+            .await
+            .unwrap();
+
+        let text = std::fs::read_to_string(&path).unwrap();
+        let new = text
+            .split("<ApiKey>")
+            .nth(1)
+            .and_then(|t| t.split("</ApiKey>").next())
+            .unwrap()
+            .to_string();
+        assert_ne!(new, old);
+        assert_eq!(new.len(), 32);
+        assert_eq!(state.config().api_key, new);
+        let app = sonarr_api::router(state);
+        let status = |key: String| {
+            let app = app.clone();
+            async move {
+                app.oneshot(
+                    Request::get("/api/v3/system/status")
+                        .header("X-Api-Key", key)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap()
+                .status()
+            }
+        };
+        assert_eq!(status(old).await, 401);
+        assert_ne!(status(new).await, 401);
     }
 
     async fn build_frontend(

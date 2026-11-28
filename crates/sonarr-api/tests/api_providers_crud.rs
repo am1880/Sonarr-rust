@@ -532,6 +532,26 @@ async fn metadata_definitions_after_startup() {
     assert_eq!(field(&updated, "seriesMetadata"), &json!(true));
 }
 
+/// Templates are ordered by implementation name ignoring case, as .NET's
+/// culture-aware `OrderBy`: the Add modals list "ntfy.sh" after
+/// "Notifiarr" and "qBittorrent" before "rTorrent" and "Transmission".
+#[tokio::test]
+async fn schema_is_ordered_by_name_ignoring_case() {
+    let (app, _ctx) = setup().await;
+    for kind in ["notification", "downloadclient", "indexer", "importlist"] {
+        let (_, schema) = call(&app, Method::GET, &format!("/api/v3/{kind}/schema"), None).await;
+        let names: Vec<String> = schema
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["implementationName"].as_str().unwrap().to_lowercase())
+            .collect();
+        let mut sorted = names.clone();
+        sorted.sort();
+        assert_eq!(names, sorted, "{kind}");
+    }
+}
+
 fn field_def<'a>(schema: &'a Value, name: &str) -> &'a Value {
     schema["fields"]
         .as_array()

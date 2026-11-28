@@ -18,6 +18,7 @@ use axum::Router;
 use sonarr_core::services::maintenance::health::{HealthCheckService, HealthEvent};
 
 use crate::controllers::frontend::HostConfigStore;
+use crate::error::ApiError;
 use crate::state::AppState;
 
 /// Routes mounted at `/api/v3` (API-key policy).
@@ -39,6 +40,17 @@ pub fn anonymous_routes() -> Router<AppState> {
 
 /// How often the configuration snapshot is compared.
 pub const CONFIG_WATCH_INTERVAL: Duration = Duration::from_secs(1);
+
+/// `ConfigFileProvider.Execute(ResetApiKeyCommand)`: a new API key in
+/// `config.xml`, required from the next request on (the URL base still
+/// changes only at a restart).
+pub async fn reset_api_key(state: &AppState, store: &dyn HostConfigStore) -> Result<(), ApiError> {
+    let mut config = store.reset_api_key().await?;
+    config.url_base = state.config().url_base.clone();
+    state.set_config(config);
+    tracing::info!("API key reset");
+    Ok(())
+}
 
 /// Watches the running configuration (`AppState::config`):
 ///

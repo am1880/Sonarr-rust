@@ -234,7 +234,11 @@ pub async fn lookup_resource(
 pub fn root_folder_resource(r: &RootFolder) -> RootFolderResource {
     RootFolderResource {
         id: r.id,
-        path: Some(r.path.clone()),
+        // `RootFolderResource.ToResource`: `model.Path.GetCleanPath()`; the
+        // stored path keeps the trailing slash it was added with.
+        path: Some(
+            sonarr_core::disk::path_ext::get_clean_path(&r.path).unwrap_or_else(|| r.path.clone()),
+        ),
         accessible: r.accessible,
         free_space: r.free_space,
         total_space: r.total_space,

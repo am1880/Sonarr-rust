@@ -21,7 +21,7 @@ A **Rust rewrite of [Sonarr](https://github.com/Sonarr/Sonarr)**, the TV series 
 
 The app ships as a Docker image that people can `docker pull` and swap in for an existing Sonarr container **without changing anything else** in their compose file or losing data. Someone coming from the official, `linuxserver/sonarr` or `hotio/sonarr` image changes only the `image:` line.
 
-- Image published to `ghcr.io/am1880/sonarr` (`latest` plus version tags), multi-arch: `linux/amd64` and `linux/arm64`.
+- Image published to `ghcr.io/am1880/sonarr-rust` (`latest` plus version tags), multi-arch: `linux/amd64` and `linux/arm64`.
 - Same container contract as the common images: port **8989**, config volume at **`/config`**, and the `PUID`, `PGID`, `UMASK` and `TZ` environment variables. Media and download paths are whatever the user mounts.
 - **Existing data must keep working.** On start, read an upstream `/config` directory as-is: `config.xml` (port, URL base, API key, auth settings) and the upstream SQLite databases (`sonarr.db`, `logs.db`). The API key must stay the same so connected apps keep working.
 - That makes the **upstream database schema the schema**. Use upstream's table and column names and value encodings; do not design a new one. Our migrations start from upstream's latest schema version and only move forward from there.

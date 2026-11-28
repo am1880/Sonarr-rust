@@ -5,7 +5,7 @@
 # logs.db) is used as-is and the API key stays the same.
 services:
   sonarr:
-    image: ghcr.io/am1880/sonarr:latest
+    image: ghcr.io/am1880/sonarr-rust:latest
     container_name: sonarr
     environment:
       - PUID=1000

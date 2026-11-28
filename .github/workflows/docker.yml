@@ -1,6 +1,6 @@
 name: Docker
 
-# Builds the multi-arch image and pushes it to ghcr.io/am1880/sonarr:
+# Builds the multi-arch image and pushes it to ghcr.io/am1880/sonarr-rust:
 #   push to main  -> :latest, :main, :sha-<short>
 #   tag vX.Y.Z    -> :X.Y.Z, :X.Y, :X (no :X for 0.x)
 #   pull request  -> build only, nothing pushed
@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  IMAGE: ghcr.io/am1880/sonarr
+  IMAGE: ghcr.io/am1880/sonarr-rust
 
 jobs:
   image:

@@ -5,7 +5,7 @@
 # volume, same PUID / PGID / UMASK / TZ variables.
 #
 #   docker build -t sonarr .
-#   docker buildx build --platform linux/amd64,linux/arm64 -t ghcr.io/am1880/sonarr .
+#   docker buildx build --platform linux/amd64,linux/arm64 -t ghcr.io/am1880/sonarr-rust .
 #
 # The binary is cross-compiled on the build host (no emulation) to a static
 # musl executable with cargo-zigbuild, and the web UI (upstream's v4
@@ -75,7 +75,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
       [0-9]*.[0-9]*) ;; \
       *) version="$(sed -n 's/^version = "\([0-9.]*\)"$/\1/p' Cargo.toml | head -n 1).${BUILD_NUMBER}" ;; \
     esac; \
-    printf 'PackageVersion=%s\nPackageAuthor=[am1880](https://github.com/am1880/sonarr)\nUpdateMethod=Docker\nBranch=main\n' "${version}" \
+    printf 'PackageVersion=%s\nPackageAuthor=[am1880](https://github.com/am1880/Sonarr-rust)\nUpdateMethod=Docker\nBranch=main\n' "${version}" \
       > /out/package_info
 
 # ---------------------------------------------------------------------------
@@ -89,8 +89,8 @@ ARG BUILD_DATE
 
 LABEL org.opencontainers.image.title="Sonarr" \
       org.opencontainers.image.description="Sonarr, the TV series PVR, rewritten in Rust. Drop-in replacement for the Sonarr container images." \
-      org.opencontainers.image.source="https://github.com/am1880/sonarr" \
-      org.opencontainers.image.url="https://github.com/am1880/sonarr" \
+      org.opencontainers.image.source="https://github.com/am1880/Sonarr-rust" \
+      org.opencontainers.image.url="https://github.com/am1880/Sonarr-rust" \
       org.opencontainers.image.licenses="GPL-3.0-only" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${REVISION}" \

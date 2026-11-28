@@ -31,7 +31,8 @@ def main() -> int:
 
     with open("README.md", encoding="utf-8") as handle:
         readme = handle.read()
-    block = f"{START}\n**{count:,}** image downloads\n{END}"
+    badge = f"https://img.shields.io/badge/image_downloads-{count:,}-brightgreen"
+    block = f"{START}\n[![Image downloads]({badge})]({PAGE})\n{END}"
     updated, replaced = re.subn(
         re.escape(START) + r".*?" + re.escape(END), block, readme, flags=re.S
     )

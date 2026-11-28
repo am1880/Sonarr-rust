@@ -6,16 +6,16 @@
 
 **Sonarr, rewritten in Rust.** Same UI, same API, same `/config`. Starts in milliseconds and uses a fraction of the memory.
 
-[![CI](https://github.com/am1880/Sonarr-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/am1880/Sonarr-rust/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/github/actions/workflow/status/am1880/Sonarr-rust/ci.yml?branch=main&label=tests)](https://github.com/am1880/Sonarr-rust/actions/workflows/ci.yml)
 [![Status](https://img.shields.io/badge/status-beta-orange)](#what-was-tested)
-[![Stars](https://img.shields.io/github/stars/am1880/Sonarr-rust?style=flat)](https://github.com/am1880/Sonarr-rust/stargazers)
-[![Issues](https://img.shields.io/github/issues/am1880/Sonarr-rust)](https://github.com/am1880/Sonarr-rust/issues)
-[![Last commit](https://img.shields.io/github/last-commit/am1880/Sonarr-rust)](https://github.com/am1880/Sonarr-rust/commits/main)
 [![Licence](https://img.shields.io/badge/licence-GPL--3.0-blue)](LICENSE)
+[![Last commit](https://img.shields.io/github/last-commit/am1880/Sonarr-rust)](https://github.com/am1880/Sonarr-rust/commits/main)
 
 <!-- downloads:start -->
-**6** image downloads
+[![Image downloads](https://img.shields.io/badge/image_downloads-6-brightgreen)](https://github.com/am1880/Sonarr-rust/pkgs/container/sonarr-rust)
 <!-- downloads:end -->
+[![Stars](https://img.shields.io/github/stars/am1880/Sonarr-rust?style=flat&color=yellow)](https://github.com/am1880/Sonarr-rust/stargazers)
+[![Issues](https://img.shields.io/github/issues/am1880/Sonarr-rust)](https://github.com/am1880/Sonarr-rust/issues)
 
 <img src="screenshots/series.png" width="820" alt="The series page">
 

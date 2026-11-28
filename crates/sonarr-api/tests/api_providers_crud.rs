@@ -501,3 +501,73 @@ async fn metadata_definitions_after_startup() {
     assert_eq!(field(&updated, "episodeImageThumb"), &json!(true));
     assert_eq!(field(&updated, "seriesMetadata"), &json!(true));
 }
+
+fn field_def<'a>(schema: &'a Value, name: &str) -> &'a Value {
+    schema["fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["name"] == name)
+        .unwrap_or_else(|| panic!("no field {name} in {}", schema["implementation"]))
+}
+
+/// Field flags and messages as a real Sonarr 4.0.20 reports them in
+/// `/schema`: we had `advanced: false` on every download-client field and
+/// on many indexer / notification / metadata fields (the UI then shows
+/// them without "Show Advanced"), literal `{appName}` in download-client
+/// help texts, no provider messages for rTorrent / Flood / Download
+/// Station, and a `number` Plex port where upstream has a `textbox`.
+#[tokio::test]
+async fn schema_flags_match_upstream() {
+    let (app, _ctx) = setup().await;
+    for kind in [
+        "downloadclient",
+        "indexer",
+        "notification",
+        "importlist",
+        "metadata",
+    ] {
+        let (_, schema) = call(&app, Method::GET, &format!("/api/v3/{kind}/schema"), None).await;
+        let text = schema.to_string();
+        assert!(
+            !text.contains("{appName}"),
+            "{kind} schema has an unresolved token"
+        );
+    }
+    let qbit = template(&app, "downloadclient", "QBittorrent").await;
+    assert_eq!(field_def(&qbit, "urlBase")["advanced"], true);
+    assert_eq!(field_def(&qbit, "tvImportedCategory")["advanced"], true);
+    assert_eq!(field_def(&qbit, "host")["advanced"], false);
+    assert_eq!(
+        field_def(&qbit, "tvCategory")["helpText"],
+        "Adding a category specific to Sonarr avoids conflicts with unrelated non-Sonarr downloads. Using a category is optional, but strongly recommended."
+    );
+    let rtorrent = template(&app, "downloadclient", "RTorrent").await;
+    assert_eq!(rtorrent["message"]["type"], "info");
+    let ds = template(&app, "downloadclient", "TorrentDownloadStation").await;
+    assert_eq!(ds["message"]["type"], "warning");
+
+    let torznab = template(&app, "indexer", "Torznab").await;
+    for name in [
+        "minimumSeeders",
+        "seedCriteria.seedTime",
+        "multiLanguages",
+        "failDownloads",
+    ] {
+        assert_eq!(field_def(&torznab, name)["advanced"], true, "{name}");
+    }
+    assert_eq!(
+        field_def(&torznab, "seedCriteria.seedRatio")["advanced"],
+        false
+    );
+
+    let discord = template(&app, "notification", "Discord").await;
+    assert_eq!(field_def(&discord, "grabFields")["advanced"], true);
+    let plex = template(&app, "notification", "PlexServer").await;
+    assert_eq!(field_def(&plex, "port")["type"], "textbox");
+    assert_eq!(field_def(&plex, "mapFrom")["advanced"], true);
+
+    let xbmc = template(&app, "metadata", "XbmcMetadata").await;
+    assert_eq!(field_def(&xbmc, "episodeImageThumb")["advanced"], true);
+    assert_eq!(field_def(&xbmc, "seriesMetadata")["advanced"], false);
+}

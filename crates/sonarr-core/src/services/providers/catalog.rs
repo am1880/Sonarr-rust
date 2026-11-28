@@ -114,9 +114,35 @@ pub fn download_client_implementations() -> Vec<ImplementationInfo> {
         .iter()
         .map(|i| ImplementationInfo {
             protocol: protocol(i.protocol as i32),
+            message: download_client_message(i.implementation),
             ..ImplementationInfo::base(i.implementation, i.name, i.config_contract)
         })
         .collect()
+}
+
+/// The `Message` overrides of upstream's download clients (`RTorrent`,
+/// `Flood`, `TorrentDownloadStation`, `UsenetDownloadStation`), with
+/// `{appName}` resolved as upstream's localisation does.
+fn download_client_message(implementation: &str) -> Option<ProviderMessageInfo> {
+    let (message, kind) = match implementation {
+        "RTorrent" => (
+            "rTorrent will not pause torrents when they meet the seed criteria. Sonarr will handle automatic removal of torrents based on the current seed criteria in Settings->Indexers only when Remove Completed is enabled.  After importing it will also set sonarr_imported as an rTorrent view, which can be used in rTorrent scripts to customize behavior.",
+            ProviderMessageKind::Info,
+        ),
+        "Flood" => (
+            "Sonarr will handle automatic removal of torrents based on the current seed criteria in Settings -> Indexers",
+            ProviderMessageKind::Info,
+        ),
+        "TorrentDownloadStation" | "UsenetDownloadStation" => (
+            "Sonarr is unable to connect to Download Station if 2-Factor Authentication is enabled on your DSM account",
+            ProviderMessageKind::Warning,
+        ),
+        _ => return None,
+    };
+    Some(ProviderMessageInfo {
+        message: message.to_string(),
+        kind,
+    })
 }
 
 /// Notification implementations.
@@ -344,7 +370,12 @@ pub fn metadata_schema(implementation: &str) -> Vec<ProviderField> {
             help_link: None,
             value: json!(f.default),
             field_type: "checkbox".to_string(),
-            advanced: false,
+            // `Advanced = true` in upstream's `XbmcMetadataSettings` (the
+            // only consumer with these fields).
+            advanced: matches!(
+                f.property,
+                "seriesMetadataEpisodeGuide" | "seriesMetadataUrl" | "episodeImageThumb"
+            ),
             select_options: None,
             select_options_provider_action: None,
             section: Some(f.section.to_string()),

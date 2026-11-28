@@ -279,18 +279,22 @@ const ADDITIONAL_PARAMETERS: FieldDef = field("AdditionalParameters", "Additiona
     .help("Please note if you change the category you will have to add required/restricted rules about the subgroups to avoid foreign language releases.");
 const MULTI_LANGUAGES: FieldDef = field("MultiLanguages", "Multi Languages")
     .options(LANGUAGES)
+    .advanced()
     .help("What languages are normally in a multi release on this indexer?");
 const FAIL_DOWNLOADS_FIELD: FieldDef = field("FailDownloads", "Fail Downloads")
     .options(Options::Static(FAIL_DOWNLOADS))
+    .advanced()
     .help("While processing completed downloads Sonarr will treat these selected filetypes as failed downloads. Set 'Additional Rejected File Extensions' in Media Management settings");
 const MINIMUM_SEEDERS: FieldDef = field("MinimumSeeders", "Minimum Seeders")
     .ty(FieldType::Number)
+    .advanced()
     .help("Minimum number of seeders required.");
 const REJECT_BLOCKLISTED: FieldDef = field(
     "RejectBlocklistedTorrentHashesWhileGrabbing",
     "Reject Blocklisted Torrent Hashes While Grabbing",
 )
 .ty(FieldType::Checkbox)
+.advanced()
 .help("If a torrent is blocked by hash it may not properly be rejected during RSS/Search for some indexers, enabling this will allow it to be rejected after the torrent is grabbed, but before it is sent to the client.");
 const REJECT_BLOCKED_EXTENSIONS: FieldDef = field(
     "RejectTorrentFilesWithBlockedExtensionsWhileGrabbing",
@@ -307,6 +311,7 @@ const SEED_CRITERIA_FIELDS: &[FieldDef] = &[
         .help("The ratio a torrent should reach before stopping, empty uses the download client's default. Ratio should be at least 1.0 and follow the indexers rules"),
     field("SeedTime", "Seed Time")
         .ty(FieldType::Number)
+        .advanced()
         .unit("minutes")
         .help("The time a torrent should be seeded before stopping, empty uses the download client's default"),
     field("SeasonPackSeedGoal", "Seeding Goal for Season Packs")
@@ -318,6 +323,7 @@ const SEED_CRITERIA_FIELDS: &[FieldDef] = &[
         .help("The ratio a season pack torrent should reach before stopping, empty uses the download client's default. Ratio should be at least 1.0 and follow the indexers rules"),
     field("SeasonPackSeedTime", "Season Pack Seed Time")
         .ty(FieldType::Number)
+        .advanced()
         .unit("minutes")
         .help("The time a season pack torrent should be seeded before stopping, empty uses the download client's default"),
 ];
@@ -433,9 +439,11 @@ const HDBITS: &[FieldDef] = &[
         .help("If unspecified, all options are used."),
     field("Codecs", "Codecs")
         .options(Options::Static(HDBITS_CODECS))
+        .advanced()
         .help("If unspecified, all options are used."),
     field("Mediums", "Mediums")
         .options(Options::Static(HDBITS_MEDIUMS))
+        .advanced()
         .help("If unspecified, all options are used."),
     MINIMUM_SEEDERS,
     SEED_CRITERIA,

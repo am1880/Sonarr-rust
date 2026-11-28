@@ -57,6 +57,9 @@ fn every_stored_implementation_name_is_registered() {
         "Prowl",
         "SynologyIndexer",
         "Trakt",
+        "Join",
+        "Pushcut",
+        "Twitter",
     ] {
         let n = build(name);
         assert_eq!(n.definition().map(|d| d.id), Some(7), "{name}");
@@ -70,16 +73,18 @@ fn every_stored_implementation_name_is_registered() {
 #[test]
 fn unknown_implementation_is_an_error() {
     let err = create_notification(
-        "Twitter",
+        "FutureNotifier",
         NotificationDefinition::default(),
         &serde_json::Value::Null,
         reqwest::Client::new(),
         AppContext::default(),
     )
     .err();
-    assert!(matches!(err, Some(NotifyError::UnknownImplementation(ref n)) if n == "Twitter"));
-    assert!(settings_schema("Twitter").is_empty());
-    assert!(default_settings("Twitter").is_none());
+    assert!(
+        matches!(err, Some(NotifyError::UnknownImplementation(ref n)) if n == "FutureNotifier")
+    );
+    assert!(settings_schema("FutureNotifier").is_empty());
+    assert!(default_settings("FutureNotifier").is_none());
 }
 
 #[test]

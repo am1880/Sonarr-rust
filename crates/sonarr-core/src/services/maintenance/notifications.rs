@@ -579,7 +579,7 @@ impl NotificationSource for ConfiguredNotifications {
                 continue;
             }
             if let Ok(n) = svc.instance(&d).await {
-                if n.validate_settings().is_ok() {
+                if n.settings_are_valid() {
                     out.push(LiveNotification {
                         definition: d,
                         notification: n,

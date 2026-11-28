@@ -22,6 +22,7 @@ pub mod discord;
 pub mod email;
 pub mod emby;
 pub mod gotify;
+pub mod join;
 pub mod kodi;
 pub mod mailgun;
 pub mod notifiarr;
@@ -29,6 +30,7 @@ pub mod ntfy;
 pub mod plex;
 pub mod prowl;
 pub mod pushbullet;
+pub mod pushcut;
 pub mod pushover;
 pub mod sendgrid;
 pub mod signal;
@@ -37,6 +39,7 @@ pub mod slack;
 pub mod synology;
 pub mod telegram;
 pub mod trakt;
+pub mod twitter;
 pub mod webhook;
 
 pub use common::ValidationFailure;
@@ -102,6 +105,15 @@ pub trait Notification: Send + Sync {
         Ok(())
     }
 
+    /// Upstream `Settings.Validate().IsValid`: no errors (warnings, such as
+    /// Twitter's "use direct messages", do not count).
+    fn settings_are_valid(&self) -> bool {
+        match self.validate_settings() {
+            Ok(()) => true,
+            Err(e) => e.into_validation_failures().iter().all(|f| f.is_warning),
+        }
+    }
+
     /// The settings field (upstream `PropertyName`) a failed
     /// [`Notification::test`] is reported against by
     /// [`Notification::test_failures`], as upstream's `Test()` does (e.g.
@@ -128,6 +140,18 @@ pub trait Notification: Send + Sync {
     /// `NotificationService.ProcessQueue`); errors are logged there.
     async fn process_queue(&self) -> Result<(), NotifyError> {
         Ok(())
+    }
+
+    /// Upstream `RequestAction(action, query)` (OAuth sign-in steps,
+    /// device lists): the response body, or `None` for an action the
+    /// provider does not know (upstream answers `{}`).
+    async fn request_action(
+        &self,
+        action: &str,
+        query: &std::collections::HashMap<String, String>,
+    ) -> Result<Option<serde_json::Value>, NotifyError> {
+        let _ = (action, query);
+        Ok(None)
     }
 
     async fn on_grab(&self, message: &GrabMessage) -> Result<(), NotifyError> {

@@ -92,7 +92,7 @@ impl ProviderService<NotificationKind> {
                 tracing::warn!(notification = %d.name, "skipping connection with unusable settings");
                 continue;
             };
-            if notification.validate_settings().is_err() {
+            if !notification.settings_are_valid() {
                 continue;
             }
             out.push(LiveNotification {

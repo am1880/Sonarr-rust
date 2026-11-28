@@ -129,6 +129,19 @@ pub(crate) fn is_valid_url_base(url_base: &str) -> bool {
     }
 }
 
+/// FluentValidation's display name of a PascalCase property
+/// (`"ApiKey"` -> `"Api Key"`).
+pub(crate) fn display_name(property: &str) -> String {
+    let mut out = String::new();
+    for (i, c) in property.chars().enumerate() {
+        if i > 0 && c.is_uppercase() {
+            out.push(' ');
+        }
+        out.push(c);
+    }
+    out
+}
+
 /// Collects upstream-style validation failures.
 #[derive(Debug, Default)]
 pub(crate) struct Validation {
@@ -139,6 +152,25 @@ impl Validation {
     pub(crate) fn check(&mut self, ok: bool, field: &str, message: &str) {
         if !ok {
             self.failures.push(ValidationFailure::new(field, message));
+        }
+    }
+
+    /// FluentValidation `NotEmpty()` with its default message
+    /// (`'Api Key' must not be empty.`).
+    pub(crate) fn not_empty(&mut self, value: &str, property: &str) {
+        if is_blank(value) {
+            self.failures.push(ValidationFailure::new(
+                property,
+                format!("'{}' must not be empty.", display_name(property)),
+            ));
+        }
+    }
+
+    /// A rule with `.AsWarning()`.
+    pub(crate) fn warn(&mut self, ok: bool, field: &str, message: &str) {
+        if !ok {
+            self.failures
+                .push(ValidationFailure::warning(field, message));
         }
     }
 

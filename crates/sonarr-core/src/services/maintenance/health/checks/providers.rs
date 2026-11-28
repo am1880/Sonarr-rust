@@ -40,7 +40,7 @@ impl HealthCheckProvider for NotificationStatusCheck {
                 continue;
             }
             let valid = match svc.instance(&d).await {
-                Ok(n) => n.validate_settings().is_ok(),
+                Ok(n) => n.settings_are_valid(),
                 Err(_) => false,
             };
             if valid {

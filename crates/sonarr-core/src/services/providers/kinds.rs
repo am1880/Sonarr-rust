@@ -16,7 +16,7 @@ use super::catalog::{self, ImplementationInfo};
 use super::fields::{self, ProviderField};
 use super::service::ProviderEnvironment;
 use super::status::ProviderStatusService;
-use super::{instances, ProviderDefinition, ProviderFailure, ProviderResult};
+use super::{instances, ProviderDefinition, ProviderError, ProviderFailure, ProviderResult};
 
 /// One provider kind (indexers, download clients, ...).
 #[async_trait]
@@ -703,6 +703,20 @@ impl ProviderKind for NotificationKind {
     ) -> ProviderResult<Vec<ProviderFailure>> {
         let n = instances::notification_instance(env, d).await?;
         Ok(n.test_failures().await.iter().map(notify_failure).collect())
+    }
+
+    /// Upstream `RequestAction` (Twitter's OAuth sign-in steps).
+    async fn request_action(
+        env: &ProviderEnvironment,
+        d: &ProviderDefinition<NotificationExtra>,
+        action: &str,
+        query: &[(String, String)],
+    ) -> ProviderResult<Option<Value>> {
+        let n = instances::build_notification(env, d).await?;
+        let query: std::collections::HashMap<String, String> = query.iter().cloned().collect();
+        n.request_action(action, &query)
+            .await
+            .map_err(|e| ProviderError::Invalid(e.to_string()))
     }
 
     async fn record_test_result(

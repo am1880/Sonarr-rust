@@ -259,3 +259,35 @@ async fn unknown_provider_rows_are_hidden_and_never_modified() {
 
     assert_eq!(snapshot(&ctx).await, before);
 }
+
+/// The upstream v4 providers that were missing are now listed, and the
+/// Twitter sign-in action reaches the provider.
+#[tokio::test]
+async fn upstream_v4_notifications_are_in_the_schema() {
+    let (app, _ctx) = setup().await;
+    let (status, schema) = call(&app, Method::GET, "/api/v3/notification/schema", None).await;
+    assert_eq!(status, StatusCode::OK);
+    let schema = schema.as_array().unwrap();
+    for implementation in ["Join", "Pushcut", "Twitter"] {
+        let item = schema
+            .iter()
+            .find(|s| s["implementation"] == implementation)
+            .unwrap_or_else(|| panic!("{implementation} missing"));
+        assert_eq!(item["configContract"], format!("{implementation}Settings"));
+        assert!(!item["fields"].as_array().unwrap().is_empty());
+    }
+    let twitter = schema
+        .iter()
+        .find(|s| s["implementation"] == "Twitter")
+        .unwrap()
+        .clone();
+    let (status, body) = call(
+        &app,
+        Method::POST,
+        "/api/v3/notification/action/startOAuth?callbackUrl=http%3A%2F%2Flocalhost%2Foauth.html",
+        Some(twitter),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(body.to_string().contains("Consumer Key"), "{body}");
+}

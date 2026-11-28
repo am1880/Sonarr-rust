@@ -335,6 +335,7 @@ const DEFS: &[&ImplementationDef] = &[
     &schema_data::DISCORD,
     &schema_data::EMAIL,
     &schema_data::GOTIFY,
+    &schema_data::JOIN,
     &schema_data::MAIL_GUN,
     &schema_data::MEDIA_BROWSER,
     &schema_data::NOTIFIARR,
@@ -342,6 +343,7 @@ const DEFS: &[&ImplementationDef] = &[
     &schema_data::PLEX_SERVER,
     &schema_data::PROWL,
     &schema_data::PUSH_BULLET,
+    &schema_data::PUSHCUT,
     &schema_data::PUSHOVER,
     &schema_data::SEND_GRID,
     &schema_data::SIGNAL,
@@ -350,6 +352,7 @@ const DEFS: &[&ImplementationDef] = &[
     &schema_data::SYNOLOGY_INDEXER,
     &schema_data::TELEGRAM,
     &schema_data::TRAKT,
+    &schema_data::TWITTER,
     &schema_data::WEBHOOK,
     &schema_data::XBMC,
 ];
@@ -421,6 +424,7 @@ pub fn default_settings(implementation: &str) -> Option<serde_json::Value> {
         "Discord" => to_json(&discord::DiscordSettings::default()),
         "Email" => to_json(&email::EmailSettings::default()),
         "Gotify" => to_json(&gotify::GotifySettings::default()),
+        "Join" => to_json(&join::JoinSettings::default()),
         "MailGun" => to_json(&mailgun::MailgunSettings::default()),
         "MediaBrowser" => to_json(&emby::MediaBrowserSettings::default()),
         "Notifiarr" => to_json(&notifiarr::NotifiarrSettings::default()),
@@ -428,6 +432,7 @@ pub fn default_settings(implementation: &str) -> Option<serde_json::Value> {
         "PlexServer" => to_json(&plex::PlexServerSettings::default()),
         "Prowl" => to_json(&prowl::ProwlSettings::default()),
         "PushBullet" => to_json(&pushbullet::PushBulletSettings::default()),
+        "Pushcut" => to_json(&pushcut::PushcutSettings::default()),
         "Pushover" => to_json(&pushover::PushoverSettings::default()),
         "SendGrid" => to_json(&sendgrid::SendGridSettings::default()),
         "Signal" => to_json(&signal::SignalSettings::default()),
@@ -436,6 +441,7 @@ pub fn default_settings(implementation: &str) -> Option<serde_json::Value> {
         "SynologyIndexer" => to_json(&synology::SynologyIndexerSettings::default()),
         "Telegram" => to_json(&telegram::TelegramSettings::default()),
         "Trakt" => to_json(&trakt::TraktSettings::default()),
+        "Twitter" => to_json(&twitter::TwitterSettings::default()),
         "Webhook" => to_json(&webhook::WebhookSettings::default()),
         "Xbmc" => to_json(&kodi::XbmcSettings::default()),
         _ => return None,
@@ -524,6 +530,7 @@ pub fn create_notification(
         )),
         "Email" => Box::new(email::Email::new(settings(s)?)),
         "Gotify" => Box::new(gotify::Gotify::with_client(settings(s)?, client)),
+        "Join" => Box::new(join::Join::with_client(settings(s)?, client)),
         "MailGun" => Box::new(mailgun::Mailgun::with_client(settings(s)?, client)),
         "MediaBrowser" => Box::new(emby::MediaBrowser::with_client(settings(s)?, client)),
         "Notifiarr" => Box::new(notifiarr::Notifiarr::with_client(
@@ -539,6 +546,7 @@ pub fn create_notification(
         )),
         "Prowl" => Box::new(prowl::Prowl::with_client(settings(s)?, client)),
         "PushBullet" => Box::new(pushbullet::PushBullet::with_client(settings(s)?, client)),
+        "Pushcut" => Box::new(pushcut::Pushcut::with_client(settings(s)?, client)),
         "Pushover" => Box::new(pushover::Pushover::with_client(settings(s)?, client)),
         "SendGrid" => Box::new(sendgrid::SendGrid::with_client(settings(s)?, client)),
         "Signal" => Box::new(signal::Signal::with_client(settings(s)?, client)),
@@ -551,6 +559,7 @@ pub fn create_notification(
             client,
         )),
         "Trakt" => Box::new(trakt::Trakt::with_client(settings(s)?, client)),
+        "Twitter" => Box::new(twitter::Twitter::with_client(settings(s)?, client)),
         "Webhook" => Box::new(webhook::Webhook::with_client(
             settings(s)?,
             ctx.instance_name,
@@ -604,6 +613,14 @@ impl Notification for Defined {
 
     async fn process_queue(&self) -> Result<(), NotifyError> {
         self.inner.process_queue().await
+    }
+
+    async fn request_action(
+        &self,
+        action: &str,
+        query: &std::collections::HashMap<String, String>,
+    ) -> Result<Option<serde_json::Value>, NotifyError> {
+        self.inner.request_action(action, query).await
     }
 
     async fn on_grab(&self, message: &GrabMessage) -> Result<(), NotifyError> {

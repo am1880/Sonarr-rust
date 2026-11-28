@@ -175,6 +175,7 @@ struct MetadataFieldDef {
     help_text: &'static str,
     section: &'static str,
     default: bool,
+    hidden: bool,
 }
 
 struct MetadataDef {
@@ -197,15 +198,41 @@ const fn mf(
         help_text,
         section,
         default,
+        hidden: false,
     }
 }
 
 const META: &str = "metadata";
 const IMAGE: &str = "image";
 
-/// Upstream's metadata consumers, ordered by class name as upstream's
-/// container lists them.
+/// Upstream v4's metadata consumers in its container's order (by class
+/// name, descending): the order of the default definitions a new database
+/// gets (Xbmc id 1, Wdtv 2, Roksbox 3, Plex 4, Kometa 5), and so the order
+/// enabled consumers run in (Roksbox and WDTV both write `<episode>.xml`;
+/// the later one wins) and existing files are claimed in.
+pub(crate) const METADATA_CONTAINER_ORDER: &[&str] = &[
+    "XbmcMetadata",
+    "WdtvMetadata",
+    "RoksboxMetadata",
+    "PlexMetadata",
+    "KometaMetadata",
+];
+
+/// Upstream's metadata consumers.
 const METADATA: &[MetadataDef] = &[
+    MetadataDef {
+        implementation: "KometaMetadata",
+        name: "Kometa",
+        config_contract: "KometaMetadataSettings",
+        fields: &[MetadataFieldDef {
+            property: "deprecated",
+            label: "Deprecated",
+            help_text: "",
+            section: IMAGE,
+            default: true,
+            hidden: true,
+        }],
+    },
     MetadataDef {
         implementation: "PlexMetadata",
         name: "Plex",
@@ -308,11 +335,21 @@ fn metadata_def(implementation: &str) -> Option<&'static MetadataDef> {
         .find(|d| d.implementation.eq_ignore_ascii_case(implementation))
 }
 
-/// Metadata consumer implementations.
+/// Metadata consumer implementations, in [`METADATA_CONTAINER_ORDER`].
 pub fn metadata_implementations() -> Vec<ImplementationInfo> {
-    METADATA
+    METADATA_CONTAINER_ORDER
         .iter()
-        .map(|d| ImplementationInfo::base(d.implementation, d.name, d.config_contract))
+        .filter_map(|i| metadata_def(i))
+        .map(|d| {
+            let mut info = ImplementationInfo::base(d.implementation, d.name, d.config_contract);
+            if d.implementation == "KometaMetadata" {
+                info.message = Some(ProviderMessageInfo {
+                    message: "Kometa files will no longer be created, support will be removed completely in v5".into(),
+                    kind: ProviderMessageKind::Warning,
+                });
+            }
+            info
+        })
         .collect()
 }
 
@@ -339,7 +376,7 @@ pub fn metadata_schema(implementation: &str) -> Vec<ProviderField> {
             name: f.property.to_string(),
             label: Some(f.label.to_string()),
             unit: None,
-            help_text: Some(f.help_text.to_string()),
+            help_text: (!f.help_text.is_empty()).then(|| f.help_text.to_string()),
             help_text_warning: None,
             help_link: None,
             value: json!(f.default),
@@ -348,7 +385,7 @@ pub fn metadata_schema(implementation: &str) -> Vec<ProviderField> {
             select_options: None,
             select_options_provider_action: None,
             section: Some(f.section.to_string()),
-            hidden: None,
+            hidden: f.hidden.then(|| "hidden".to_string()),
             privacy: "normal".to_string(),
             placeholder: None,
             is_float: false,

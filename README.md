@@ -7,6 +7,7 @@
 **Sonarr, rewritten in Rust.** Same UI, same API, same `/config`. Starts in milliseconds and uses a fraction of the memory.
 
 [![CI](https://github.com/am1880/Sonarr-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/am1880/Sonarr-rust/actions/workflows/ci.yml)
+[![Status](https://img.shields.io/badge/status-beta-orange)](#what-was-tested)
 [![Licence](https://img.shields.io/badge/licence-GPL--3.0-blue)](LICENSE)
 
 <!-- downloads:start -->
@@ -57,7 +58,7 @@ services:
 
 Already running Sonarr? Stop it, **copy your `/config` folder**, change only the `image:` line, and start it again. Read [the one-way upgrade](#existing-databases-a-one-way-upgrade) first.
 
-> **Status: tested against real software, not yet run on a real user's library.**
+> **Status: beta.** Expect bugs, and keep a backup of your `/config`. Tested against real software, not yet proven over time on real libraries.
 > The server has been run side by side with official Sonarr 4.0.20: it took over real `linuxserver/sonarr` and `hotio/sonarr` config folders with only the image changed, its API answers were compared request by request, the whole web UI was driven page by page against both, a 281-file library was imported, renamed and upgraded on both with identical results, and it was tried with real download clients (qBittorrent, Transmission, Deluge, SABnzbd, NZBGet, rTorrent, Flood, aria2) and real apps (Prowlarr, Jellyseerr, Bazarr, Recyclarr, Unpackerr). See [What was tested](#what-was-tested). **No one has yet run it on a real, years-old library.** Importing moves and deletes files, so start it on a **copy** of your `/config` first, and keep the pre-upgrade database backup it writes.
 
 ## What works

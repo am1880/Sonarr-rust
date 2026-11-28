@@ -211,7 +211,40 @@ async fn empty_database_returns_well_formed_pages() {
     ] {
         assert_eq!(h.json(uri).await, json!([]), "{uri}");
     }
-    assert!(h.json("/api/v3/diskspace").await.is_array());
+    let disks = h.json("/api/v3/diskspace").await;
+    // Upstream writes `label` even when the volume has none.
+    for d in disks.as_array().unwrap() {
+        assert!(d["label"].is_string(), "{d}");
+    }
+}
+
+/// Deprecated upstream but still served (v3 clients such as Overseerr and
+/// LunaSea call it); we answered 404.
+#[tokio::test]
+async fn language_profile_endpoints_answer_the_deprecated_profile() {
+    let h = Harness::new(false).await;
+    let profile = json!({
+        "name": "Deprecated",
+        "upgradeAllowed": true,
+        "cutoff": {"id": 1, "name": "English"},
+        "languages": [{"language": {"id": 1, "name": "English"}, "allowed": true}],
+        "id": 1
+    });
+    assert_eq!(h.json("/api/v3/languageprofile").await, json!([profile]));
+    assert_eq!(h.json("/api/v3/languageprofile/1").await, profile);
+    assert_eq!(h.json("/api/v3/languageprofile/schema").await, profile);
+    let (status, _, _) = h
+        .send(
+            Method::PUT,
+            "/api/v3/languageprofile/1",
+            Some(profile.clone()),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let (status, _, _) = h
+        .send(Method::DELETE, "/api/v3/languageprofile/0", None)
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]
@@ -842,10 +875,62 @@ async fn parse_maps_titles_to_series() {
     assert_eq!(p["quality"]["quality"]["name"], "HDTV-720p");
     assert_eq!(res["series"]["id"], series.id.get());
     assert_eq!(res["episodes"][0]["id"], episodes[1].id.get());
+    // Real upstream (4.0.20 and 5.0 develop) answers with the derived
+    // release type, an empty release hash, and no `allTitles`.
+    assert_eq!(p["releaseType"], "singleEpisode");
+    assert_eq!(p["releaseHash"], "");
+    assert!(p["seriesTitleInfo"].get("allTitles").is_none(), "{p}");
+
+    let res = h
+        .json("/api/v3/parse?title=Series.Title.S01.720p.HDTV-GRP")
+        .await;
+    assert_eq!(res["parsedEpisodeInfo"]["releaseType"], "seasonPack");
 
     let res = h.json("/api/v3/parse?title=not%20a%20release").await;
     assert_eq!(
         res,
         json!({"title": "not a release", "customFormatScore": 0})
     );
+}
+
+/// Upstream's `[RestPutById]` is `PUT {resource}/{id:int?}`: without the id
+/// segment the body's id is used. Real Sonarr 4.0.20 answers 202 to
+/// `PUT /api/v3/config/naming` and `PUT /api/v3/series` with the resource
+/// in the body; we answered 405 to every one of them.
+#[tokio::test]
+async fn put_without_id_segment_uses_the_body_id() {
+    let h = Harness::new(false).await;
+    for path in ["/api/v3/config/naming", "/api/v3/config/ui"] {
+        let mut body = h.json(path).await;
+        if path.ends_with("naming") {
+            body["renameEpisodes"] = json!(true);
+        }
+        let (status, reply, _) = h.send(Method::PUT, path, Some(body)).await;
+        assert_eq!(
+            status,
+            StatusCode::ACCEPTED,
+            "{path}: {}",
+            String::from_utf8_lossy(&reply)
+        );
+    }
+    assert_eq!(
+        h.json("/api/v3/config/naming").await["renameEpisodes"],
+        true
+    );
+
+    // A resource that does not exist is the handler's 404, as upstream.
+    let (status, _, _) = h
+        .send(
+            Method::PUT,
+            "/api/v3/series",
+            Some(json!({"id": 999, "title": "x"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Paths without a PUT route keep their 405.
+    let (status, _, _) = h
+        .send(Method::PUT, "/api/v3/system/status", Some(json!({"id": 1})))
+        .await;
+    assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
 }

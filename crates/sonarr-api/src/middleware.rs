@@ -162,7 +162,7 @@ pub async fn prepare_request(
     res
 }
 
-fn rebuild_uri(uri: &Uri, path: &str) -> Option<Uri> {
+pub(crate) fn rebuild_uri(uri: &Uri, path: &str) -> Option<Uri> {
     let pq = match uri.query() {
         Some(q) => format!("{path}?{q}"),
         None => path.to_string(),

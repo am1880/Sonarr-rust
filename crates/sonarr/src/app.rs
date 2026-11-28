@@ -256,6 +256,7 @@ pub async fn prepare(loaded: &LoadedConfig, start_time: DateTime<Utc>) -> anyhow
     );
     let host_identity = sonarr_core::services::maintenance::host::HostIdentity {
         instance_name: config.instance_name.clone(),
+        url_base: config.url_base.clone(),
         version: build.version.clone(),
         build_time: build.build_time,
         is_docker: host.os.is_docker,

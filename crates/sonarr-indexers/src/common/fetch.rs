@@ -465,8 +465,8 @@ impl HttpIndexerBase {
                 tracing::warn!(
                     "Indexer {} rss sync didn't cover the period between {} and {} UTC. Search may be required.",
                     self.definition.name,
-                    last.publish_date,
-                    gap_end
+                    last.publish_date.format("%Y-%m-%d %H:%M:%S"),
+                    gap_end.format("%Y-%m-%d %H:%M:%S")
                 );
             }
             let newest = releases.iter().max_by_key(|r| r.publish_date).cloned();

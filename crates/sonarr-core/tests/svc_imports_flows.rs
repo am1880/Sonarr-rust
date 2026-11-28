@@ -1139,3 +1139,105 @@ async fn rescan_command_scans_every_series() {
         .unwrap();
     assert_eq!(f.files().await.len(), 1);
 }
+
+/// Upstream v4 `ScriptImportDecider`: with `UseScriptImport` the script is
+/// run with the source and destination; `[MoveStatus] MoveComplete` means
+/// it placed the file itself (here at another name it reports with
+/// `[MediaFile]`), `DeferMove` lets Sonarr transfer as usual, and a failing
+/// script fails the import without touching the source.
+#[cfg(unix)]
+#[tokio::test]
+async fn script_import_decides_how_the_file_is_placed() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = Fixture::new().await;
+    let script = f.root.join("import.sh");
+    std::fs::write(
+        &script,
+        "#!/bin/sh\n\
+         case \"$1\" in\n\
+         *E01*) out=\"$(dirname \"$2\")/custom-name.mkv\"; mkdir -p \"$(dirname \"$2\")\"; mv \"$1\" \"$out\";\n\
+                echo \"[MediaFile] $out\"; echo '[MoveStatus] MoveComplete' ;;\n\
+         *E02*) echo \"series=$Sonarr_Series_Title\"; echo '[MoveStatus] DeferMove' ;;\n\
+         *) echo 'broken' >&2; exit 2 ;;\n\
+         esac\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let config = ConfigService::new(&f.ctx);
+    config.set_value("UseScriptImport", "True").await.unwrap();
+    config
+        .set_value("ScriptImportPath", &s(&script))
+        .await
+        .unwrap();
+
+    let import = |title: &'static str| {
+        let source = f.downloads.join(title).join(format!("{title}.mkv"));
+        write(&source, 4096);
+        source
+    };
+    let first = import("Series.Title.S01E01.720p.HDTV-GRP");
+    let results = process_path(
+        &f.env().await,
+        &s(first.parent().unwrap()),
+        ImportMode::Move,
+        Some(&f.series),
+        None,
+    )
+    .await;
+    assert_eq!(
+        results[0].result(),
+        ImportResultType::Imported,
+        "{:?}",
+        results[0].errors
+    );
+    let files = f.files().await;
+    assert_eq!(files.len(), 1);
+    assert!(
+        files[0].relative_path.ends_with("custom-name.mkv"),
+        "{}",
+        files[0].relative_path
+    );
+    assert!(f.series_path().join(&files[0].relative_path).exists());
+    assert!(!first.exists());
+
+    let second = import("Series.Title.S01E02.720p.HDTV-GRP");
+    let results = process_path(
+        &f.env().await,
+        &s(second.parent().unwrap()),
+        ImportMode::Move,
+        Some(&f.series),
+        None,
+    )
+    .await;
+    assert_eq!(
+        results[0].result(),
+        ImportResultType::Imported,
+        "{:?}",
+        results[0].errors
+    );
+    let files = f.files().await;
+    assert_eq!(files.len(), 2);
+    let deferred = files
+        .iter()
+        .find(|x| !x.relative_path.ends_with("custom-name.mkv"))
+        .unwrap();
+    assert!(
+        deferred.relative_path.contains("S01E02"),
+        "{}",
+        deferred.relative_path
+    );
+    assert!(f.series_path().join(&deferred.relative_path).exists());
+
+    let third = import("Series.Title.S01E03.720p.HDTV-GRP");
+    let results = process_path(
+        &f.env().await,
+        &s(third.parent().unwrap()),
+        ImportMode::Move,
+        Some(&f.series),
+        None,
+    )
+    .await;
+    assert_ne!(results[0].result(), ImportResultType::Imported);
+    assert!(third.exists(), "the source stays when the script fails");
+    assert_eq!(f.files().await.len(), 2);
+}

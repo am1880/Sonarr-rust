@@ -3,9 +3,10 @@
 //! `MetadataFactory` (the `Metadata` table), `CleanMetadataService`,
 //! `ExistingMetadataImporter` and the consumers, one module each.
 //!
-//! Upstream v4 also ships `KometaMetadata`, deprecated and writing
-//! nothing; it is not ported.
+//! Upstream v4's `KometaMetadata` is deprecated and writes nothing, but it
+//! is a provider (a `Metadata` row) and still recognises existing files.
 
+pub mod kometa;
 pub mod plex;
 pub mod roksbox;
 pub mod wdtv;
@@ -144,6 +145,17 @@ pub trait MetadataConsumer: Send + Sync {
         )
     }
 
+    /// [`filename_after_move`](Self::filename_after_move) with the file's
+    /// episodes (Kometa names episode images after the first episode).
+    fn filename_after_move_with_episodes(
+        &self,
+        series: &Series,
+        file: &FileWithEpisodes,
+        metadata_file: &MetadataFile,
+    ) -> String {
+        self.filename_after_move(series, &file.file, metadata_file)
+    }
+
     fn find_metadata_file(
         &self,
         disk: &dyn DiskProvider,
@@ -214,6 +226,7 @@ pub(crate) fn setting(settings: &Value, key: &str, default: bool) -> bool {
 /// Builds the consumer of an `Implementation` with its stored settings.
 pub fn consumer_for(implementation: &str, settings: &Value) -> Option<Arc<dyn MetadataConsumer>> {
     Some(match implementation {
+        "KometaMetadata" => Arc::new(kometa::KometaMetadata),
         "XbmcMetadata" => Arc::new(xbmc::XbmcMetadata::from_settings(settings)),
         "PlexMetadata" => Arc::new(plex::PlexMetadata::from_settings(settings)),
         "RoksboxMetadata" => Arc::new(roksbox::RoksboxMetadata::from_settings(settings)),
@@ -226,6 +239,7 @@ pub fn consumer_for(implementation: &str, settings: &Value) -> Option<Arc<dyn Me
 /// `IMetadata` into `ExistingMetadataImporter`).
 pub fn all_consumers() -> Vec<Arc<dyn MetadataConsumer>> {
     [
+        "KometaMetadata",
         "PlexMetadata",
         "RoksboxMetadata",
         "WdtvMetadata",
@@ -835,7 +849,8 @@ pub async fn move_files_after_rename(
             for metadata in metadata_files.iter().filter(|m| {
                 m.consumer == consumer.implementation() && m.episode_file_id == Some(file.file.id)
             }) {
-                let new_file_name = consumer.filename_after_move(series, &file.file, metadata);
+                let new_file_name =
+                    consumer.filename_after_move_with_episodes(series, file, metadata);
                 let existing_file_name = combine(&series.path, &metadata.relative_path);
                 if path_equals(&new_file_name, &existing_file_name) {
                     continue;

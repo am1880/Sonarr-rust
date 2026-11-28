@@ -260,6 +260,40 @@ async fn unknown_provider_rows_are_hidden_and_never_modified() {
     assert_eq!(snapshot(&ctx).await, before);
 }
 
+/// Upstream v4's Kometa row (as a real 4.0.20 database has it) is listed
+/// like upstream: deprecation warning, one hidden checkbox.
+#[tokio::test]
+async fn kometa_metadata_row_reads_back_as_upstream() {
+    let (app, ctx) = setup().await;
+    exec(&ctx, "INSERT INTO \"Metadata\" (\"Id\", \"Enable\", \"Name\", \"Implementation\", \"Settings\", \"ConfigContract\") \
+         VALUES (5, 0, 'Kometa', 'KometaMetadata', '{\n  \"deprecated\": true,\n  \"isValid\": true\n}', 'KometaMetadataSettings')").await;
+    sonarr_core::services::providers::on_startup(&ctx)
+        .await
+        .unwrap();
+    let (status, list) = call(&app, Method::GET, "/api/v3/metadata", None).await;
+    assert_eq!(status, StatusCode::OK);
+    let list = list.as_array().unwrap();
+    assert_eq!(list.len(), 5, "no second Kometa row is seeded");
+    let kometa = list.iter().find(|m| m["id"] == 5).unwrap();
+    assert_eq!(kometa["implementationName"], "Kometa");
+    assert_eq!(
+        kometa["message"],
+        json!({
+            "message": "Kometa files will no longer be created, support will be removed completely in v5",
+            "type": "warning"
+        })
+    );
+    let fields = kometa["fields"].as_array().unwrap();
+    assert_eq!(fields.len(), 1);
+    assert_eq!(fields[0]["name"], "deprecated");
+    assert_eq!(fields[0]["label"], "Deprecated");
+    assert_eq!(fields[0]["type"], "checkbox");
+    assert_eq!(fields[0]["section"], "image");
+    assert_eq!(fields[0]["hidden"], "hidden");
+    assert_eq!(fields[0]["value"], true);
+    assert!(fields[0].get("helpText").is_none_or(Value::is_null));
+}
+
 /// The upstream v4 providers that were missing are now listed, and the
 /// Twitter sign-in action reaches the provider.
 #[tokio::test]

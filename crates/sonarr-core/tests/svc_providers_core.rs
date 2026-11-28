@@ -353,7 +353,7 @@ async fn startup_seeds_metadata_once_and_schema_has_presets() {
     on_startup(&ctx).await.unwrap();
     on_startup(&ctx).await.unwrap();
     let all = MetadataService::new(&ctx).all().await.unwrap();
-    assert_eq!(all.len(), 4);
+    assert_eq!(all.len(), 5);
     let kodi = all
         .iter()
         .find(|m| m.implementation == "XbmcMetadata")

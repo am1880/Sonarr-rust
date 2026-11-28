@@ -207,6 +207,8 @@ struct MetadataDef {
     implementation: &'static str,
     name: &'static str,
     config_contract: &'static str,
+    /// Upstream `Message` (Kometa's deprecation warning).
+    message: Option<&'static str>,
     fields: &'static [MetadataFieldDef],
 }
 
@@ -233,9 +235,19 @@ const IMAGE: &str = "image";
 /// container lists them.
 const METADATA: &[MetadataDef] = &[
     MetadataDef {
+        implementation: "KometaMetadata",
+        name: "Kometa",
+        config_contract: "KometaMetadataSettings",
+        message: Some(
+            "Kometa files will no longer be created, support will be removed completely in v5",
+        ),
+        fields: &[mf("deprecated", "Deprecated", "", IMAGE, true)],
+    },
+    MetadataDef {
         implementation: "PlexMetadata",
         name: "Plex",
         config_contract: "PlexMetadataSettings",
+        message: None,
         fields: &[
             mf(
                 "seriesPlexMatchFile",
@@ -255,6 +267,7 @@ const METADATA: &[MetadataDef] = &[
     },
     MetadataDef {
         implementation: "RoksboxMetadata",
+        message: None,
         name: "Roksbox",
         config_contract: "RoksboxMetadataSettings",
         fields: &[
@@ -266,6 +279,7 @@ const METADATA: &[MetadataDef] = &[
     },
     MetadataDef {
         implementation: "WdtvMetadata",
+        message: None,
         name: "WDTV",
         config_contract: "WdtvMetadataSettings",
         fields: &[
@@ -283,6 +297,7 @@ const METADATA: &[MetadataDef] = &[
     },
     MetadataDef {
         implementation: "XbmcMetadata",
+        message: None,
         name: "Kodi (XBMC) / Emby",
         config_contract: "XbmcMetadataSettings",
         fields: &[
@@ -338,7 +353,13 @@ fn metadata_def(implementation: &str) -> Option<&'static MetadataDef> {
 pub fn metadata_implementations() -> Vec<ImplementationInfo> {
     METADATA
         .iter()
-        .map(|d| ImplementationInfo::base(d.implementation, d.name, d.config_contract))
+        .map(|d| ImplementationInfo {
+            message: d.message.map(|m| ProviderMessageInfo {
+                message: m.to_string(),
+                kind: ProviderMessageKind::Warning,
+            }),
+            ..ImplementationInfo::base(d.implementation, d.name, d.config_contract)
+        })
         .collect()
 }
 
@@ -365,7 +386,7 @@ pub fn metadata_schema(implementation: &str) -> Vec<ProviderField> {
             name: f.property.to_string(),
             label: Some(f.label.to_string()),
             unit: None,
-            help_text: Some(f.help_text.to_string()),
+            help_text: (!f.help_text.is_empty()).then(|| f.help_text.to_string()),
             help_text_warning: None,
             help_link: None,
             value: json!(f.default),
@@ -379,7 +400,8 @@ pub fn metadata_schema(implementation: &str) -> Vec<ProviderField> {
             select_options: None,
             select_options_provider_action: None,
             section: Some(f.section.to_string()),
-            hidden: None,
+            // Kometa's only field is `HiddenType.Hidden`.
+            hidden: (def.implementation == "KometaMetadata").then(|| "hidden".to_string()),
             privacy: "normal".to_string(),
             placeholder: None,
             is_float: false,

@@ -30,7 +30,7 @@ jobs:
   image:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # The binary is cross-compiled natively; QEMU is only needed for the
       # few RUN steps of the arm64 runtime stage.

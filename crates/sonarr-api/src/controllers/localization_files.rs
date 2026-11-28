@@ -1,0 +1,68 @@
+//! Upstream v4 `Localization/Core/*.json` UI translations other than
+//! English, keyed by resource file name (`de`, `pt_BR`, `zh_CN`, ...).
+
+/// `(file name without .json, contents)`.
+pub const TRANSLATIONS: &[(&str, &str)] = &[
+    ("ar", include_str!("../../assets/localization/ar.json")),
+    ("bg", include_str!("../../assets/localization/bg.json")),
+    ("bn", include_str!("../../assets/localization/bn.json")),
+    ("bs", include_str!("../../assets/localization/bs.json")),
+    ("ca", include_str!("../../assets/localization/ca.json")),
+    ("cs", include_str!("../../assets/localization/cs.json")),
+    ("da", include_str!("../../assets/localization/da.json")),
+    ("de", include_str!("../../assets/localization/de.json")),
+    ("el", include_str!("../../assets/localization/el.json")),
+    ("es", include_str!("../../assets/localization/es.json")),
+    (
+        "es_MX",
+        include_str!("../../assets/localization/es_MX.json"),
+    ),
+    ("et", include_str!("../../assets/localization/et.json")),
+    ("fa", include_str!("../../assets/localization/fa.json")),
+    ("fi", include_str!("../../assets/localization/fi.json")),
+    ("fr", include_str!("../../assets/localization/fr.json")),
+    ("he", include_str!("../../assets/localization/he.json")),
+    ("hi", include_str!("../../assets/localization/hi.json")),
+    ("hr", include_str!("../../assets/localization/hr.json")),
+    ("hu", include_str!("../../assets/localization/hu.json")),
+    ("id", include_str!("../../assets/localization/id.json")),
+    ("is", include_str!("../../assets/localization/is.json")),
+    ("it", include_str!("../../assets/localization/it.json")),
+    ("ja", include_str!("../../assets/localization/ja.json")),
+    ("ko", include_str!("../../assets/localization/ko.json")),
+    ("lt", include_str!("../../assets/localization/lt.json")),
+    ("lv", include_str!("../../assets/localization/lv.json")),
+    (
+        "nb_NO",
+        include_str!("../../assets/localization/nb_NO.json"),
+    ),
+    ("nl", include_str!("../../assets/localization/nl.json")),
+    ("pl", include_str!("../../assets/localization/pl.json")),
+    ("pt", include_str!("../../assets/localization/pt.json")),
+    (
+        "pt_BR",
+        include_str!("../../assets/localization/pt_BR.json"),
+    ),
+    ("ro", include_str!("../../assets/localization/ro.json")),
+    ("ru", include_str!("../../assets/localization/ru.json")),
+    ("sk", include_str!("../../assets/localization/sk.json")),
+    ("sr", include_str!("../../assets/localization/sr.json")),
+    ("sv", include_str!("../../assets/localization/sv.json")),
+    ("ta", include_str!("../../assets/localization/ta.json")),
+    ("th", include_str!("../../assets/localization/th.json")),
+    ("tr", include_str!("../../assets/localization/tr.json")),
+    ("uk", include_str!("../../assets/localization/uk.json")),
+    ("vi", include_str!("../../assets/localization/vi.json")),
+    (
+        "zh_CN",
+        include_str!("../../assets/localization/zh_CN.json"),
+    ),
+    (
+        "zh_Hans",
+        include_str!("../../assets/localization/zh_Hans.json"),
+    ),
+    (
+        "zh_TW",
+        include_str!("../../assets/localization/zh_TW.json"),
+    ),
+];

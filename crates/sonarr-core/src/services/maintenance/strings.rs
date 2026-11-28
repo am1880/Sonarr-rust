@@ -15,6 +15,25 @@ fn strings() -> &'static BTreeMap<String, String> {
     STRINGS.get_or_init(|| serde_json::from_str(ENGLISH_STRINGS_JSON).unwrap_or_default())
 }
 
+/// `LocalizationService.GetLanguageIdentifier()` for the `UILanguage`
+/// setting (a language id): the ISO 639-1 code, with the upper-case
+/// country for regional variants (`en`, `de`, `pt-BR`, `zh-CN`); English
+/// for ids without a code.
+pub fn ui_language_identifier(ui_language: i32) -> String {
+    use sonarr_parser::language::iso;
+    use sonarr_parser::Language;
+    let iso = Language::find_by_id(ui_language)
+        .and_then(iso::get)
+        .or_else(|| iso::get(Language::ENGLISH));
+    match iso {
+        Some(l) => match l.country_code {
+            Some(country) => format!("{}-{}", l.two_letter_code, country.to_uppercase()),
+            None => l.two_letter_code.to_string(),
+        },
+        None => "en".to_string(),
+    }
+}
+
 /// `GetLocalizedString(key, tokens)`: the English phrase with `{token}`
 /// placeholders replaced (case-insensitive names, `appName` = `Sonarr`).
 /// Unknown placeholders stay as they are, unknown keys come back as the
@@ -65,6 +84,16 @@ fn replace_tokens(input: &str, tokens: &[(&str, String)]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ui_language_identifiers() {
+        assert_eq!(ui_language_identifier(1), "en");
+        assert_eq!(ui_language_identifier(4), "de-DE");
+        assert_eq!(ui_language_identifier(33), "pt-BR");
+        assert_eq!(ui_language_identifier(10), "zh-CN");
+        assert_eq!(ui_language_identifier(-2), "en", "Original has no code");
+        assert_eq!(ui_language_identifier(9999), "en");
+    }
 
     #[test]
     fn tokens_are_replaced() {

@@ -1047,3 +1047,50 @@ async fn put_without_route_id_uses_the_body_id() {
     let r = app.put("/api/v3/tag", json!({"label": "x"})).await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
 }
+
+/// The UI language setting picks the translation the UI loads, and the
+/// English base has the v4 UI's keys.
+#[tokio::test]
+async fn localization_follows_the_ui_language() {
+    let app = App::new().await;
+    let r = app.get("/api/v3/localization").await.body;
+    for key in [
+        "Clone",
+        "FormatAgeMinutes",
+        "SupportedCustomConditions",
+        "Min",
+        "Max",
+    ] {
+        assert!(r["strings"][key].is_string(), "{key} missing from en");
+    }
+    assert_eq!(r["strings"]["Series"], "Series");
+    assert_eq!(
+        app.get("/api/v3/localization/language").await.body["identifier"],
+        "en"
+    );
+
+    let mut ui = app.get("/api/v3/config/ui").await.body;
+    ui["uiLanguage"] = json!(4);
+    assert_eq!(
+        app.put("/api/v3/config/ui", ui).await.status,
+        StatusCode::ACCEPTED
+    );
+    let r = app.get("/api/v3/localization").await.body;
+    assert_eq!(r["strings"]["Series"], "Serien");
+    assert_eq!(
+        app.get("/api/v3/localization/language").await.body["identifier"],
+        "de-DE"
+    );
+
+    let mut ui = app.get("/api/v3/config/ui").await.body;
+    ui["uiLanguage"] = json!(33);
+    app.put("/api/v3/config/ui", ui).await;
+    assert_eq!(
+        app.get("/api/v3/localization/language").await.body["identifier"],
+        "pt-BR"
+    );
+    assert_eq!(
+        app.get("/api/v3/localization").await.body["strings"]["Series"],
+        "Séries"
+    );
+}

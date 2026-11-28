@@ -14,6 +14,7 @@ pub mod health;
 pub mod initialize;
 pub mod language;
 pub mod localization;
+mod localization_files;
 pub mod ping;
 pub mod system;
 

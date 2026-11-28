@@ -55,7 +55,10 @@ impl ValidationFailure {
     /// Upstream `DownloadClientBase.Test()`'s catch-all: the test could not
     /// run to completion.
     pub fn aborted(err: &DownloadClientError) -> Self {
-        Self::error("", format!("Test was aborted due to an error: {err}"))
+        Self::error(
+            "",
+            format!("Test was aborted due to an error: {}", err.message()),
+        )
     }
 }
 

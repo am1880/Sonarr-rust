@@ -577,3 +577,67 @@ async fn a_failing_connection_does_not_fail_the_import() {
         .unwrap();
     assert!(status.escalation_level >= 1, "the failure is recorded");
 }
+
+/// A manual import of files no download client tracks sends upstream's
+/// `UntrackedDownloadCompletedEvent`: On Import (per file) and then one On
+/// Import Complete for the series' season.
+#[tokio::test]
+async fn an_untracked_manual_import_sends_import_complete() {
+    use sonarr_core::services::commands::types::{ManualImport, ManualImportFile};
+    use sonarr_core::services::commands::{
+        CommandBody, CommandPriority, CommandQueueManager, CommandTrigger,
+    };
+
+    let f = Fixture::new(200).await;
+    let folder = f.downloads.join("manual");
+    let first = folder.join("Series.Title.S01E01.720p.HDTV-GRP.mkv");
+    let second = folder.join("Series.Title.S01E02.720p.HDTV-GRP.mkv");
+    write(&first, 4096);
+    write(&second, 4096);
+    let file = |path: &Path, episode: &Episode| ManualImportFile {
+        path: Some(s(path)),
+        series_id: f.series.id,
+        episode_ids: Some(vec![episode.id]),
+        quality: Some(json!({
+            "quality": {"id": 4, "name": "HDTV-720p"},
+            "revision": {"version": 1, "real": 0, "isRepack": false}
+        })),
+        languages: Some(json!([{"id": 1, "name": "English"}])),
+        release_group: Some("GRP".into()),
+        ..Default::default()
+    };
+    let body = CommandBody::from_typed(&ManualImport {
+        files: Some(vec![
+            file(&first, &f.episodes[0]),
+            file(&second, &f.episodes[1]),
+        ]),
+        import_mode: ImportMode::Copy,
+    })
+    .unwrap();
+    let command = CommandQueueManager::for_context(&f.ctx)
+        .push(body, CommandPriority::Normal, CommandTrigger::Manual)
+        .await
+        .unwrap();
+    sonarr_core::services::imports::manual_import(f.ctx.clone(), command)
+        .await
+        .unwrap();
+    assert_eq!(f.files().await.len(), 2);
+
+    let sent = f.sent("/hook").await;
+    let complete: Vec<&Value> = sent
+        .iter()
+        .filter(|b| b.get("fileCount").is_some())
+        .collect();
+    assert_eq!(complete.len(), 1, "{sent:#?}");
+    let complete = complete[0];
+    assert_eq!(complete["eventType"], "Download");
+    assert_eq!(complete["fileCount"], 2);
+    assert_eq!(complete["sourcePath"], s(&folder));
+    assert_eq!(
+        complete["destinationPath"],
+        s(&f.series_path().join("Season 1"))
+    );
+    assert_eq!(complete["series"]["title"], "Series Title");
+    assert_eq!(complete["episodes"].as_array().unwrap().len(), 2);
+    assert!(complete.get("downloadId").is_none_or(Value::is_null));
+}

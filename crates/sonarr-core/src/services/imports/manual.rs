@@ -22,8 +22,8 @@ use super::types::{
 };
 use crate::decision::ports::TrackedDownloadState;
 use crate::disk::path_ext::{
-    get_directory_name, get_file_name_without_extension, get_relative_path, is_parent_path,
-    path_equals,
+    get_directory_name, get_file_name_without_extension, get_longest_common_path,
+    get_relative_path, is_parent_path, path_equals,
 };
 use crate::ids::{EpisodeFileId, EpisodeId, SeriesId};
 use crate::media_files::disk_scan::{filter_paths, get_video_files};
@@ -35,6 +35,9 @@ use crate::services::activity::tracked::{self, TrackedDownload};
 use crate::services::commands::types::{ImportMode, ManualImport, ManualImportFile};
 use crate::services::commands::{CommandError, CommandModel};
 use crate::services::episodes::{EpisodeFileService, EpisodeService};
+use crate::services::maintenance::notifications::{
+    dispatch_in_background, ImportCompleteInput, NotificationDispatcher,
+};
 use crate::services::series::SeriesService;
 
 /// Upstream `ManualImportItem`.
@@ -714,6 +717,8 @@ pub async fn manual_import(env: &ImportEnv, command: &CommandModel) -> Result<()
         }
     }
 
+    untracked_download_completed(env, &imported, &tracked_imports);
+
     // Group the tracked imports by download.
     let mut groups: Vec<Vec<ManuallyImportedFile>> = Vec::new();
     for f in tracked_imports {
@@ -785,6 +790,73 @@ pub async fn manual_import(env: &ImportEnv, command: &CommandModel) -> Result<()
         let _ = tracked::publish_trackable(&env.ctx).await;
     }
     Ok(())
+}
+
+/// Upstream publishes `UntrackedDownloadCompletedEvent` (the connections'
+/// On Import Complete) for files imported without a tracked download, one
+/// per series and season. Its filter keeps an import unless a tracked
+/// import with a different result exists, so with any tracked import only
+/// that import itself can count.
+fn untracked_download_completed(
+    env: &ImportEnv,
+    imported: &[ImportResult],
+    tracked_imports: &[ManuallyImportedFile],
+) {
+    let untracked: Vec<&ImportResult> = imported
+        .iter()
+        .filter(|r| r.result() == ImportResultType::Imported)
+        .filter(|r| {
+            tracked_imports
+                .iter()
+                .all(|t| t.result.episode_file == r.episode_file && t.result.errors == r.errors)
+        })
+        .collect();
+    let mut groups: Vec<((SeriesId, i32), Vec<&ImportResult>)> = Vec::new();
+    for r in untracked {
+        let Some(file) = &r.episode_file else {
+            continue;
+        };
+        let key = (file.series_id, file.season_number);
+        match groups.iter_mut().find(|(k, _)| *k == key) {
+            Some((_, g)) => g.push(r),
+            None => groups.push((key, vec![r])),
+        }
+    }
+    for (_, group) in groups {
+        let locals: Vec<&LocalEpisode> = group.iter().filter_map(|r| r.local_episode()).collect();
+        let Some(first) = locals.first() else {
+            continue;
+        };
+        let Some(series) = first.series.clone() else {
+            continue;
+        };
+        let paths: Vec<String> = locals.iter().map(|l| l.path.clone()).collect();
+        let Some(parsed) = first
+            .folder_episode_info
+            .clone()
+            .or_else(|| first.file_episode_info.clone())
+        else {
+            continue;
+        };
+        let input = ImportCompleteInput {
+            series,
+            episodes: locals.iter().flat_map(|l| l.episodes.clone()).collect(),
+            episode_files: group
+                .iter()
+                .filter_map(|r| r.episode_file.clone())
+                .collect(),
+            source_title: Some(parsed.release_title.clone()),
+            parsed_episode_info: parsed,
+            download_client: None,
+            download_id: None,
+            release: None,
+            source_path: get_longest_common_path(&paths),
+        };
+        let dispatcher = NotificationDispatcher::new(&env.ctx);
+        dispatch_in_background(&env.ctx, async move {
+            dispatcher.on_import_complete(&input).await;
+        });
+    }
 }
 
 async fn import_file(

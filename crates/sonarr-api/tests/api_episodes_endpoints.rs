@@ -528,15 +528,21 @@ async fn episode_file_delete_removes_file_and_detaches() {
     .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text());
     assert!(!on_disk.exists());
+    // The episode is detached before the file is announced as deleted, as
+    // upstream; the UI would otherwise refetch the deleted file.
+    let updated = events.try_recv().unwrap();
+    assert_eq!(updated.name, "episode");
+    let updated = updated.resource.unwrap();
+    assert_eq!(updated["hasFile"], false);
+    assert_eq!(updated["episodeFileId"], 0);
+    let series = events.try_recv().unwrap();
+    assert_eq!(series.name, "series", "statistics changed");
     let deleted = events.try_recv().unwrap();
     assert_eq!(
         (deleted.name.as_str(), deleted.action),
         ("episodefile", ResourceAction::Deleted)
     );
     assert_eq!(deleted.resource.unwrap(), json!({"id": f.file.id.get()}));
-    let updated = events.try_recv().unwrap();
-    assert_eq!(updated.name, "episode");
-    assert_eq!(updated.resource.unwrap()["hasFile"], false);
 
     let pilot = get(&f.app, &format!("/api/v3/episode/{}", f.episodes[0].id))
         .await

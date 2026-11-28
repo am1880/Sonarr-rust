@@ -245,11 +245,23 @@ async fn delete_file(ctx: &AppContext, file: &EpisodeFile) -> ApiResult<()> {
     let service = EpisodeFileService::new(ctx);
     let series = service.series(file.series_id).await?;
     let detached = service.delete(&series, file).await?;
-    publish_deleted(ctx, EPISODE_FILE, file.id.get());
+    // Upstream broadcasts the detached episodes (`episodeFileId: 0`) before
+    // the file's deletion. The other way round, an open episode modal sees
+    // its file disappear while the episode still points at it, refetches
+    // `GET /episodefile/{id}` and shows "Unable to load episode files".
     if !detached.is_empty() {
         let episodes = EpisodeService::new(ctx).get_many(&detached).await?;
         publish_episodes(ctx, &episodes).await?;
     }
+    // The series' statistics changed too (upstream's `SeriesUpdatedEvent`).
+    sonarr_core::services::imports::events::notify(
+        ctx,
+        sonarr_core::services::imports::events::ImportNotification::SeriesUpdated {
+            series_id: file.series_id,
+        },
+    )
+    .await;
+    publish_deleted(ctx, EPISODE_FILE, file.id.get());
     Ok(())
 }
 

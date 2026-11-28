@@ -162,9 +162,15 @@ fn escape_text(text: &str) -> String {
 /// Appends a content line folded as Ical.Net 4 (upstream's serialiser)
 /// folds it: every physical line, the continuation's leading space
 /// included, holds at most 74 UTF-16 code units (counted in characters,
-/// not octets, as a real Sonarr 4.0.20 writes its feed).
+/// not octets, as a real Sonarr 4.0.20 writes its feed). A line of up to
+/// 75 units is left whole.
 fn push_line(out: &mut String, line: &str) {
     const LIMIT: usize = 74;
+    if line.encode_utf16().count() <= LIMIT + 1 {
+        out.push_str(line);
+        out.push_str("\r\n");
+        return;
+    }
     let mut current = 0;
     for c in line.chars() {
         if current + c.len_utf16() > LIMIT {
@@ -285,6 +291,10 @@ mod tests {
         let first = out.split("\r\n").next().unwrap();
         assert_eq!(first.chars().count(), 74);
         assert_eq!(first.len(), 76);
+        // Exactly 75 characters stay on one line.
+        let mut out = String::new();
+        push_line(&mut out, &"b".repeat(75));
+        assert_eq!(out, format!("{}\r\n", "b".repeat(75)));
         assert_eq!(escape_text("a,b;c\\d\ne"), "a\\,b\\;c\\\\d\\ne");
     }
 }

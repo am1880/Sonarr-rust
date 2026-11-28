@@ -155,4 +155,11 @@ fn season_percent_of_episodes() {
     s.episode_count = 4;
     s.episode_file_count = 1;
     assert!((s.percent_of_episodes() - 25.0).abs() < f64::EPSILON);
+    // Real Sonarr 4.0.20 (decimal arithmetic) reads back as
+    // 7.142857142857143 and 33.333333333333336; `1/14*100` in f64 is one
+    // ulp below.
+    s.episode_count = 14;
+    assert_eq!(s.percent_of_episodes().to_string(), "7.142857142857143");
+    s.episode_count = 3;
+    assert_eq!(s.percent_of_episodes().to_string(), "33.333333333333336");
 }

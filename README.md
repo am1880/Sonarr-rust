@@ -14,6 +14,7 @@
 [![Licence](https://img.shields.io/badge/licence-GPL--3.0-blue)](LICENSE)
 
 <!-- downloads:start -->
+**6** image downloads
 <!-- downloads:end -->
 
 <img src="screenshots/series.png" width="820" alt="The series page">

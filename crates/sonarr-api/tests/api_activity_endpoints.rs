@@ -859,3 +859,45 @@ async fn parse_maps_titles_to_series() {
         json!({"title": "not a release", "customFormatScore": 0})
     );
 }
+
+/// Upstream's `[RestPutById]` is `PUT {resource}/{id:int?}`: without the id
+/// segment the body's id is used. Real Sonarr 4.0.20 answers 202 to
+/// `PUT /api/v3/config/naming` and `PUT /api/v3/series` with the resource
+/// in the body; we answered 405 to every one of them.
+#[tokio::test]
+async fn put_without_id_segment_uses_the_body_id() {
+    let h = Harness::new(false).await;
+    for path in ["/api/v3/config/naming", "/api/v3/config/ui"] {
+        let mut body = h.json(path).await;
+        if path.ends_with("naming") {
+            body["renameEpisodes"] = json!(true);
+        }
+        let (status, reply, _) = h.send(Method::PUT, path, Some(body)).await;
+        assert_eq!(
+            status,
+            StatusCode::ACCEPTED,
+            "{path}: {}",
+            String::from_utf8_lossy(&reply)
+        );
+    }
+    assert_eq!(
+        h.json("/api/v3/config/naming").await["renameEpisodes"],
+        true
+    );
+
+    // A resource that does not exist is the handler's 404, as upstream.
+    let (status, _, _) = h
+        .send(
+            Method::PUT,
+            "/api/v3/series",
+            Some(json!({"id": 999, "title": "x"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Paths without a PUT route keep their 405.
+    let (status, _, _) = h
+        .send(Method::PUT, "/api/v3/system/status", Some(json!({"id": 1})))
+        .await;
+    assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
+}

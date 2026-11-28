@@ -9,6 +9,9 @@
 [![CI](https://github.com/am1880/Sonarr-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/am1880/Sonarr-rust/actions/workflows/ci.yml)
 [![Licence](https://img.shields.io/badge/licence-GPL--3.0-blue)](LICENSE)
 
+<!-- downloads:start -->
+<!-- downloads:end -->
+
 <img src="screenshots/series.png" width="820" alt="The series page">
 
 </div>

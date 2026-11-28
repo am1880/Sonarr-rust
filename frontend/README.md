@@ -26,7 +26,7 @@ frontend/
 
 Two upstream files are modified, and nothing else:
 
-- `frontend/src/login.html`: a redesigned sign-in page that asks for the password only (the server fills in the single account's name).
+- `frontend/src/login.html`: a redesigned sign-in page (same form fields).
 - `frontend/src/System/Status/MoreInfo/MoreInfo.tsx`: the *More Info* links on System → Status point at this project instead of upstream's support channels.
 
 ## Building

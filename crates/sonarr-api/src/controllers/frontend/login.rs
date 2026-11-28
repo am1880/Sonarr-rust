@@ -103,22 +103,12 @@ pub async fn login(
     let Ok(core) = state.core() else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
-    let users = UserService::new(core.main_db());
+    let username = form.username.unwrap_or_default();
     let password = form.password.unwrap_or_default();
-    // The sign-in page asks for the password only (there is one account):
-    // without a username, the account's own name is used. Clients that
-    // send a username, as upstream's page does, are checked against it.
-    let username = match form.username.filter(|u| !u.trim().is_empty()) {
-        Some(u) => u,
-        None => match users.find_user().await {
-            Ok(user) => user.map(|u| u.username).unwrap_or_default(),
-            Err(e) => {
-                tracing::error!(target: "sonarr::Auth", "Login failed: {e}");
-                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-            }
-        },
-    };
-    let user = match users.find_user_by_credentials(&username, &password).await {
+    let user = match UserService::new(core.main_db())
+        .find_user_by_credentials(&username, &password)
+        .await
+    {
         Ok(u) => u,
         Err(e) => {
             tracing::error!(target: "sonarr::Auth", "Login failed: {e}");

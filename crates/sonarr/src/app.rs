@@ -406,6 +406,7 @@ fn command_handlers() -> sonarr_core::services::commands::HandlerRegistry {
     sonarr_core::services::maintenance::register_handlers(&mut registry);
     sonarr_core::services::import_lists::register_handlers(&mut registry);
     sonarr_core::services::extras::register_handlers(&mut registry);
+    sonarr_core::services::scene_mappings::register_handlers(&mut registry);
     registry
 }
 

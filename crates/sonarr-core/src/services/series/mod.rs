@@ -267,6 +267,10 @@ impl SeriesService {
     async fn handle_events(&self, events: &CollectingEvents) -> SeriesResult<()> {
         let queue = ManagedCommandQueue::new(&self.ctx);
         for event in events.take() {
+            if matches!(event, TvEvent::SeriesAdded(_) | TvEvent::SeriesImported(_)) {
+                // `SceneMappingService.Handle(SeriesAddedEvent)`.
+                crate::services::scene_mappings::on_series_added(&self.ctx).await;
+            }
             let commands = match &event {
                 TvEvent::SeriesAdded(s) => refresh_commands_for_added(&[s.id]),
                 TvEvent::SeriesImported(ids) => refresh_commands_for_added(ids),

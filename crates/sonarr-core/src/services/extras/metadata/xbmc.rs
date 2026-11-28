@@ -283,18 +283,15 @@ impl XbmcMetadata {
                 audio.add("bitrate", primary.map(|a| a.bitrate).unwrap_or(0));
                 audio.add("channels", primary.map(|a| a.channels).unwrap_or(0));
                 audio.add("codec", format_audio_codec(primary, &scene_name));
-                // `new XElement("language", List<string>)` concatenates.
-                let languages: Option<String> = if media_info.audio_streams.is_empty() {
-                    None
-                } else {
-                    Some(
-                        media_info
-                            .audio_streams
-                            .iter()
-                            .filter_map(|s| s.language.as_deref())
-                            .collect(),
-                    )
-                };
+                // `new XElement("language", List<string>)` concatenates; an
+                // empty list (no stream has a language) gives no content at
+                // all, `<language />`, as upstream 4.0.20 writes it.
+                let languages: String = media_info
+                    .audio_streams
+                    .iter()
+                    .filter_map(|s| s.language.as_deref())
+                    .collect();
+                let languages = (!languages.is_empty()).then_some(languages);
                 audio.add("language", languages);
                 stream_details.push(audio);
 

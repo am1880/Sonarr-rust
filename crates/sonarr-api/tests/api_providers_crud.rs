@@ -107,7 +107,8 @@ async fn schema_lists_every_implementation_with_fields() {
         ),
         // Upstream v4: Kodi, WDTV, Roksbox, Plex and the deprecated Kometa.
         ("metadata", 5),
-        ("importlist", 9),
+        // v4 also has AniList and Plex Watchlist RSS.
+        ("importlist", 11),
     ] {
         let (status, schema) =
             call(&app, Method::GET, &format!("/api/v3/{kind}/schema"), None).await;

@@ -14,6 +14,7 @@
 //!
 //! List settings hold credentials and tokens: they are never logged.
 
+pub mod anilist;
 pub mod custom;
 pub mod factory;
 pub mod fetch;

@@ -176,10 +176,12 @@ async fn schema_lists_the_implementations_with_fields() {
     assert_eq!(
         names,
         vec![
+            "AniList List",
             "Custom List",
             "IMDb List",
             "MyAnimeList",
             "Plex Watchlist",
+            "Plex Watchlist RSS",
             "Simkl User Watchlist",
             "Sonarr",
             "Trakt List",

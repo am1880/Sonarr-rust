@@ -41,13 +41,6 @@ pub fn anonymous_routes() -> Router<AppState> {
 /// How often the configuration snapshot is compared.
 pub const CONFIG_WATCH_INTERVAL: Duration = Duration::from_secs(1);
 
-/// Watches the running configuration (`AppState::config`):
-///
-/// - a changed `theme` (set by `PUT /config/ui`) is written to `config.xml`
-///   through `store` (upstream `UiConfigController` saves `Theme` with the
-///   config file provider);
-/// - any change (`PUT /config/host` too) is upstream's
-///   `ConfigFileSavedEvent`: the health checks tied to it are re-run.
 /// `ConfigFileProvider.Execute(ResetApiKeyCommand)`: a new API key in
 /// `config.xml`, required from the next request on (the URL base still
 /// changes only at a restart).
@@ -59,6 +52,13 @@ pub async fn reset_api_key(state: &AppState, store: &dyn HostConfigStore) -> Res
     Ok(())
 }
 
+/// Watches the running configuration (`AppState::config`):
+///
+/// - a changed `theme` (set by `PUT /config/ui`) is written to `config.xml`
+///   through `store` (upstream `UiConfigController` saves `Theme` with the
+///   config file provider);
+/// - any change (`PUT /config/host` too) is upstream's
+///   `ConfigFileSavedEvent`: the health checks tied to it are re-run.
 pub fn spawn_config_watcher(
     state: AppState,
     store: Option<Arc<dyn HostConfigStore>>,

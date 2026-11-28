@@ -105,8 +105,10 @@ async fn schema_lists_every_implementation_with_fields() {
             "notification",
             NotificationService::new(&ctx).implementations().len(),
         ),
-        ("metadata", 4),
-        ("importlist", 9),
+        // Upstream v4: Kodi, WDTV, Roksbox, Plex and the deprecated Kometa.
+        ("metadata", 5),
+        // v4 also has AniList and Plex Watchlist RSS.
+        ("importlist", 11),
     ] {
         let (status, schema) =
             call(&app, Method::GET, &format!("/api/v3/{kind}/schema"), None).await;
@@ -479,7 +481,35 @@ async fn metadata_definitions_after_startup() {
     let (status, list) = call(&app, Method::GET, "/api/v3/metadata", None).await;
     assert_eq!(status, StatusCode::OK);
     let items = list.as_array().unwrap();
-    assert_eq!(items.len(), 4);
+    assert_eq!(items.len(), 5);
+    // The ids a fresh upstream 4.0.20 database gives them (the order the
+    // enabled consumers run in).
+    let mut ids: Vec<(i64, &str)> = items
+        .iter()
+        .map(|m| {
+            (
+                m["id"].as_i64().unwrap(),
+                m["implementation"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    ids.sort();
+    assert_eq!(
+        ids,
+        vec![
+            (1, "XbmcMetadata"),
+            (2, "WdtvMetadata"),
+            (3, "RoksboxMetadata"),
+            (4, "PlexMetadata"),
+            (5, "KometaMetadata"),
+        ]
+    );
+    let kometa = items
+        .iter()
+        .find(|m| m["implementation"] == "KometaMetadata")
+        .unwrap();
+    assert_eq!(kometa["message"]["type"], "warning");
+    assert_eq!(kometa["fields"][0]["hidden"], "hidden");
     let kodi = items
         .iter()
         .find(|m| m["implementation"] == "XbmcMetadata")

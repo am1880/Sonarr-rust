@@ -281,6 +281,9 @@ async fn rename_files(
         if let Err(e) = cleanup {
             tracing::warn!("Unable to remove empty folders in {}: {e}", series.path);
         }
+        // `ExtraService.Handle(SeriesRenamedEvent)`: the extra files follow
+        // before the command completes.
+        crate::services::extras::series_renamed(ctx, series.id).await;
         // `SeriesController.Handle(SeriesRenamedEvent)`.
         publish_series(ctx, ResourceAction::Updated, series).await;
         // `NotificationService.Handle(SeriesRenamedEvent)`.

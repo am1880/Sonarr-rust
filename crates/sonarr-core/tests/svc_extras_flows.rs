@@ -1,14 +1,10 @@
 //! Extras through their triggers: a disk scan claiming existing extras
-//! (the `on_series_scanned` hook), renames (the `RenameFiles` completion
-//! broadcast), deleting episode files, imports with metadata, downloads
+//! (the `on_series_scanned` hook), renames (`series_renamed`, called by
+//! the rename service), deleting episode files, imports with metadata, downloads
 //! processed, folders created and media covers updated.
 
 mod svc_extras_support;
 
-use std::path::Path;
-use std::time::Duration;
-
-use sonarr_core::app::{ResourceAction, ResourceEvent};
 use sonarr_core::media_files::EpisodeFolderCreated;
 use sonarr_core::models::Language;
 use sonarr_core::services::episodes::{DeleteMediaFileReason, EpisodeFileService};
@@ -20,27 +16,6 @@ use sonarr_core::services::imports::{disk_scan, ImportEnv};
 use svc_extras_support::{s, write, Fixture};
 
 const KODI_NFO: &str = "<?xml version=\"1.0\"?>\n<tvshow>\n  <title>x</title>\n</tvshow>";
-
-async fn wait_until(mut done: impl FnMut() -> bool) {
-    for _ in 0..100 {
-        if done() {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-}
-
-fn completed(name: &str, body: serde_json::Value) -> ResourceEvent {
-    ResourceEvent {
-        name: "command".into(),
-        action: ResourceAction::Updated,
-        resource: Some(serde_json::json!({ "name": name, "status": "completed", "body": body })),
-    }
-}
-
-fn exists(p: &Path) -> bool {
-    p.exists()
-}
 
 // ---- Disk scan --------------------------------------------------------------------
 
@@ -239,7 +214,8 @@ async fn rename_moves_extras_with_the_episode_file() {
     // Something is already where the image would go: it is not replaced.
     write(&season.join("New Name - S01E01.jpg"), "user image");
 
-    // What RenameFiles does to the video, then its completion broadcast.
+    // What RenameFiles does to the video, then its `SeriesRenamedEvent`
+    // handler (called by the rename service before the command completes).
     std::fs::rename(
         season.join("Old Name - S01E01.mkv"),
         season.join("New Name - S01E01.mkv"),
@@ -247,16 +223,7 @@ async fn rename_moves_extras_with_the_episode_file() {
     .unwrap();
     file.relative_path = "Season 1/New Name - S01E01.mkv".into();
     EpisodeFileService::new(&f.ctx).update(&file).await.unwrap();
-    f.ctx.events().publish(completed(
-        "RenameFiles",
-        serde_json::json!({ "seriesId": f.series.id.get(), "files": [file.id.get()] }),
-    ));
-
-    let target = season.join("New Name - S01E01.fr.forced.srt");
-    let thumb_target = season.join("New Name - S01E01-thumb.jpg");
-    wait_until(|| exists(&target) && exists(&thumb_target)).await;
-    // Give the listener a moment to finish its last moves.
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    sonarr_core::services::extras::series_renamed(&f.ctx, f.series.id).await;
 
     for name in [
         "New Name - S01E01.1.en.srt",
@@ -516,11 +483,12 @@ async fn downloads_processed_writes_series_metadata_of_imported_series() {
     let plexmatch = f.series_path().join(".plexmatch");
     assert!(!plexmatch.exists());
 
-    f.ctx.events().publish(completed(
-        "ProcessMonitoredDownloads",
-        serde_json::json!({}),
-    ));
-    wait_until(|| exists(&plexmatch)).await;
+    // `ProcessMonitoredDownloads` raises `DownloadsProcessedEvent` itself
+    // (upstream 4.0.20 rewrote .plexmatch after a blackhole import; we did
+    // not, waiting for a command broadcast that never came).
+    sonarr_core::services::imports::completed::process_monitored_downloads(&f.ctx)
+        .await
+        .unwrap();
     let content = std::fs::read_to_string(&plexmatch).unwrap();
     assert!(
         content.contains("Episode: S01E01: Season 1/Series Title - S01E01.mkv"),

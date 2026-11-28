@@ -150,8 +150,10 @@ pub(crate) async fn publish_tv_events(ctx: &AppContext, events: Vec<TvEvent>) {
 async fn handle_event(ctx: &AppContext, event: TvEvent) {
     match event {
         TvEvent::SeriesUpdated(series) => {
+            // `XemService.Handle(SeriesUpdatedEvent)`,
             // `MediaCoverService.HandleAsync(SeriesUpdatedEvent)`, then the
             // controller's broadcast.
+            crate::services::scene_mappings::on_series_updated(ctx, &series).await;
             ensure_covers(ctx, &series).await;
             publish_series(ctx, ResourceAction::Updated, &series).await;
         }
@@ -161,6 +163,9 @@ async fn handle_event(ctx: &AppContext, event: TvEvent) {
         TvEvent::SeriesMoved { series, .. } => {
             publish_series(ctx, ResourceAction::Updated, &series).await;
             raise_health_event(ctx, HealthEvent::SeriesMoved);
+        }
+        TvEvent::SeriesRefreshStarting { manual_trigger } => {
+            crate::services::scene_mappings::on_series_refresh_starting(ctx, manual_trigger).await;
         }
         TvEvent::SeriesRefreshComplete => {
             raise_health_event(ctx, HealthEvent::SeriesRefreshComplete);

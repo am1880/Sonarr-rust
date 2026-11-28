@@ -353,7 +353,18 @@ async fn startup_seeds_metadata_once_and_schema_has_presets() {
     on_startup(&ctx).await.unwrap();
     on_startup(&ctx).await.unwrap();
     let all = MetadataService::new(&ctx).all().await.unwrap();
-    assert_eq!(all.len(), 4);
+    // Upstream v4's five consumers, created in its container order.
+    let seeded: Vec<&str> = all.iter().map(|m| m.implementation.as_str()).collect();
+    assert_eq!(
+        seeded,
+        [
+            "XbmcMetadata",
+            "WdtvMetadata",
+            "RoksboxMetadata",
+            "PlexMetadata",
+            "KometaMetadata"
+        ]
+    );
     let kodi = all
         .iter()
         .find(|m| m.implementation == "XbmcMetadata")

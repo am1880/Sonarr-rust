@@ -30,7 +30,7 @@ fn json(body: &str) -> ResponseTemplate {
 
 async fn mount_show(server: &MockServer) {
     Mock::given(method("GET"))
-        .and(path("/skyhook/shows/eng/75978/official"))
+        .and(path("/skyhook/shows/en/75978"))
         .respond_with(json(SHOW_75978))
         .mount(server)
         .await;
@@ -198,6 +198,17 @@ async fn empty_language_defaults_to_english() {
     assert_eq!(info.series.tvdb_id, 75978);
 }
 
+/// Upstream v4 always asks SkyHook v1 for English (`shows/en/{id}`); v4 has
+/// no per-series metadata language or episode order, and the v2 endpoint
+/// returns different title slugs.
+#[tokio::test]
+async fn lookup_uses_v4_english_route_whatever_the_language() {
+    let (server, proxy) = setup().await;
+    mount_show(&server).await;
+    let info = proxy.get_series_info(75978, "spa", "dvd").await.unwrap();
+    assert_eq!(info.series.tvdb_id, 75978);
+}
+
 #[tokio::test]
 async fn daily_series_lookup_sets_series_type() {
     let (server, proxy) = setup().await;
@@ -214,7 +225,7 @@ async fn daily_series_lookup_sets_series_type() {
 async fn getting_details_of_invalid_series() {
     let (server, proxy) = setup().await;
     Mock::given(method("GET"))
-        .and(path(format!("/skyhook/shows/eng/{}/official", i32::MAX)))
+        .and(path(format!("/skyhook/shows/en/{}", i32::MAX)))
         .respond_with(
             ResponseTemplate::new(404)
                 .set_body_raw(NOT_FOUND.as_bytes().to_vec(), "application/json"),
@@ -284,8 +295,7 @@ async fn invalid_show_body_is_parse_error() {
 async fn successful_search() {
     let (server, proxy) = setup().await;
     Mock::given(method("GET"))
-        .and(path("/skyhook/search/"))
-        .and(query_param("language", "eng"))
+        .and(path("/skyhook/search/en/"))
         .and(query_param("term", "the simpsons"))
         .respond_with(json(SEARCH_SIMPSONS))
         .expect(1)
@@ -313,7 +323,7 @@ async fn successful_search() {
 async fn should_search_by_imdb() {
     let (server, proxy) = setup().await;
     Mock::given(method("GET"))
-        .and(path("/skyhook/search/"))
+        .and(path("/skyhook/search/en/"))
         .and(query_param("term", "imdb:tt0496424"))
         .respond_with(json(SEARCH_IMDB))
         .expect(1)
@@ -348,7 +358,7 @@ async fn id_prefixed_searches_send_skyhook_terms() {
     let (server, proxy) = setup().await;
     for term in ["tmdb:1434", "anilist:21", "mal:5114"] {
         Mock::given(method("GET"))
-            .and(path("/skyhook/search/"))
+            .and(path("/skyhook/search/en/"))
             .and(query_param("term", term))
             .respond_with(json("[]"))
             .expect(1)
@@ -378,7 +388,7 @@ async fn tvdb_prefixed_search_fetches_the_show() {
     let (server, proxy) = setup().await;
     mount_show(&server).await;
     Mock::given(method("GET"))
-        .and(path("/skyhook/search/"))
+        .and(path("/skyhook/search/en/"))
         .respond_with(json("[]"))
         .expect(0)
         .mount(&server)
@@ -396,12 +406,12 @@ async fn no_search_result() {
     let (server, proxy) = setup().await;
     // tvdbid:289578 → SkyHook 404 → empty.
     Mock::given(method("GET"))
-        .and(path("/skyhook/shows/eng/289578/official"))
+        .and(path("/skyhook/shows/en/289578"))
         .respond_with(ResponseTemplate::new(404))
         .mount(&server)
         .await;
     Mock::given(method("GET"))
-        .and(path("/skyhook/search/"))
+        .and(path("/skyhook/search/en/"))
         .and(query_param("term", "adjalkwdjkalwdjklawjdlkajd"))
         .respond_with(json("[]"))
         .mount(&server)

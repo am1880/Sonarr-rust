@@ -577,3 +577,53 @@ async fn a_failing_connection_does_not_fail_the_import() {
         .unwrap();
     assert!(status.escalation_level >= 1, "the failure is recorded");
 }
+
+/// Upstream `ManualImportService` raises `UntrackedDownloadCompletedEvent`
+/// for manually imported files that belong to no tracked download, so
+/// `OnImportComplete` connections hear about them; we sent only the
+/// per-file `Download` event.
+#[tokio::test]
+async fn a_manual_import_of_an_untracked_file_sends_import_complete() {
+    use sonarr_core::services::commands::types::{ManualImport, ManualImportFile};
+    use sonarr_core::services::commands::{
+        CommandBody, CommandPriority, CommandQueueManager, CommandTrigger,
+    };
+    let f = Fixture::new(200).await;
+    let title = "Series.Title.S01E01.720p.HDTV-GRP";
+    let source = f.downloads.join(title).join(format!("{title}.mkv"));
+    write(&source, 4096);
+    let body = CommandBody::from_typed(&ManualImport {
+        files: Some(vec![ManualImportFile {
+            path: Some(s(&source)),
+            folder_name: Some(title.into()),
+            series_id: f.series.id,
+            episode_ids: Some(vec![f.episodes[0].id]),
+            quality: Some(json!({
+                "quality": {"id": 4, "name": "HDTV-720p"},
+                "revision": {"version": 1, "real": 0, "isRepack": false}
+            })),
+            languages: Some(json!([{"id": 1, "name": "English"}])),
+            release_group: Some("GRP".into()),
+            ..Default::default()
+        }]),
+        import_mode: ImportMode::Move,
+    })
+    .unwrap();
+    let command = CommandQueueManager::for_context(&f.ctx)
+        .push(body, CommandPriority::Normal, CommandTrigger::Manual)
+        .await
+        .unwrap();
+    sonarr_core::services::imports::manual_import(f.ctx.clone(), command)
+        .await
+        .unwrap();
+    assert_eq!(f.files().await.len(), 1);
+
+    let sent = f.sent("/hook").await;
+    assert_eq!(sent.len(), 2, "{sent:#?}");
+    let complete = &sent[1];
+    assert_eq!(complete["eventType"], "Download");
+    assert_eq!(complete["fileCount"], 1);
+    // `GetLongestCommonPath` of the one file: its folder.
+    assert_eq!(complete["sourcePath"], s(source.parent().unwrap()));
+    assert!(complete["downloadId"].is_null(), "{complete}");
+}

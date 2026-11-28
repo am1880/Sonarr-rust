@@ -6,6 +6,7 @@
 //! Upstream v4 also ships `KometaMetadata`, deprecated and writing
 //! nothing; it is not ported.
 
+pub mod kometa;
 pub mod plex;
 pub mod roksbox;
 pub mod wdtv;
@@ -218,22 +219,19 @@ pub fn consumer_for(implementation: &str, settings: &Value) -> Option<Arc<dyn Me
         "PlexMetadata" => Arc::new(plex::PlexMetadata::from_settings(settings)),
         "RoksboxMetadata" => Arc::new(roksbox::RoksboxMetadata::from_settings(settings)),
         "WdtvMetadata" => Arc::new(wdtv::WdtvMetadata::from_settings(settings)),
+        "KometaMetadata" => Arc::new(kometa::KometaMetadata),
         _ => return None,
     })
 }
 
 /// Every consumer with its default settings (upstream injects all
-/// `IMetadata` into `ExistingMetadataImporter`).
+/// `IMetadata` into `ExistingMetadataImporter`), in upstream's container
+/// order: the first consumer that recognises an existing file claims it.
 pub fn all_consumers() -> Vec<Arc<dyn MetadataConsumer>> {
-    [
-        "PlexMetadata",
-        "RoksboxMetadata",
-        "WdtvMetadata",
-        "XbmcMetadata",
-    ]
-    .iter()
-    .filter_map(|i| consumer_for(i, &Value::Null))
-    .collect()
+    crate::services::providers::catalog::METADATA_CONTAINER_ORDER
+        .iter()
+        .filter_map(|i| consumer_for(i, &Value::Null))
+        .collect()
 }
 
 /// `MetadataFactory.GetAvailableProviders()` (`enabled_only = false`) or

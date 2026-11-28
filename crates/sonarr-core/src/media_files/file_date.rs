@@ -1,7 +1,7 @@
 //! Upstream `MediaFiles/UpdateEpisodeFileService.cs` and `FileDateType.cs`:
 //! setting an episode file's modification time to the episode's air date.
 
-use chrono::{DateTime, Local, TimeZone, Utc};
+use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::disk::path_ext::combine;
@@ -30,41 +30,82 @@ pub fn change_file_date_for_file(
     episodes: &[Episode],
 ) -> bool {
     let path = combine(&series.path, &episode_file.relative_path);
-    let air_date_utc = episodes.first().and_then(|e| e.air_date_utc);
-    change_file_date(disk, &path, air_date_utc, file_date)
+    let first = episodes.first();
+    let air = AirDate {
+        local: local_air_date(
+            first.and_then(|e| e.air_date.as_deref()),
+            series.air_time.as_deref(),
+        ),
+        utc: first.and_then(|e| e.air_date_utc),
+    };
+    change_file_date(disk, &path, air, file_date)
 }
 
-/// Upstream private `ChangeFileDate` for one path.
+/// The air date of the first episode of a file, as the two `FileDate`
+/// modes use it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct AirDate {
+    /// `Episode.AirDate` + `Series.AirTime`, a wall-clock time without a
+    /// zone (see [`local_air_date`]).
+    pub local: Option<NaiveDateTime>,
+    /// `Episode.AirDateUtc`.
+    pub utc: Option<DateTime<Utc>>,
+}
+
+/// Upstream v4 `DateTime.TryParse(airDate + ' ' + airTime)`: the episode's
+/// local air date and the series' air time (`"21:00"`). `None` when either
+/// is missing or unreadable.
+pub fn local_air_date(air_date: Option<&str>, air_time: Option<&str>) -> Option<NaiveDateTime> {
+    let air_date = air_date.map(str::trim).filter(|d| !d.is_empty())?;
+    let air_time = air_time.map(str::trim).filter(|t| !t.is_empty())?;
+    let date = NaiveDate::parse_from_str(air_date, "%Y-%m-%d").ok()?;
+    let time = ["%H:%M", "%H:%M:%S", "%I:%M %p", "%I:%M%p"]
+        .iter()
+        .find_map(|f| NaiveTime::parse_from_str(&air_time.to_uppercase(), f).ok())?;
+    Some(date.and_time(time))
+}
+
+/// Upstream v4 private `ChangeFileDate` for one path.
+///
+/// - `LocalAirDate`: the local air date and air time, read as the server's
+///   local time (`File.SetLastWriteTime` with an unspecified `DateTime`),
+///   to the second.
+/// - `UtcAirDate`: the UTC air date, keeping the old mtime's milliseconds.
 pub fn change_file_date(
     disk: &dyn DiskProvider,
     path: &str,
-    air_date_utc: Option<DateTime<Utc>>,
+    air: AirDate,
     file_date: FileDateType,
 ) -> bool {
-    let Some(air_date_utc) = air_date_utc else {
-        return false;
-    };
-
     match file_date {
-        FileDateType::LocalAirDate => change_file_date_to(disk, path, air_date_utc),
-        // Intentionally treat the UTC wall-clock time as local time, per user
-        // preference (the file shows the UTC air time in a local listing).
-        FileDateType::UtcAirDate => {
-            let as_local = Local
-                .from_local_datetime(&air_date_utc.naive_utc())
+        FileDateType::LocalAirDate => {
+            let Some(local) = air.local else {
+                return false;
+            };
+            let date = Local
+                .from_local_datetime(&local)
                 .earliest()
                 .map(|d| d.with_timezone(&Utc))
-                .unwrap_or(air_date_utc);
-            change_file_date_to(disk, path, as_local)
+                .unwrap_or_else(|| Utc.from_utc_datetime(&local));
+            change_file_date_to(disk, path, date, false)
         }
+        FileDateType::UtcAirDate => match air.utc {
+            Some(utc) => change_file_date_to(disk, path, utc, true),
+            None => false,
+        },
         FileDateType::None => false,
     }
 }
 
-/// Upstream `ChangeFileDateToLocalDate`, with instants instead of local
-/// `DateTime`s: compares at second precision and keeps the old mtime's
-/// sub-second part (Sonarr issue 7228).
-fn change_file_date_to(disk: &dyn DiskProvider, path: &str, date: DateTime<Utc>) -> bool {
+/// Upstream `ChangeFileDateToLocalAirDate` / `ChangeFileDateToUtcAirDate`:
+/// compares at second precision (`WithoutTicks`); the UTC variant keeps the
+/// old mtime's milliseconds (`AddMilliseconds(oldLastWrite.Millisecond)`).
+fn change_file_date_to(
+    disk: &dyn DiskProvider,
+    path: &str,
+    date: DateTime<Utc>,
+    keep_milliseconds: bool,
+) -> bool {
     let old_last_write = match disk.file_get_last_write(path) {
         Ok(t) => t,
         Err(e) => {
@@ -83,7 +124,12 @@ fn change_file_date_to(disk: &dyn DiskProvider, path: &str, date: DateTime<Utc>)
         return false;
     }
 
-    let mtime = with_subseconds_from(date, old_last_write);
+    let mtime = if keep_milliseconds {
+        let millis = old_last_write.timestamp_subsec_millis();
+        DateTime::from_timestamp(date.timestamp(), millis * 1_000_000).unwrap_or(date)
+    } else {
+        DateTime::from_timestamp(date.timestamp(), 0).unwrap_or(date)
+    };
 
     match disk.file_set_last_write_time(path, mtime) {
         Ok(()) => {

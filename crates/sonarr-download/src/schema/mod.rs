@@ -196,6 +196,9 @@ pub(crate) fn contract_fields(config_contract: &str) -> &'static [FieldDef] {
         "Aria2Settings" => data::ARIA2,
         "DownloadStationSettings" => data::DOWNLOAD_STATION,
         "HadoukenSettings" => data::HADOUKEN,
+        "NzbVortexSettings" => data::NZB_VORTEX,
+        "PneumaticSettings" => data::PNEUMATIC,
+        "FreeboxDownloadSettings" => data::FREEBOX_DOWNLOAD,
         _ => &[],
     }
 }

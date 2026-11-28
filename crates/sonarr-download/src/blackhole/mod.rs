@@ -17,6 +17,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
+pub(crate) use scan::{dotnet_ticks, is_file_locked};
 pub use scan::{ScanWatchFolder, WatchFolderItem};
 
 use crate::common::torrent_client::{TorrentAdder, TorrentClientBase};

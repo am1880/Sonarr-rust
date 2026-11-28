@@ -15,8 +15,11 @@ use crate::download_station::{
     DownloadStationSettings, TorrentDownloadStation, UsenetDownloadStation,
 };
 use crate::flood::{Flood, FloodSettings};
+use crate::freebox::{FreeboxDownloadSettings, TorrentFreeboxDownload};
 use crate::hadouken::{Hadouken, HadoukenSettings};
 use crate::nzbget::{Nzbget, NzbgetSettings};
+use crate::nzbvortex::{NzbVortex, NzbVortexSettings};
+use crate::pneumatic::{Pneumatic, PneumaticSettings};
 use crate::qbittorrent::{QBittorrent, QBittorrentSettings};
 use crate::rtorrent::{RTorrent, RTorrentSettings};
 use crate::sabnzbd::{Sabnzbd, SabnzbdSettings};
@@ -70,8 +73,14 @@ const IMPLEMENTATIONS: &[ImplementationInfo] = &[
         "Download Station", Usenet, "DownloadStationSettings"
     ),
     info!("Flood", "Flood", Torrent, "FloodSettings"),
+    info!(
+        "TorrentFreeboxDownload",
+        "Freebox Download", Torrent, "FreeboxDownloadSettings"
+    ),
     info!("Hadouken", "Hadouken", Torrent, "HadoukenSettings"),
     info!("Nzbget", "NZBGet", Usenet, "NzbgetSettings"),
+    info!("NzbVortex", "NZBVortex", Usenet, "NzbVortexSettings"),
+    info!("Pneumatic", "Pneumatic", Usenet, "PneumaticSettings"),
     info!("QBittorrent", "qBittorrent", Torrent, "QBittorrentSettings"),
     info!("RTorrent", "rTorrent", Torrent, "RTorrentSettings"),
     info!("Sabnzbd", "SABnzbd", Usenet, "SabnzbdSettings"),
@@ -143,6 +152,9 @@ pub fn default_settings(implementation: &str) -> Option<Value> {
         "Aria2Settings" => to_json::<Aria2Settings>(),
         "DownloadStationSettings" => to_json::<DownloadStationSettings>(),
         "HadoukenSettings" => to_json::<HadoukenSettings>(),
+        "NzbVortexSettings" => to_json::<NzbVortexSettings>(),
+        "PneumaticSettings" => to_json::<PneumaticSettings>(),
+        "FreeboxDownloadSettings" => to_json::<FreeboxDownloadSettings>(),
         _ => None,
     }
 }
@@ -186,6 +198,16 @@ pub fn create_download_client(
             client,
         )),
         "Nzbget" => Box::new(Nzbget::from_definition(
+            definition,
+            parse(contract, settings)?,
+            client,
+        )),
+        "NzbVortex" => Box::new(NzbVortex::from_definition(
+            definition,
+            parse(contract, settings)?,
+            client,
+        )),
+        "Pneumatic" => Box::new(Pneumatic::from_definition(
             definition,
             parse(contract, settings)?,
             client,
@@ -236,6 +258,12 @@ pub fn create_download_client(
             ports,
         )?),
         "UTorrent" => Box::new(UTorrent::from_definition(
+            definition,
+            parse(contract, settings)?,
+            client,
+            ports,
+        )?),
+        "TorrentFreeboxDownload" => Box::new(TorrentFreeboxDownload::from_definition(
             definition,
             parse(contract, settings)?,
             client,
@@ -308,7 +336,7 @@ mod tests {
                 )
             );
         }
-        assert_eq!(implementations().len(), 15);
+        assert_eq!(implementations().len(), 18);
     }
 
     #[test]
@@ -345,7 +373,7 @@ mod tests {
         assert!(!err.to_string().contains("secret"), "{err}");
 
         let err = create_download_client(
-            "Pneumatic",
+            "FutureClient",
             DownloadClientDefinition::default(),
             &json!({}),
             http,

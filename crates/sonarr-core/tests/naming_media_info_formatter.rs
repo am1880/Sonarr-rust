@@ -144,6 +144,9 @@ fn should_format_video_format() {
         (("wmv1", "WMV1"), "Droned.wmv", "WMV"),
         (("wmv2", "WMV2"), "Droned.wmv", "WMV"),
         (("mpeg4", "XVID"), "", "XviD"),
+        // ffprobe reports XviD AVIs as `xvid`; upstream 4.0.20 formats that
+        // as "" (case-sensitive comparison).
+        (("mpeg4", "xvid"), "Show.S01E06.DVDRip.XviD-GRP.avi", ""),
         (("mpeg4", "DIVX"), "", "DivX"),
         (("mpeg4", "divx"), "", "DivX"),
         (("mpeg4", "DIV3"), "spsm.dvdrip.divx.avi'.", "DivX"),

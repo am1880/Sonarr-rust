@@ -256,8 +256,16 @@ async fn quality_profile_sizes_are_not_sent_and_survive_updates() {
     body["name"] = json!("Sized");
     body["items"][1]["allowed"] = json!(true);
     body["cutoff"] = json!(1);
-    let created = app.post("/api/v3/qualityprofile", body).await;
+    let created = app.post("/api/v3/qualityprofile", body.clone()).await;
     assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    // A taken name trips the UNIQUE index: a real Sonarr 4.0.20 answers
+    // 409 Conflict (its error pipeline), we answered 500.
+    let dup = app.post("/api/v3/qualityprofile", body).await;
+    assert_eq!(dup.status, StatusCode::CONFLICT, "{}", dup.body);
+    assert!(dup.body["message"]
+        .as_str()
+        .unwrap()
+        .contains("UNIQUE constraint failed"));
     let new_id = created.body["id"].as_i64().unwrap();
     assert!(stored_sizes(&app, new_id)
         .await
@@ -888,6 +896,16 @@ async fn auto_tagging_crud_and_schema() {
     let st = schema.as_array().unwrap().last().unwrap();
     assert_eq!(st["fields"][0]["type"], "select");
     assert_eq!(st["fields"][0]["selectOptions"][2]["name"], "Anime");
+    // Field order is 0-based, as a real Sonarr 4.0.20 reports it.
+    assert_eq!(st["fields"][0]["order"], 0);
+    let year = schema
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["implementation"] == "YearSpecification")
+        .unwrap();
+    assert_eq!(year["fields"][1]["name"], "max");
+    assert_eq!(year["fields"][1]["order"], 1);
 
     let body = json!({
         "name": "anime", "removeTagsAutomatically": true, "tags": [1],

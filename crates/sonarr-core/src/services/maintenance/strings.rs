@@ -107,4 +107,31 @@ mod tests {
         assert_eq!(replace_tokens("{a} {b} {", &[("A", "x".into())]), "x {b} {");
         assert_eq!(localized("NoSuchKey", &[]), "NoSuchKey");
     }
+
+    /// The bundled UI is upstream's stable v4 frontend; it looks up keys that
+    /// the develop-branch `en.json` no longer has. Found by diffing
+    /// `/api/v3/localization` against a real Sonarr 4.0.20: without these the
+    /// UI showed raw keys (age column, airing line, delete dialogs, ...).
+    #[test]
+    fn keys_used_by_the_v4_ui_are_present() {
+        for key in [
+            "FormatAgeDay",
+            "FormatAgeHours",
+            "FormatShortTimeSpanMinutes",
+            "FormatTimeSpanDays",
+            "AirsTbaOn",
+            "AirsDateAtTimeOn",
+            "Clone",
+            "DeleteRootFolder",
+            "DeleteRootFolderMessageText",
+            "DeleteSpecification",
+            "AddNotificationError",
+            "CancelProcessing",
+            "MegabytesPerMinute",
+            "Min",
+            "Max",
+        ] {
+            assert!(strings().contains_key(key), "missing UI string {key}");
+        }
+    }
 }

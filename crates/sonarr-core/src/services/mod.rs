@@ -14,5 +14,6 @@ pub mod library;
 pub mod maintenance;
 pub mod providers;
 pub mod releases;
+pub mod scene_mappings;
 pub mod series;
 pub mod settings;

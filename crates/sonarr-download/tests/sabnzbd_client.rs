@@ -661,6 +661,26 @@ async fn should_fail_test_on_unknown_version_and_api_key_errors() {
         .any(|x| x.property_name == "APIKey" && x.message == "API Key Incorrect"));
 }
 
+/// Real-client finding (SABnzbd 5.1 in Docker): a wrong API key gets
+/// `403 Forbidden` with the plain-text body `API Key Incorrect`; the test
+/// must still say "API Key Incorrect", not "Test was aborted".
+#[tokio::test]
+async fn should_report_api_key_incorrect_on_http_403() {
+    let f = Fixture::new().await;
+    Mock::given(query_param("mode", "get_config"))
+        .respond_with(ResponseTemplate::new(403).set_body_string("API Key Incorrect"))
+        .mount(&f.server)
+        .await;
+    let c = f.mount().await;
+    let failures = c.validate().await;
+    assert!(
+        failures
+            .iter()
+            .any(|x| x.property_name == "APIKey" && x.message == "API Key Incorrect"),
+        "{failures:?}"
+    );
+}
+
 #[tokio::test]
 async fn should_fail_test_when_unreachable() {
     let mut f = Fixture::new().await;

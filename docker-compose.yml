@@ -26,6 +26,6 @@ services:
     ports:
       - 8989:8989
       # - 9898:9898 # HTTPS, with EnableSsl
-    # Keep a restart policy: System > Restart in the UI exits the process and
-    # relies on it to start Sonarr again, as with upstream's images.
+    # System > Restart in the UI restarts Sonarr inside the container, whatever
+    # the policy; this one brings it back after a crash or a host reboot.
     restart: unless-stopped

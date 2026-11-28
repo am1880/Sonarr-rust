@@ -116,12 +116,23 @@ impl Proxy<'_> {
         }
         lock(&self.cache.session_ids).remove(&key);
 
+        let rpc_url = self.rpc_url();
         let response = self
-            .with_auth(self.http.get(self.rpc_url()))
+            .with_auth(self.http.get(&rpc_url))
             .header(reqwest::header::ACCEPT, "application/json")
             .send()
             .await
             .map_err(unavailable)?;
+
+        // Upstream does not follow redirects here and reports the 301 that
+        // Transmission sends for an unknown URL base; the shared HTTP client
+        // follows redirects, so detect one by the final URL.
+        if reqwest::Url::parse(&rpc_url).ok().as_ref() != Some(response.url()) {
+            return Err(DownloadClientError::Other(format!(
+                "Remote site redirected to {}",
+                response.url().path()
+            )));
+        }
 
         let session_id = match response.status() {
             StatusCode::MOVED_PERMANENTLY => {

@@ -166,7 +166,9 @@ fn percent(files: i32, episodes: i32) -> f64 {
     if episodes == 0 {
         0.0
     } else {
-        f64::from(files) / f64::from(episodes) * 100.0
+        // Upstream divides in `decimal`; one correctly rounded f64
+        // division of the exact product gives the double clients read.
+        f64::from(files) * 100.0 / f64::from(episodes)
     }
 }
 

@@ -211,7 +211,40 @@ async fn empty_database_returns_well_formed_pages() {
     ] {
         assert_eq!(h.json(uri).await, json!([]), "{uri}");
     }
-    assert!(h.json("/api/v3/diskspace").await.is_array());
+    let disks = h.json("/api/v3/diskspace").await;
+    // Upstream writes `label` even when the volume has none.
+    for d in disks.as_array().unwrap() {
+        assert!(d["label"].is_string(), "{d}");
+    }
+}
+
+/// Deprecated upstream but still served (v3 clients such as Overseerr and
+/// LunaSea call it); we answered 404.
+#[tokio::test]
+async fn language_profile_endpoints_answer_the_deprecated_profile() {
+    let h = Harness::new(false).await;
+    let profile = json!({
+        "name": "Deprecated",
+        "upgradeAllowed": true,
+        "cutoff": {"id": 1, "name": "English"},
+        "languages": [{"language": {"id": 1, "name": "English"}, "allowed": true}],
+        "id": 1
+    });
+    assert_eq!(h.json("/api/v3/languageprofile").await, json!([profile]));
+    assert_eq!(h.json("/api/v3/languageprofile/1").await, profile);
+    assert_eq!(h.json("/api/v3/languageprofile/schema").await, profile);
+    let (status, _, _) = h
+        .send(
+            Method::PUT,
+            "/api/v3/languageprofile/1",
+            Some(profile.clone()),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let (status, _, _) = h
+        .send(Method::DELETE, "/api/v3/languageprofile/0", None)
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]
@@ -842,10 +875,168 @@ async fn parse_maps_titles_to_series() {
     assert_eq!(p["quality"]["quality"]["name"], "HDTV-720p");
     assert_eq!(res["series"]["id"], series.id.get());
     assert_eq!(res["episodes"][0]["id"], episodes[1].id.get());
+    // Real upstream (4.0.20 and 5.0 develop) answers with the derived
+    // release type, an empty release hash, and no `allTitles`.
+    assert_eq!(p["releaseType"], "singleEpisode");
+    assert_eq!(p["releaseHash"], "");
+    assert!(p["seriesTitleInfo"].get("allTitles").is_none(), "{p}");
+
+    let res = h
+        .json("/api/v3/parse?title=Series.Title.S01.720p.HDTV-GRP")
+        .await;
+    assert_eq!(res["parsedEpisodeInfo"]["releaseType"], "seasonPack");
 
     let res = h.json("/api/v3/parse?title=not%20a%20release").await;
     assert_eq!(
         res,
         json!({"title": "not a release", "customFormatScore": 0})
     );
+}
+
+/// Upstream's `[RestPutById]` is `PUT {resource}/{id:int?}`: without the id
+/// segment the body's id is used. Real Sonarr 4.0.20 answers 202 to
+/// `PUT /api/v3/config/naming` and `PUT /api/v3/series` with the resource
+/// in the body; we answered 405 to every one of them.
+#[tokio::test]
+async fn put_without_id_segment_uses_the_body_id() {
+    let h = Harness::new(false).await;
+    for path in ["/api/v3/config/naming", "/api/v3/config/ui"] {
+        let mut body = h.json(path).await;
+        if path.ends_with("naming") {
+            body["renameEpisodes"] = json!(true);
+        }
+        let (status, reply, _) = h.send(Method::PUT, path, Some(body)).await;
+        assert_eq!(
+            status,
+            StatusCode::ACCEPTED,
+            "{path}: {}",
+            String::from_utf8_lossy(&reply)
+        );
+    }
+    assert_eq!(
+        h.json("/api/v3/config/naming").await["renameEpisodes"],
+        true
+    );
+
+    // A resource that does not exist is the handler's 404, as upstream.
+    let (status, _, _) = h
+        .send(
+            Method::PUT,
+            "/api/v3/series",
+            Some(json!({"id": 999, "title": "x"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Paths without a PUT route keep their 405.
+    let (status, _, _) = h
+        .send(Method::PUT, "/api/v3/system/status", Some(json!({"id": 1})))
+        .await;
+    assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
+}
+
+/// Creates custom format "HDTV Tier" (release title contains HDTV) and a
+/// quality profile (id 1, the one `seed_series` uses) scoring it 25, with
+/// the cutoff above HDTV-720p.
+async fn seed_scoring_profile(h: &Harness) -> i64 {
+    let mut spec = h.json("/api/v3/customformat/schema").await[0].clone();
+    assert_eq!(spec["implementation"], "ReleaseTitleSpecification");
+    spec["name"] = json!("hdtv");
+    spec["required"] = json!(true);
+    spec["fields"][0]["value"] = json!("HDTV");
+    let (status, body, _) = h
+        .send(
+            Method::POST,
+            "/api/v3/customformat",
+            Some(json!({"name": "HDTV Tier", "specifications": [spec]})),
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&body)
+    );
+    let cf: Value = serde_json::from_slice(&body).unwrap();
+    let mut profile = h.json("/api/v3/qualityprofile/schema").await;
+    profile["name"] = json!("Scored");
+    for item in profile["items"].as_array_mut().unwrap() {
+        item["allowed"] = json!(true);
+    }
+    // Bluray-1080p (7): HDTV-720p is below the cutoff.
+    profile["cutoff"] = json!(7);
+    profile["upgradeAllowed"] = json!(true);
+    for fi in profile["formatItems"].as_array_mut().unwrap() {
+        fi["score"] = json!(25);
+    }
+    let (status, body, _) = h
+        .send(Method::POST, "/api/v3/qualityprofile", Some(profile))
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&body)
+    );
+    let p: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(p["id"], 1);
+    cf["id"].as_i64().unwrap()
+}
+
+/// Real Sonarr 4.0.20 computes custom formats, their score and
+/// `qualityCutoffNotMet` for every history record, custom formats for
+/// blocklist records and for `/parse`; we returned `[]`, `0` and `false`.
+#[tokio::test]
+async fn history_blocklist_and_parse_carry_custom_formats() {
+    let h = Harness::new(false).await;
+    let cf_id = seed_scoring_profile(&h).await;
+    let (series, episodes) = seed_series(&h.ctx, json!([])).await;
+    grab(&h.ctx, &series, &episodes, "SAB_CF").await;
+
+    let page = h.json("/api/v3/history").await;
+    let r = &page["records"][0];
+    assert_eq!(
+        r["customFormats"],
+        json!([{"id": cf_id, "name": "HDTV Tier"}]),
+        "{r}"
+    );
+    assert_eq!(r["customFormatScore"], 25);
+    assert_eq!(r["qualityCutoffNotMet"], true);
+    for uri in [
+        "/api/v3/history/since?date=2000-01-01".to_string(),
+        format!("/api/v3/history/series?seriesId={}", series.id),
+    ] {
+        let list = h.json(&uri).await;
+        assert_eq!(list[0]["customFormatScore"], 25, "{uri}");
+        assert_eq!(list[0]["qualityCutoffNotMet"], true, "{uri}");
+    }
+
+    let id = r["id"].as_i64().unwrap();
+    let (status, _, _) = h
+        .send(Method::POST, &format!("/api/v3/history/failed/{id}"), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let blocklist = h.json("/api/v3/blocklist").await;
+    assert_eq!(
+        blocklist["records"][0]["customFormats"],
+        json!([{"id": cf_id, "name": "HDTV Tier"}])
+    );
+
+    let res = h
+        .json("/api/v3/parse?title=Series.Title.S01E02.720p.HDTV-GRP")
+        .await;
+    assert_eq!(
+        res["customFormats"],
+        json!([{"id": cf_id, "name": "HDTV Tier"}])
+    );
+    assert_eq!(res["customFormatScore"], 25);
+    // Upstream's computed `ReleaseType` and the empty hash of a title
+    // without one.
+    assert_eq!(res["parsedEpisodeInfo"]["releaseType"], "singleEpisode");
+    assert_eq!(res["parsedEpisodeInfo"]["releaseHash"], "");
+
+    // `return null` is a 204 without a body.
+    let (status, body, _) = h.send(Method::GET, "/api/v3/parse", None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(body.is_empty());
 }

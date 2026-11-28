@@ -193,3 +193,50 @@ async fn rename_files_moves_updates_rows_and_records_history() {
     assert!(!std::path::Path::new(&format!("{path}/fg.203.mkv")).exists());
     e.stop().await;
 }
+
+/// Upstream renames the extra files in its synchronous
+/// `SeriesRenamedEvent` handler: when `RenameFiles` reports completion the
+/// subtitles already carry the new name (we used to rename them later,
+/// from the command's completion broadcast).
+#[tokio::test]
+async fn rename_files_renames_extras_before_completing() {
+    use sonarr_core::models::Language;
+    use sonarr_core::services::extras::files::upsert;
+    use sonarr_core::services::extras::SubtitleFile;
+
+    let e = env().await;
+    let f = fixture(&e).await;
+    let path = &f.series.path;
+    std::fs::write(format!("{path}/old/fg.101.en.srt"), b"subs").unwrap();
+    let mut subs = vec![SubtitleFile {
+        series_id: f.series.id,
+        season_number: 1,
+        episode_file_id: f.files[0],
+        relative_path: "old/fg.101.en.srt".into(),
+        extension: ".srt".into(),
+        language: Language::ENGLISH,
+        ..Default::default()
+    }];
+    upsert(&e.ctx, &mut subs).await.unwrap();
+    let expected = rename_previews(&e.ctx, f.series.id, Some(1)).await.unwrap()[0]
+        .new_path
+        .clone();
+
+    let done = e
+        .run(
+            "RenameFiles",
+            serde_json::json!({"seriesId": f.series.id.get(), "files": [f.files[0].get()]}),
+        )
+        .await;
+    assert_eq!(
+        done.status,
+        CommandStatus::Completed,
+        "{:?}",
+        done.exception
+    );
+
+    let srt = format!("{path}/{}.en.srt", expected.trim_end_matches(".mkv"));
+    assert!(std::path::Path::new(&srt).is_file(), "{srt}");
+    assert!(!std::path::Path::new(&format!("{path}/old/fg.101.en.srt")).exists());
+    e.stop().await;
+}

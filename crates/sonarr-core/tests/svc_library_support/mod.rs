@@ -127,7 +127,7 @@ pub fn show_json(server: &MockServer) -> String {
 
 pub async fn mount_show(server: &MockServer) {
     Mock::given(method("GET"))
-        .and(path("/skyhook/shows/eng/75978/official"))
+        .and(path("/skyhook/shows/en/75978"))
         .respond_with(
             ResponseTemplate::new(200)
                 .set_body_raw(show_json(server).into_bytes(), "application/json"),

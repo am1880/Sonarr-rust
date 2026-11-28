@@ -178,6 +178,9 @@ pub fn map_series(remote: &meta::RemoteSeries) -> Series {
         monitored: remote.monitored,
         season_types: remote.season_types.iter().map(map_season_type).collect(),
         translations: map_translations(&remote.translations),
+        // Not in the library yet: upstream's `default(DateTime)`, which
+        // lookups show as `0001-01-01T00:00:00Z` (not the Unix epoch).
+        added: crate::services::commands::dotnet_min_date(),
         ..Default::default()
     }
 }

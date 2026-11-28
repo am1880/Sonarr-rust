@@ -14,6 +14,7 @@
 //!
 //! List settings hold credentials and tokens: they are never logged.
 
+pub mod anilist;
 pub mod custom;
 pub mod factory;
 pub mod fetch;
@@ -24,6 +25,7 @@ pub mod model;
 pub mod my_anime_list;
 mod oauth;
 pub mod plex;
+pub mod plex_rss;
 pub mod provider;
 mod schema;
 pub mod simkl;

@@ -115,7 +115,7 @@ async fn env() -> Env {
 
     let show = SHOW_75978.replace("https://artworks.thetvdb.com", &server.uri());
     Mock::given(method("GET"))
-        .and(path("/skyhook/shows/eng/75978/official"))
+        .and(path("/skyhook/shows/en/75978"))
         .respond_with(
             ResponseTemplate::new(200).set_body_raw(show.into_bytes(), "application/json"),
         )

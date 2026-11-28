@@ -19,6 +19,7 @@ use super::events::{
     add_episode_file, delete_episode_file, episode_import_failed, episode_imported,
     EpisodeImportedEvent,
 };
+use super::script_import::{self, ScriptImportDecision};
 use super::types::{ImportDecision, ImportResult};
 use crate::decision::ports::EpisodeHistoryEventType;
 use crate::decision::quality_comparer::QualityModelComparer;
@@ -28,11 +29,11 @@ use crate::disk::path_ext::{
 };
 use crate::disk::{DiskError, FileTransfer, TransferMode};
 use crate::media_files::moving::{
-    ensure_episode_folder, select_transfer_mode, transfer_episode_file, EpisodeFileTransfer,
-    EpisodeFolderPaths, MoveEpisodeFileError,
+    check_transfer, ensure_episode_folder, finish_transfer, select_transfer_mode,
+    transfer_episode_file, EpisodeFileTransfer, EpisodeFolderPaths, MoveEpisodeFileError,
 };
 use crate::media_files::FileDateType;
-use crate::models::{DeletedEpisodeFile, EpisodeFile, LocalEpisode, ReleaseType};
+use crate::models::{DeletedEpisodeFile, EpisodeFile, LocalEpisode, ReleaseType, Series};
 use crate::services::activity::blocklist::{parse_indexer_flags, parse_release_type};
 use crate::services::activity::history::HistoryService;
 use crate::services::commands::types::{ImportMode, RescanSeries};
@@ -533,12 +534,31 @@ async fn move_into_place(
     let source = file.path.clone().unwrap_or_default();
     let destination = destination.to_string();
     let date_added = file.date_added;
-    let air_date_utc = local.episodes.first().and_then(|e| e.air_date_utc);
+    let first = local.episodes.first();
+    let air_date = crate::media_files::file_date::AirDate {
+        local: crate::media_files::file_date::local_air_date(
+            first.and_then(|e| e.air_date.as_deref()),
+            series.air_time.as_deref(),
+        ),
+        utc: first.and_then(|e| e.air_date_utc),
+    };
     let file_date = FileDateType::from_i32(env.config.file_date).unwrap_or_default();
     let series_path = series.path.clone();
     let season_folders = series.season_folder;
+    // `ScriptImportDecider.TryImport` (upstream runs it inside
+    // `TransferFile`, after the folders are created).
+    let script = if env.config.use_script_import {
+        let vars =
+            script_import::environment(env, &source, &destination, local, &series, mode).await;
+        Some((env.config.script_import_path.clone(), vars))
+    } else {
+        None
+    };
+    // `FileNameBeforeRename`: the relative destination.
+    local.file_name_before_rename = get_relative_path(&series.path, &destination).ok();
 
-    let transferred = env
+    let destination_for_script = destination.clone();
+    let outcome = env
         .with_disk(move |disk| {
             ensure_episode_folder(
                 disk,
@@ -550,26 +570,118 @@ async fn move_into_place(
                     root_folder: Some(&root_folder),
                 },
             )?;
+            let input = EpisodeFileTransfer {
+                source_path: &source,
+                destination_path: &destination,
+                series_path: &series_path,
+                season_folder: season_folders,
+                date_added,
+                mode,
+                air_date,
+                file_date,
+                permissions: &permissions,
+            };
+            if let Some((script, vars)) = script {
+                check_transfer(disk, &input)?;
+                let lines = script_import::run(&script, &source, &destination, &vars)
+                    .map_err(MoveEpisodeFileError::ScriptImport)?;
+                let info = script_import::process_output(disk, &lines)
+                    .map_err(MoveEpisodeFileError::ScriptImport)?;
+                if info.decision != ScriptImportDecision::DeferMove {
+                    let media_file = info
+                        .media_file
+                        .clone()
+                        .unwrap_or_else(|| destination.clone());
+                    finish_transfer(disk, &input, &media_file);
+                    return Ok::<_, MoveEpisodeFileError>(Err(info));
+                }
+            }
+            transfer_episode_file(disk, transfer.as_ref() as &dyn FileTransfer, &input).map(Ok)
+        })
+        .await
+        .ok_or_else(|| ImportFailure::Other("Disk task failed".into()))??;
+
+    match outcome {
+        Ok(transferred) => {
+            file.relative_path = transferred.relative_path.clone();
+            local.file_name_before_rename = Some(transferred.relative_path);
+        }
+        Err(info) => {
+            script_import::apply(&info, &destination_for_script, &series, file, local);
+            if info.decision == ScriptImportDecision::RenameRequested {
+                rename_after_script(env, file, local, &series).await?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `RenameRequested`: the media info of the file the script produced, then
+/// upstream's `MoveEpisodeFile(episodeFile, series, episodes)` to the name
+/// built from it (already being there is fine).
+async fn rename_after_script(
+    env: &ImportEnv,
+    file: &mut EpisodeFile,
+    local: &LocalEpisode,
+    series: &Series,
+) -> Result<(), ImportFailure> {
+    let current = file
+        .path
+        .clone()
+        .unwrap_or_else(|| combine(&series.path, &file.relative_path));
+    file.media_info = env.media_info.media_info(&current).await;
+    file.path = None;
+    let extension = get_extension(&current).to_string();
+    let destination = env
+        .file_name_builder()
+        .build_file_path(
+            &local.episodes,
+            series,
+            file,
+            &extension,
+            &local.custom_formats,
+        )
+        .map_err(|e| ImportFailure::Other(e.to_string()))?;
+    let transfer = env.transfer();
+    let permissions = env.permissions();
+    let series_path = series.path.clone();
+    let season_folders = series.season_folder;
+    let date_added = file.date_added;
+    let first = local.episodes.first();
+    let air_date = crate::media_files::file_date::AirDate {
+        local: crate::media_files::file_date::local_air_date(
+            first.and_then(|e| e.air_date.as_deref()),
+            series.air_time.as_deref(),
+        ),
+        utc: first.and_then(|e| e.air_date_utc),
+    };
+    let file_date = FileDateType::from_i32(env.config.file_date).unwrap_or_default();
+    let result = env
+        .with_disk(move |disk| {
             transfer_episode_file(
                 disk,
                 transfer.as_ref() as &dyn FileTransfer,
                 &EpisodeFileTransfer {
-                    source_path: &source,
+                    source_path: &current,
                     destination_path: &destination,
                     series_path: &series_path,
                     season_folder: season_folders,
                     date_added,
-                    mode,
-                    air_date_utc,
+                    mode: TransferMode::MOVE,
+                    air_date,
                     file_date,
                     permissions: &permissions,
                 },
             )
         })
         .await
-        .ok_or_else(|| ImportFailure::Other("Disk task failed".into()))??;
-
-    file.relative_path = transferred.relative_path.clone();
-    local.file_name_before_rename = Some(transferred.relative_path);
+        .ok_or_else(|| ImportFailure::Other("Disk task failed".into()))?;
+    match result {
+        Ok(moved) => file.relative_path = moved.relative_path,
+        Err(MoveEpisodeFileError::SameFilename(_)) => {
+            tracing::debug!("No rename was required. File already exists at destination.");
+        }
+        Err(e) => return Err(e.into()),
+    }
     Ok(())
 }

@@ -308,6 +308,39 @@ async fn kodi_writes_tvshow_and_episode_nfo() {
     assert!(episode.episode_file_id.is_some());
 }
 
+/// An AVI whose audio stream has no language: upstream 4.0.20 writes
+/// `<language />` (an empty `AudioLanguages` list gives the element no
+/// content); we wrote `<language></language>`.
+#[tokio::test]
+async fn kodi_episode_nfo_with_untagged_audio_has_an_empty_language_element() {
+    let f = rich_fixture().await;
+    f.add_consumer(
+        "XbmcMetadata",
+        true,
+        serde_json::json!({"seriesMetadata": false, "episodeMetadata": true, "seriesImages": false, "seasonImages": false, "episodeImages": false}),
+    )
+    .await;
+    let mut file = file_with_media_info(&f).await;
+    if let Some(mi) = file.media_info.as_mut() {
+        for a in &mut mi.audio_streams {
+            a.language = None;
+        }
+    }
+    EpisodeFileService::new(&f.ctx).update(&file).await.unwrap();
+    let series = sonarr_core::services::series::SeriesService::new(&f.ctx)
+        .get(f.series.id)
+        .await
+        .unwrap();
+    let env = f.env().await;
+    let files = episode_files_of(&f.ctx, series.id).await.unwrap();
+    metadata::create_after_series_scan(&env, &series, &files)
+        .await
+        .unwrap();
+    let nfo = read(&f, "Season 1/Series Title - S01E01.nfo").await;
+    assert!(nfo.contains("<language />"), "{nfo}");
+    assert!(!nfo.contains("<language></language>"), "{nfo}");
+}
+
 #[tokio::test]
 async fn kodi_series_url_only_and_watched_status() {
     let f = Fixture::new().await;

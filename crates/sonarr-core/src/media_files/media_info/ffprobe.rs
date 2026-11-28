@@ -351,13 +351,13 @@ pub fn media_info_from_analysis(
     let audio_streams = audio
         .into_iter()
         .map(|stream| MediaInfoAudioStream {
-            language: Some(
-                stream
-                    .language()
-                    .filter(|l| !l.trim().is_empty())
-                    .unwrap_or("und")
-                    .to_string(),
-            ),
+            // Upstream v4 keeps only the languages ffprobe reports
+            // (`AudioLanguages.Where(IsNotNullOrWhiteSpace)`); no `und`
+            // placeholder for an untagged stream.
+            language: stream
+                .language()
+                .filter(|l| !l.trim().is_empty())
+                .map(str::to_string),
             format: stream.codec_name.clone(),
             codec_id: stream.codec_tag_string.clone(),
             profile: stream.profile.clone(),

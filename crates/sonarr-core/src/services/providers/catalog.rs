@@ -114,9 +114,35 @@ pub fn download_client_implementations() -> Vec<ImplementationInfo> {
         .iter()
         .map(|i| ImplementationInfo {
             protocol: protocol(i.protocol as i32),
+            message: download_client_message(i.implementation),
             ..ImplementationInfo::base(i.implementation, i.name, i.config_contract)
         })
         .collect()
+}
+
+/// The `Message` overrides of upstream's download clients (`RTorrent`,
+/// `Flood`, `TorrentDownloadStation`, `UsenetDownloadStation`), with
+/// `{appName}` resolved as upstream's localisation does.
+fn download_client_message(implementation: &str) -> Option<ProviderMessageInfo> {
+    let (message, kind) = match implementation {
+        "RTorrent" => (
+            "rTorrent will not pause torrents when they meet the seed criteria. Sonarr will handle automatic removal of torrents based on the current seed criteria in Settings->Indexers only when Remove Completed is enabled.  After importing it will also set sonarr_imported as an rTorrent view, which can be used in rTorrent scripts to customize behavior.",
+            ProviderMessageKind::Info,
+        ),
+        "Flood" => (
+            "Sonarr will handle automatic removal of torrents based on the current seed criteria in Settings -> Indexers",
+            ProviderMessageKind::Info,
+        ),
+        "TorrentDownloadStation" | "UsenetDownloadStation" => (
+            "Sonarr is unable to connect to Download Station if 2-Factor Authentication is enabled on your DSM account",
+            ProviderMessageKind::Warning,
+        ),
+        _ => return None,
+    };
+    Some(ProviderMessageInfo {
+        message: message.to_string(),
+        kind,
+    })
 }
 
 /// Notification implementations.
@@ -175,6 +201,7 @@ struct MetadataFieldDef {
     help_text: &'static str,
     section: &'static str,
     default: bool,
+    hidden: bool,
 }
 
 struct MetadataDef {
@@ -197,15 +224,41 @@ const fn mf(
         help_text,
         section,
         default,
+        hidden: false,
     }
 }
 
 const META: &str = "metadata";
 const IMAGE: &str = "image";
 
-/// Upstream's metadata consumers, ordered by class name as upstream's
-/// container lists them.
+/// Upstream v4's metadata consumers in its container's order (by class
+/// name, descending): the order of the default definitions a new database
+/// gets (Xbmc id 1, Wdtv 2, Roksbox 3, Plex 4, Kometa 5), and so the order
+/// enabled consumers run in (Roksbox and WDTV both write `<episode>.xml`;
+/// the later one wins) and existing files are claimed in.
+pub(crate) const METADATA_CONTAINER_ORDER: &[&str] = &[
+    "XbmcMetadata",
+    "WdtvMetadata",
+    "RoksboxMetadata",
+    "PlexMetadata",
+    "KometaMetadata",
+];
+
+/// Upstream's metadata consumers.
 const METADATA: &[MetadataDef] = &[
+    MetadataDef {
+        implementation: "KometaMetadata",
+        name: "Kometa",
+        config_contract: "KometaMetadataSettings",
+        fields: &[MetadataFieldDef {
+            property: "deprecated",
+            label: "Deprecated",
+            help_text: "",
+            section: IMAGE,
+            default: true,
+            hidden: true,
+        }],
+    },
     MetadataDef {
         implementation: "PlexMetadata",
         name: "Plex",
@@ -308,11 +361,21 @@ fn metadata_def(implementation: &str) -> Option<&'static MetadataDef> {
         .find(|d| d.implementation.eq_ignore_ascii_case(implementation))
 }
 
-/// Metadata consumer implementations.
+/// Metadata consumer implementations, in [`METADATA_CONTAINER_ORDER`].
 pub fn metadata_implementations() -> Vec<ImplementationInfo> {
-    METADATA
+    METADATA_CONTAINER_ORDER
         .iter()
-        .map(|d| ImplementationInfo::base(d.implementation, d.name, d.config_contract))
+        .filter_map(|i| metadata_def(i))
+        .map(|d| {
+            let mut info = ImplementationInfo::base(d.implementation, d.name, d.config_contract);
+            if d.implementation == "KometaMetadata" {
+                info.message = Some(ProviderMessageInfo {
+                    message: "Kometa files will no longer be created, support will be removed completely in v5".into(),
+                    kind: ProviderMessageKind::Warning,
+                });
+            }
+            info
+        })
         .collect()
 }
 
@@ -339,16 +402,21 @@ pub fn metadata_schema(implementation: &str) -> Vec<ProviderField> {
             name: f.property.to_string(),
             label: Some(f.label.to_string()),
             unit: None,
-            help_text: Some(f.help_text.to_string()),
+            help_text: (!f.help_text.is_empty()).then(|| f.help_text.to_string()),
             help_text_warning: None,
             help_link: None,
             value: json!(f.default),
             field_type: "checkbox".to_string(),
-            advanced: false,
+            // `Advanced = true` in upstream's `XbmcMetadataSettings` (the
+            // only consumer with these fields).
+            advanced: matches!(
+                f.property,
+                "seriesMetadataEpisodeGuide" | "seriesMetadataUrl" | "episodeImageThumb"
+            ),
             select_options: None,
             select_options_provider_action: None,
             section: Some(f.section.to_string()),
-            hidden: None,
+            hidden: f.hidden.then(|| "hidden".to_string()),
             privacy: "normal".to_string(),
             placeholder: None,
             is_float: false,

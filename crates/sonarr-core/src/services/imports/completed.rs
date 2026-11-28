@@ -46,9 +46,17 @@ pub async fn local_item(ctx: &AppContext, item: &DownloadClientItem) -> Download
     let Some(output) = item.output_path.as_deref().filter(|p| !p.trim().is_empty()) else {
         return local;
     };
+    local.output_path = Some(remap_client_path(ctx, item.client_info.id, output).await);
+    local
+}
+
+/// `RemapRemoteToLocal(Settings.Host, path)` for download client
+/// `client_id`: `path` as seen by the client, mapped to a local path by the
+/// remote path mappings for the client's host (unchanged when none match).
+pub async fn remap_client_path(ctx: &AppContext, client_id: i32, path: &str) -> String {
     let row =
         sonarr_db::repositories::providers::DownloadClientRepository::new(ctx.main_db().pool())
-            .find(item.client_info.id)
+            .find(client_id)
             .await
             .ok()
             .flatten();
@@ -59,20 +67,22 @@ pub async fn local_item(ctx: &AppContext, item: &DownloadClientItem) -> Download
             .map(str::to_string)
     });
     let Some(host) = host.filter(|h| !h.trim().is_empty()) else {
-        return local;
+        return path.to_string();
     };
     let mappings = match RemotePathMappingService::new(ctx).all().await {
         Ok(m) => m,
         Err(e) => {
             tracing::warn!("Unable to load remote path mappings: {e}");
-            return local;
+            return path.to_string();
         }
     };
-    match remap_remote_to_local(&mappings, &host, &OsPath::new(output)) {
-        Ok(mapped) => local.output_path = Some(mapped.full_path().to_string()),
-        Err(e) => tracing::warn!("Unable to remap {output}: {e}"),
+    match remap_remote_to_local(&mappings, &host, &OsPath::new(path)) {
+        Ok(mapped) => mapped.full_path().to_string(),
+        Err(e) => {
+            tracing::warn!("Unable to remap {path}: {e}");
+            path.to_string()
+        }
     }
-    local
 }
 
 /// `ProvideImportItemService.ProvideImportItem` + path mapping.
@@ -637,7 +647,10 @@ pub async fn process_monitored_downloads(ctx: &AppContext) -> ImportResultT<()> 
         }
     }
 
-    // `DownloadsProcessedEvent` → `NotificationService.ProcessQueue`.
+    // `DownloadsProcessedEvent` → `ExtraService` (series metadata of the
+    // series that got files, e.g. Plex's `.plexmatch`), then
+    // `NotificationService.ProcessQueue`.
+    crate::services::extras::downloads_processed(ctx).await;
     let dispatcher = NotificationDispatcher::new(ctx);
     dispatch_in_background(ctx, async move { dispatcher.process_queue().await });
 
@@ -693,9 +706,11 @@ pub async fn downloaded_episodes_scan(
         .all(|r| r.result() != ImportResultType::Imported)
     {
         // Allow the command to complete successfully, but report as unsuccessful
+        // `ProgressDebug`: also the command's message.
         tracing::debug!("Failed to import");
-        CommandQueueManager::for_context(&env.ctx)
-            .set_result(command.id, CommandResult::Unsuccessful);
+        let queue = CommandQueueManager::for_context(&env.ctx);
+        queue.set_message(command.id, "Failed to import");
+        queue.set_result(command.id, CommandResult::Unsuccessful);
     }
     Ok(())
 }

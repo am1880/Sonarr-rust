@@ -75,6 +75,26 @@ pub enum DownloadClientError {
     Other(String),
 }
 
+impl DownloadClientError {
+    /// The message as upstream's exception would carry it (`ex.Message`),
+    /// without the error-kind prefix that `Display` adds, for messages shown
+    /// to the user in test results.
+    pub fn message(&self) -> String {
+        match self {
+            Self::Auth(m)
+            | Self::Unavailable(m)
+            | Self::Rejected(m)
+            | Self::ReleaseDownload(m)
+            | Self::ReleaseUnavailable(m)
+            | Self::ReleaseBlocked(m)
+            | Self::NotSupported(m)
+            | Self::Other(m) => m.clone(),
+            Self::ReleaseRateLimited { message, .. } => message.clone(),
+            other => other.to_string(),
+        }
+    }
+}
+
 fn format_failures(failures: &[ValidationFailure]) -> String {
     failures
         .iter()

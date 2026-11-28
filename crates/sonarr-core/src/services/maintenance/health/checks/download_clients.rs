@@ -21,6 +21,25 @@ use crate::services::settings::ConfigService;
 
 const DC: ProviderType = ProviderType::DownloadClient;
 
+/// `GetStatus()` with the output root folders mapped to local paths:
+/// upstream clients remap them (`RemapRemoteToLocal(Settings.Host, ...)`)
+/// before the checks compare them with root folders or look for them on
+/// disk; ours report the client's own paths.
+async fn local_status(
+    cx: &CheckContext<'_>,
+    c: &super::super::HealthDownloadClient,
+) -> Result<sonarr_download::DownloadClientInfo, sonarr_download::DownloadClientError> {
+    let mut status = c.client.get_status().await?;
+    let mut folders = Vec::with_capacity(status.output_root_folders.len());
+    for folder in &status.output_root_folders {
+        folders.push(
+            crate::services::imports::completed::remap_client_path(cx.ctx, c.id, folder).await,
+        );
+    }
+    status.output_root_folders = folders;
+    Ok(status)
+}
+
 const CLIENT_FOLDER_EVENTS: &[CheckOn] = &[
     CheckOn::always(EventKind::ProviderUpdated(DC)),
     CheckOn::always(EventKind::ProviderDeleted(DC)),
@@ -71,7 +90,7 @@ impl HealthCheckProvider for DownloadClientCheck {
                         "DownloadClientCheckUnableToCommunicateWithHealthCheckMessage",
                         &[
                             ("downloadClientName", c.name.clone()),
-                            ("errorMessage", e.to_string()),
+                            ("errorMessage", e.message()),
                         ],
                     ),
                     Some("#unable-to-communicate-with-download-client"),
@@ -160,7 +179,7 @@ impl HealthCheckProvider for DownloadClientRootFolderCheck {
             .map(|r| r.path)
             .collect();
         for c in clients {
-            match c.client.get_status().await {
+            match local_status(cx, &c).await {
                 Ok(status) => {
                     if let Some(folder) = status
                         .output_root_folders
@@ -203,7 +222,7 @@ impl HealthCheckProvider for DownloadClientRemovesCompletedDownloadsCheck {
 
     async fn check(&self, cx: &CheckContext<'_>) -> HealthCheck {
         for c in cx.env.download_clients.download_clients(cx.ctx, true).await {
-            match c.client.get_status().await {
+            match local_status(cx, &c).await {
                 Ok(status) if status.removes_completed_downloads => {
                     return failed(
                         self.source(),
@@ -238,7 +257,7 @@ impl HealthCheckProvider for DownloadClientSortingCheck {
 
     async fn check(&self, cx: &CheckContext<'_>) -> HealthCheck {
         for c in cx.env.download_clients.download_clients(cx.ctx, true).await {
-            match c.client.get_status().await {
+            match local_status(cx, &c).await {
                 Ok(status) => {
                     if let Some(mode) = status
                         .sorting_mode
@@ -292,7 +311,7 @@ impl HealthCheckProvider for ImportMechanismCheck {
             .download_clients(cx.ctx, false)
             .await
         {
-            match c.client.get_status().await {
+            match local_status(cx, &c).await {
                 Ok(s) => statuses.push((c.implementation.clone(), s)),
                 // One or more clients failed: assume ok and verify later.
                 Err(_) => return ok(self.source()),
@@ -383,7 +402,7 @@ impl HealthCheckProvider for RemotePathMappingCheck {
         let is_docker = host.is_docker;
         let os_name = host.os_name.clone();
         for c in cx.env.download_clients.download_clients(cx.ctx, true).await {
-            let status = match c.client.get_status().await {
+            let status = match local_status(cx, &c).await {
                 Ok(s) => s,
                 Err(e) => {
                     tracing::debug!("Unable to communicate with {}: {e}", c.name);

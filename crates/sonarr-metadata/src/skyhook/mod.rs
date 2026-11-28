@@ -23,6 +23,10 @@ use resource::ShowResource;
 /// code.
 pub const DEFAULT_LANGUAGE: &str = "eng";
 
+/// The `{language}` segment of upstream v4's SkyHook template
+/// (`SonarrCloudRequestBuilder` fixes it to `en`).
+const SKYHOOK_LANGUAGE: &str = "en";
+
 /// The series metadata source (upstream `IProvideSeriesInfo` +
 /// `ISearchForNewSeries`), as a trait so core can mock it.
 ///
@@ -160,20 +164,12 @@ impl SkyHookProxy {
             .is_some_and(|d| d.is_daily_series(tvdb_id))
     }
 
-    fn language(language: &str) -> &str {
-        let language = language.trim();
-        if language.is_empty() {
-            DEFAULT_LANGUAGE
-        } else {
-            language
-        }
-    }
-
     async fn search(&self, term: &str, query: &str, language: &str) -> Result<Vec<RemoteSeries>> {
-        let mut url = join_segments(&self.urls.skyhook_tvdb, &["search", ""])?;
-        url.query_pairs_mut()
-            .append_pair("language", Self::language(language))
-            .append_pair("term", query);
+        // Upstream v4: `v1/tvdb/search/en/?term=<lower, trimmed>`; the
+        // language segment is always `en`.
+        let _ = language;
+        let mut url = join_segments(&self.urls.skyhook_tvdb, &["search", SKYHOOK_LANGUAGE, ""])?;
+        url.query_pairs_mut().append_pair("term", query);
 
         let unavailable = |e: &dyn std::fmt::Display| {
             tracing::warn!(error = %e, "SkyHook search failed");
@@ -217,15 +213,14 @@ impl SeriesMetadataSource for SkyHookProxy {
         language: &str,
         season_type: &str,
     ) -> Result<SeriesInfo> {
+        // Upstream v4: `v1/tvdb/shows/en/{tvdbId}`. v4 has neither
+        // per-series metadata languages nor alternative episode orders, so
+        // both arguments are accepted for API compatibility and ignored.
+        let _ = (language, season_type);
         let tvdb_segment = tvdb_id.to_string();
         let url = join_segments(
             &self.urls.skyhook_tvdb,
-            &[
-                "shows",
-                Self::language(language),
-                &tvdb_segment,
-                season_type,
-            ],
+            &["shows", SKYHOOK_LANGUAGE, &tvdb_segment],
         )?;
 
         tracing::debug!(tvdb_id, "fetching series info from SkyHook");

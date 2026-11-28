@@ -108,20 +108,6 @@ pub async fn prepare_request(
     if is_api && routed.len() > 1 && routed.ends_with('/') {
         routed.pop();
     }
-    if req.method() == Method::PUT && is_put_by_id_base(&routed) {
-        // `[RestPutById]` is `{id:int?}`: without a route id the resource id
-        // comes from the body (the UI saves settings with `PUT /config/host`).
-        let (parts, body) = req.into_parts();
-        let Ok(bytes) = axum::body::to_bytes(body, PUT_BODY_LIMIT).await else {
-            return StatusCode::PAYLOAD_TOO_LARGE.into_response();
-        };
-        let id = serde_json::from_slice::<serde_json::Value>(&bytes)
-            .ok()
-            .and_then(|v| v.get("id").and_then(serde_json::Value::as_i64))
-            .unwrap_or(0);
-        routed = format!("{routed}/{id}");
-        req = Request::from_parts(parts, axum::body::Body::from(bytes));
-    }
     if let Some(uri) = rebuild_uri(req.uri(), &routed) {
         *req.uri_mut() = uri;
     }
@@ -148,6 +134,17 @@ pub async fn prepare_request(
     } else {
         next.run(req).await
     };
+
+    // `SonarrErrorPipeline`: a SQLite constraint failure on a PUT or POST
+    // is a 409 Conflict (e.g. a second quality profile with a taken name).
+    if res
+        .extensions()
+        .get::<crate::error::ConstraintFailure>()
+        .is_some()
+        && (method == Method::PUT || method == Method::POST)
+    {
+        *res.status_mut() = axum::http::StatusCode::CONFLICT;
+    }
 
     let headers = res.headers_mut();
     if ctx.is_api {
@@ -176,46 +173,7 @@ pub async fn prepare_request(
     res
 }
 
-/// Bodies buffered for an id-less `PUT` (ASP.NET's default request limit).
-const PUT_BODY_LIMIT: usize = 30_000_000;
-
-/// API resources whose update is `[RestPutById]` (`PUT {base}/{id:int?}`).
-const PUT_BY_ID_BASES: &[&str] = &[
-    "autotagging",
-    "config/downloadclient",
-    "config/host",
-    "config/importlist",
-    "config/indexer",
-    "config/mediamanagement",
-    "config/naming",
-    "config/ui",
-    "customfilter",
-    "customformat",
-    "delayprofile",
-    "downloadclient",
-    "episode",
-    "episodefile",
-    "importlist",
-    "importlistexclusion",
-    "indexer",
-    "metadata",
-    "notification",
-    "qualitydefinition",
-    "qualityprofile",
-    "releaseprofile",
-    "remotepathmapping",
-    "series",
-    "tag",
-];
-
-/// `routed` is the lowercased path with no trailing slash.
-fn is_put_by_id_base(routed: &str) -> bool {
-    routed
-        .strip_prefix("/api/v3/")
-        .is_some_and(|rest| PUT_BY_ID_BASES.contains(&rest))
-}
-
-fn rebuild_uri(uri: &Uri, path: &str) -> Option<Uri> {
+pub(crate) fn rebuild_uri(uri: &Uri, path: &str) -> Option<Uri> {
     let pq = match uri.query() {
         Some(q) => format!("{path}?{q}"),
         None => path.to_string(),

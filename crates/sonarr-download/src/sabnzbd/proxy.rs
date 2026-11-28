@@ -69,6 +69,15 @@ impl SabnzbdProxy {
         let status = response.status();
         let content = response.text().await.map_err(|e| map_http_error(NAME, e))?;
         if !status.is_success() {
+            // SABnzbd 4+ answers a wrong or missing API key with
+            // `403 API Key Incorrect` / `API Key Required` (older versions
+            // used 200); surface it so the test reports the API key, as
+            // upstream intends, instead of a bare HTTP error.
+            let body = content.trim();
+            let lower = body.to_ascii_lowercase();
+            if lower.contains("api key incorrect") || lower.contains("api key required") {
+                return Err(error_response(body));
+            }
             return Err(DownloadClientError::Other(format!(
                 "Unable to connect to SABnzbd, HTTP {}",
                 status.as_u16()

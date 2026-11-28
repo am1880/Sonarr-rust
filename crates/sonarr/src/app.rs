@@ -256,6 +256,7 @@ pub async fn prepare(loaded: &LoadedConfig, start_time: DateTime<Utc>) -> anyhow
     );
     let host_identity = sonarr_core::services::maintenance::host::HostIdentity {
         instance_name: config.instance_name.clone(),
+        url_base: config.url_base.clone(),
         version: build.version.clone(),
         build_time: build.build_time,
         is_docker: host.os.is_docker,
@@ -365,9 +366,29 @@ async fn apply_pending_restore(app_data: &std::path::Path) {
     }
 }
 
+/// Commands that need the running HTTP state and `config.xml`
+/// (`ResetApiKey`).
+fn register_config_handlers(
+    registry: &mut sonarr_core::services::commands::HandlerRegistry,
+    prepared: &Prepared,
+) {
+    use sonarr_core::services::commands::CommandError;
+    if let Some(store) = prepared.frontend.host_config().cloned() {
+        let state = prepared.state.clone();
+        registry.register_fn("ResetApiKey", move |_, _| {
+            let (state, store) = (state.clone(), store.clone());
+            async move {
+                sonarr_api::controllers::maintenance::reset_api_key(&state, store.as_ref())
+                    .await
+                    .map_err(|e| CommandError::Failed(e.to_string()))
+            }
+        });
+    }
+}
+
 /// Handlers for the commands whose work exists so far; every other command
 /// fails with a "not implemented yet" message the UI shows.
-fn command_handlers(prepared: &Prepared) -> sonarr_core::services::commands::HandlerRegistry {
+fn command_handlers() -> sonarr_core::services::commands::HandlerRegistry {
     use sonarr_core::services::activity;
     use sonarr_core::services::commands::{CommandError, HandlerRegistry};
 
@@ -400,23 +421,13 @@ fn command_handlers(prepared: &Prepared) -> sonarr_core::services::commands::Han
             .await
             .map_err(failed)
     });
-    if let Some(store) = prepared.frontend.host_config().cloned() {
-        let state = prepared.state.clone();
-        registry.register_fn("ResetApiKey", move |_, _| {
-            let (state, store) = (state.clone(), store.clone());
-            async move {
-                sonarr_api::controllers::maintenance::reset_api_key(&state, store.as_ref())
-                    .await
-                    .map_err(failed)
-            }
-        });
-    }
     sonarr_core::services::library::register_handlers(&mut registry);
     sonarr_core::services::releases::register_handlers(&mut registry);
     sonarr_core::services::imports::register_handlers(&mut registry);
     sonarr_core::services::maintenance::register_handlers(&mut registry);
     sonarr_core::services::import_lists::register_handlers(&mut registry);
     sonarr_core::services::extras::register_handlers(&mut registry);
+    sonarr_core::services::scene_mappings::register_handlers(&mut registry);
     registry
 }
 
@@ -576,7 +587,11 @@ pub async fn run(
     }
     let commands = sonarr_core::services::commands::CommandRuntime::start(
         &prepared.core,
-        command_handlers(&prepared),
+        {
+            let mut registry = command_handlers();
+            register_config_handlers(&mut registry, &prepared);
+            registry
+        },
         std::future::pending::<()>(),
     );
     tracing::info!(target: LIFETIME, "Application started. Press Ctrl+C to shut down.");
@@ -653,16 +668,60 @@ pub async fn run(
     result
 }
 
-/// Upstream `AppLifetime.OnAppStopped` with a pending restart: start a new
-/// process with the same arguments. In Docker the container's restart
-/// policy brings us back (`restart: unless-stopped`), as with upstream's
-/// images, so the process only exits.
-fn restart_process(is_docker: bool) {
+/// How a requested restart starts Sonarr again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RestartAction {
+    /// Start a new process with the same arguments, then exit (upstream
+    /// `AppLifetime.OnAppStopped` -> `SpawnNewProcess`).
+    Spawn,
+    /// Replace this process with a fresh copy of itself (`execve`) once
+    /// `main` has flushed the logs and stopped the runtime. Used in Docker:
+    /// the linuxserver and hotio images supervise Sonarr with s6, so
+    /// *System -> Restart* works there whatever the container's restart
+    /// policy is (`restart: "no"` and `on-failure` included). Exiting instead
+    /// would leave the container stopped under those policies; exec keeps
+    /// the same PID under tini, so nothing outside notices.
+    ExecInPlace,
+}
+
+pub fn restart_action(is_docker: bool) -> RestartAction {
     if is_docker {
-        tracing::info!(
-            target: "sonarr::Bootstrap",
-            "Restart requested: exiting so the container restart policy starts Sonarr again"
-        );
+        RestartAction::ExecInPlace
+    } else {
+        RestartAction::Spawn
+    }
+}
+
+static EXEC_ON_EXIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether `run` asked `main` to re-exec the process on the way out.
+pub fn exec_on_exit_requested() -> bool {
+    EXEC_ON_EXIT.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// Replace the process with a new copy of the executable and its arguments.
+/// Only returns on failure.
+#[cfg(unix)]
+pub fn exec_self() -> std::io::Error {
+    use std::os::unix::process::CommandExt;
+    match std::env::current_exe() {
+        Ok(exe) => std::process::Command::new(exe)
+            .args(std::env::args_os().skip(1))
+            .exec(),
+        Err(e) => e,
+    }
+}
+
+#[cfg(not(unix))]
+pub fn exec_self() -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::Unsupported, "exec is not available")
+}
+
+/// Upstream `AppLifetime.OnAppStopped` with a pending restart.
+fn restart_process(is_docker: bool) {
+    if restart_action(is_docker) == RestartAction::ExecInPlace {
+        tracing::info!(target: "sonarr::Bootstrap", "Attempting restart");
+        EXEC_ON_EXIT.store(true, std::sync::atomic::Ordering::SeqCst);
         return;
     }
     let Ok(exe) = std::env::current_exe() else {
@@ -681,6 +740,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn docker_restart_replaces_the_process_instead_of_exiting() {
+        // Exiting would leave the container stopped unless its restart
+        // policy is `always` / `unless-stopped`.
+        assert_eq!(restart_action(true), RestartAction::ExecInPlace);
+        assert_eq!(restart_action(false), RestartAction::Spawn);
+    }
+
+    #[test]
     fn version_validation() {
         assert_eq!(reported_version(Some("4.0.12.2823")), "4.0.12.2823");
         assert_eq!(reported_version(Some("5.0")), "5.0");
@@ -688,6 +755,30 @@ mod tests {
         assert_eq!(reported_version(Some("1.2.3.4.5")), DEFAULT_VERSION);
         assert_eq!(reported_version(Some("1..2")), DEFAULT_VERSION);
         assert_eq!(reported_version(None), DEFAULT_VERSION);
+    }
+
+    /// A scheduled task whose command has no handler fails "<name> is not
+    /// implemented yet" every time it runs (UpdateSceneMapping,
+    /// CleanUpRecycleBin and ApplicationUpdateCheck did; upstream 4.0.20
+    /// completes all of them).
+    #[test]
+    fn every_scheduled_task_has_a_handler() {
+        let registry = command_handlers();
+        for task in [
+            "RefreshMonitoredDownloads",
+            "MessagingCleanup",
+            "ApplicationUpdateCheck",
+            "UpdateSceneMapping",
+            "CheckHealth",
+            "RefreshSeries",
+            "Housekeeping",
+            "CleanUpRecycleBin",
+            "ImportListSync",
+            "Backup",
+            "RssSync",
+        ] {
+            assert!(registry.get(task).is_some(), "{task}");
+        }
     }
 
     #[test]

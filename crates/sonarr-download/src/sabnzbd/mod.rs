@@ -242,7 +242,7 @@ impl Sabnzbd {
                 tracing::error!("Unable to connect to SABnzbd: {e}");
                 return Some(
                     ValidationFailure::error("Host", "Unable to connect to SABnzbd")
-                        .detail(e.to_string()),
+                        .detail(e.message()),
                 );
             }
         };

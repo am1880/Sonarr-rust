@@ -11,7 +11,7 @@ use reqwest::Url;
 use serde_json::{json, Value};
 
 use super::model::{ImportListItem, ImportListResult, ImportListType};
-use super::{custom, imdb, my_anime_list, plex, simkl, sonarr, trakt};
+use super::{anilist, custom, imdb, my_anime_list, plex, plex_rss, simkl, sonarr, trakt};
 use crate::app::AppContext;
 use crate::services::providers::{ProviderFailure, ProviderField};
 
@@ -160,10 +160,12 @@ impl std::fmt::Debug for ImportListDef {
 /// Every import list implementation.
 pub fn implementations() -> &'static [ImportListDef] {
     const DEFS: &[ImportListDef] = &[
+        anilist::DEF,
         custom::DEF,
         imdb::DEF,
         my_anime_list::DEF,
         plex::DEF,
+        plex_rss::DEF,
         simkl::USER_DEF,
         sonarr::DEF,
         trakt::LIST_DEF,

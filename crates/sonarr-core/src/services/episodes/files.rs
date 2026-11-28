@@ -2,7 +2,7 @@
 //! uses), `MediaFileDeletionService.DeleteEpisodeFile` and the custom
 //! format / cutoff values `EpisodeFileResourceMapper` computes.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use sonarr_db::repositories::media::{EpisodeFileRepository, EpisodeRepository};
@@ -12,14 +12,19 @@ use super::error::{EpisodeError, EpisodeResult};
 use super::lookups;
 use super::mapping::{episode_file_from_row, episode_file_to_row, episode_from_row};
 use crate::app::AppContext;
-use crate::custom_formats::{custom_format_score, parse_custom_formats, CustomFormatInput};
+use crate::custom_formats::{
+    custom_format_score, history_data_values, parse_custom_formats, CustomFormatInput,
+    SourceTitleRelease,
+};
 use crate::decision::UpgradableSpecification;
 use crate::disk::path_ext::{combine, get_parent_path, get_relative_path};
 use crate::disk::{
     DiskProvider, DiskTransferService, LocalDiskProvider, RecycleBinProvider, RecycleBinSettings,
 };
 use crate::ids::{EpisodeFileId, EpisodeId, QualityProfileId, SeriesId};
-use crate::models::{CustomFormat, Episode, EpisodeFile, QualityProfile, Series};
+use crate::models::{CustomFormat, Episode, EpisodeFile, QualityModel, QualityProfile, Series};
+use crate::services::activity::blocklist::BlocklistItem;
+use crate::services::activity::history::EpisodeHistory;
 use crate::tv::episode_service::DeleteMediaFileReason;
 
 /// What `EpisodeFileResourceMapper.ToResource` computes from services.
@@ -83,6 +88,69 @@ impl EpisodeFileCalculator {
                         &file.quality,
                         None,
                     )
+                })
+                .unwrap_or(false),
+            custom_formats,
+        }
+    }
+
+    /// What `HistoryResourceMapper.ToResource` and `HistoryController.
+    /// MapToResource` compute for a history entry of `series`:
+    /// `ParseCustomFormat(history, series)`, its score and
+    /// `QualityCutoffNotMet(profile, history.Quality)`.
+    pub fn history_details(&self, history: &EpisodeHistory, series: &Series) -> EpisodeFileDetails {
+        let data: HashMap<String, String> = history
+            .data
+            .iter()
+            .filter_map(|(k, v)| v.clone().map(|v| (k.clone(), v)))
+            .collect();
+        let (size, indexer_flags, release_type) = history_data_values(&data);
+        let parsed = sonarr_parser::title::parse_title(&history.source_title);
+        let release = SourceTitleRelease {
+            source_title: &history.source_title,
+            parsed: parsed.as_ref(),
+            quality: history.quality,
+            languages: &history.languages,
+            size,
+            indexer_flags,
+            release_type,
+        };
+        self.source_title_details(&release, series, &history.quality)
+    }
+
+    /// `ParseCustomFormat(blocklist, series)` (blocklist resources carry the
+    /// formats only, no score or cutoff).
+    pub fn blocklist_formats(&self, item: &BlocklistItem, series: &Series) -> Vec<CustomFormat> {
+        let parsed = sonarr_parser::title::parse_title(&item.source_title);
+        let release = SourceTitleRelease {
+            source_title: &item.source_title,
+            parsed: parsed.as_ref(),
+            quality: item.quality,
+            languages: &item.languages,
+            size: item.size.unwrap_or(0),
+            indexer_flags: item.indexer_flags,
+            release_type: item.release_type,
+        };
+        self.source_title_details(&release, series, &item.quality)
+            .custom_formats
+    }
+
+    fn source_title_details(
+        &self,
+        release: &SourceTitleRelease<'_>,
+        series: &Series,
+        quality: &QualityModel,
+    ) -> EpisodeFileDetails {
+        let input = CustomFormatInput::from_source_title(release, series);
+        let custom_formats = parse_custom_formats(&input, &self.formats);
+        let profile = self.profiles.get(&series.quality_profile_id);
+        EpisodeFileDetails {
+            custom_format_score: profile
+                .map(|p| custom_format_score(p, &custom_formats))
+                .unwrap_or(0),
+            quality_cutoff_not_met: profile
+                .map(|p| {
+                    UpgradableSpecification::default().quality_cutoff_not_met(p, quality, None)
                 })
                 .unwrap_or(false),
             custom_formats,
@@ -220,10 +288,24 @@ impl EpisodeFileService {
         let full_path = combine(&series.path, &file.relative_path);
         let root_folder = lookups::best_root_folder_path(self.pool(), &series.path).await?;
         let settings = lookups::recycle_bin_settings(self.pool()).await?;
+        let delete_empty_folders = lookups::delete_empty_folders(self.pool()).await?;
         let series_path = series.path.clone();
 
         tokio::task::spawn_blocking(move || {
-            delete_from_disk(&root_folder, &series_path, &full_path, &settings)
+            delete_from_disk(&root_folder, &series_path, &full_path, &settings)?;
+            // `MediaFileDeletionService.Handle(EpisodeFileDeletedEvent)`
+            // (reason Manual).
+            if delete_empty_folders {
+                let disk = LocalDiskProvider::new();
+                if let Err(e) = crate::services::imports::events::remove_empty_folders_after_delete(
+                    &disk,
+                    &series_path,
+                    &full_path,
+                ) {
+                    tracing::warn!("Unable to remove empty folders: {e}");
+                }
+            }
+            Ok::<(), EpisodeError>(())
         })
         .await
         .map_err(|e| EpisodeError::Disk(format!("Disk task failed: {e}")))??;

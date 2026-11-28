@@ -1,0 +1,31 @@
+# Differences between upstream Sonarr 4.0.20 (stable, schema 217) and this
+# build that are expected. Format: ENDPOINT_REGEX<TAB>FOLDED_PATH_REGEX
+# (empty path regex = ignore the whole endpoint).
+#
+# --- environment / runtime ---------------------------------------------------
+^system/status$	\.(appData|buildTime|databaseVersion|isAdmin|isDebug|runtimeName|runtimeVersion|startTime|startupPath|version|isContainerized|migrationVersion)$
+^config/host$	\.port$
+^(diskspace|rootfolder)	\.(freeSpace|totalSpace)$
+^rootfolder	\.freeSpace$
+^log
+^log/file
+^filesystem
+^system/routes
+^update$
+^system/task	\.(lastExecution|lastStartTime|lastDuration|nextExecution)$
+^command
+^/initialize.json
+^DELETE tag/999$	\.description$
+# --- deliberate: config/host password is masked, not the stored hash ---------
+^config/host$	\.password$
+# --- deliberate: schema 241 (upstream develop) additions ---------------------
+.	selectOptions$
+^language$	^\$$
+^config/mediamanagement$	\.(seasonPackUpgrade|seasonPackUpgradeThreshold|skipFreeSpaceCheckWhenGrabbing|userRejectedExtensions)$
+^config/ui$	\.timeZone$
+^releaseprofile	\.(airDateGracePeriod|airDateRestriction|allowSeasonPackWithoutAllEpisodesAired|excludedTags)$
+^tag/detail	\.excludedReleaseProfileIds$
+^parse	\.parsedEpisodeInfo\.(seasonNumbers|seriesTitleInfo\.allTitles)$
+^series/lookup	\.statistics\.releaseGroups$
+^series/lookup	\.titleSlug$
+^(episode|episodefile|calendar|wanted)	\.mediaInfo\.audioLanguages$

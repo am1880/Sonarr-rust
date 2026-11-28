@@ -639,8 +639,15 @@ async fn test_reports_authentication_failure() {
         panic!("expected validation failures, got {err:?}");
     };
     // The output path check (which needs a login) reports the error.
+    // Upstream shows the exception message itself (`ex.Message`).
     assert!(
-        failures[0].message.starts_with("authentication failed"),
+        failures[0]
+            .message
+            .contains("No such account or incorrect password"),
+        "{failures:?}"
+    );
+    assert!(
+        !failures[0].message.starts_with("authentication failed"),
         "{failures:?}"
     );
     assert!(

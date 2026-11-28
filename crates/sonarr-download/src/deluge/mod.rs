@@ -225,7 +225,7 @@ impl Deluge {
                 tracing::error!("Unable to test connection: {e}");
                 Some(
                     ValidationFailure::error("Host", format!("Unable to connect to {NAME}"))
-                        .detail(e.to_string()),
+                        .detail(e.message()),
                 )
             }
         }
@@ -461,7 +461,7 @@ impl DownloadClient for Deluge {
             tracing::error!("Unable to get torrents: {e}");
             failures.push(ValidationFailure::error(
                 "",
-                format!("Failed to get the list of torrents: {e}"),
+                format!("Failed to get the list of torrents: {}", e.message()),
             ));
         }
 

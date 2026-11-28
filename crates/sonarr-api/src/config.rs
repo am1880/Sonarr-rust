@@ -98,10 +98,12 @@ impl ApiConfig {
         }
     }
 
-    /// `AnalyticsService.IsEnabled` (development builds count as enabled
-    /// upstream; here only production + setting).
+    /// What the UI is told about analytics. Always off: upstream's frontend
+    /// reports errors to the Sonarr team's Sentry project when this is on,
+    /// and errors from this rewrite are not theirs to receive. The
+    /// `AnalyticsEnabled` setting itself is still stored and shown.
     pub fn analytics_active(&self) -> bool {
-        self.analytics_enabled && self.is_production
+        false
     }
 }
 

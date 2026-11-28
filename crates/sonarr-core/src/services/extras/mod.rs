@@ -14,10 +14,11 @@
 //!
 //! - `SeriesScannedEvent` → [`imports::events::on_series_scanned`] hook
 //!   (registered by [`start`]).
-//! - `SeriesRenamedEvent` → completion broadcast of the `RenameFiles` /
-//!   `RenameSeries` commands (listener started by [`start`]).
-//! - `DownloadsProcessedEvent` → completion broadcast of
-//!   `ProcessMonitoredDownloads`.
+//! - `SeriesRenamedEvent` → [`series_renamed`], called by the rename
+//!   service once it has renamed a series' files (before the command
+//!   completes, as upstream's synchronous handler).
+//! - `DownloadsProcessedEvent` → [`downloads_processed`], called at the end
+//!   of `ProcessMonitoredDownloads`.
 //! - `ImportApprovedEpisodes` calling `ExtraService.ImportEpisode` →
 //!   [`import_episode`] (called by the imports area).
 //! - `EpisodeFileDeletedEvent` → [`on_episode_file_deleted`].
@@ -40,9 +41,7 @@ pub mod subtitles;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use tokio::sync::broadcast;
-
-use crate::app::{AppContext, ResourceEvent};
+use crate::app::AppContext;
 use crate::disk::path_ext::{get_extension, get_parent_path};
 use crate::disk::{
     DiskError, DiskProvider, DiskResult, DiskTransferService, RecycleBinProvider,
@@ -231,9 +230,6 @@ pub async fn episode_files_of(
 /// Registers this area's command handlers (extras has none).
 pub fn register_handlers(_registry: &mut HandlerRegistry) {}
 
-/// Marker for the running command listener.
-struct CommandListener;
-
 /// Series with imported files since the last `ProcessMonitoredDownloads`
 /// (upstream `_seriesWithImportedFiles`).
 #[derive(Default)]
@@ -243,8 +239,7 @@ fn pending(ctx: &AppContext) -> Arc<PendingSeries> {
     ctx.extensions().get_or_init(PendingSeries::default)
 }
 
-/// Start-up work: subscribes to series scans and to the command
-/// completions extras react to.
+/// Start-up work: subscribes to series scans.
 pub async fn start(ctx: &AppContext) {
     on_series_scanned(ctx, |ctx, event: SeriesScanned| async move {
         if event.skipped.is_some() {
@@ -252,80 +247,6 @@ pub async fn start(ctx: &AppContext) {
         }
         series_scanned(&ctx, &event.series, &event.possible_extra_files).await;
     });
-
-    ctx.extensions().get_or_init(|| {
-        let mut rx = ctx.events().subscribe();
-        let ctx = ctx.clone();
-        tokio::spawn(async move {
-            loop {
-                match rx.recv().await {
-                    Ok(event) => {
-                        if let Some(done) = finished_command(&event) {
-                            let ctx = ctx.clone();
-                            tokio::spawn(async move { after_command(&ctx, done).await });
-                        }
-                    }
-                    Err(broadcast::error::RecvError::Lagged(n)) => {
-                        tracing::warn!("Extras missed {n} events");
-                    }
-                    Err(broadcast::error::RecvError::Closed) => break,
-                }
-            }
-        });
-        CommandListener
-    });
-}
-
-/// A finished command extras reacts to.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum FinishedCommand {
-    /// `RenameFiles` / `RenameSeries` (upstream `SeriesRenamedEvent`).
-    Renamed(Vec<SeriesId>),
-    /// `ProcessMonitoredDownloads` (upstream `DownloadsProcessedEvent`).
-    DownloadsProcessed,
-}
-
-fn finished_command(event: &ResourceEvent) -> Option<FinishedCommand> {
-    if event.name != "command" {
-        return None;
-    }
-    let resource = event.resource.as_ref()?;
-    if resource.get("status")?.as_str()? != "completed" {
-        return None;
-    }
-    let body = resource.get("body");
-    let id = |v: &serde_json::Value| {
-        v.as_i64()
-            .and_then(|id| i32::try_from(id).ok())
-            .map(SeriesId::new)
-    };
-    match resource.get("name")?.as_str()? {
-        "RenameFiles" => {
-            let series = body.and_then(|b| b.get("seriesId")).and_then(id)?;
-            Some(FinishedCommand::Renamed(vec![series]))
-        }
-        "RenameSeries" => {
-            let ids = body
-                .and_then(|b| b.get("seriesIds"))
-                .and_then(|v| v.as_array())
-                .map(|a| a.iter().filter_map(id).collect())
-                .unwrap_or_default();
-            Some(FinishedCommand::Renamed(ids))
-        }
-        "ProcessMonitoredDownloads" => Some(FinishedCommand::DownloadsProcessed),
-        _ => None,
-    }
-}
-
-async fn after_command(ctx: &AppContext, done: FinishedCommand) {
-    match done {
-        FinishedCommand::Renamed(ids) => {
-            for id in ids {
-                series_renamed(ctx, id).await;
-            }
-        }
-        FinishedCommand::DownloadsProcessed => downloads_processed(ctx).await,
-    }
 }
 
 async fn load_env(ctx: &AppContext) -> Option<ExtrasEnv> {
@@ -631,57 +552,12 @@ pub async fn on_episode_folder_created(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::ResourceAction;
 
     #[test]
     fn wanted_extensions_trim_dots_and_spaces() {
         assert_eq!(
             wanted_extensions("srt, .nfo,,sub "),
             vec![".srt", ".nfo", ".sub"]
-        );
-    }
-
-    #[test]
-    fn finished_rename_commands_are_recognised() {
-        let event = |name: &str, status: &str, body: serde_json::Value| ResourceEvent {
-            name: "command".into(),
-            action: ResourceAction::Updated,
-            resource: Some(serde_json::json!({ "name": name, "status": status, "body": body })),
-        };
-        assert_eq!(
-            finished_command(&event(
-                "RenameFiles",
-                "completed",
-                serde_json::json!({"seriesId": 3})
-            )),
-            Some(FinishedCommand::Renamed(vec![SeriesId::new(3)]))
-        );
-        assert_eq!(
-            finished_command(&event(
-                "RenameSeries",
-                "completed",
-                serde_json::json!({"seriesIds": [1, 2]})
-            )),
-            Some(FinishedCommand::Renamed(vec![
-                SeriesId::new(1),
-                SeriesId::new(2)
-            ]))
-        );
-        assert_eq!(
-            finished_command(&event(
-                "RenameFiles",
-                "started",
-                serde_json::json!({"seriesId": 3})
-            )),
-            None
-        );
-        assert_eq!(
-            finished_command(&event(
-                "ProcessMonitoredDownloads",
-                "completed",
-                serde_json::json!({})
-            )),
-            Some(FinishedCommand::DownloadsProcessed)
         );
     }
 }

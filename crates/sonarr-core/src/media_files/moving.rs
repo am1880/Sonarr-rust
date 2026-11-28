@@ -13,7 +13,7 @@ use crate::disk::path_ext::{
 use crate::disk::{DiskError, DiskProvider, FileTransfer, TransferMode};
 
 use super::attributes::{self, PermissionSettings};
-use super::file_date::{change_file_date, FileDateType};
+use super::file_date::{change_file_date, AirDate, FileDateType};
 
 /// Errors from moving an episode file into place.
 #[derive(Debug, thiserror::Error)]
@@ -29,6 +29,9 @@ pub enum MoveEpisodeFileError {
     SameFilename(String),
     #[error("Invalid destination path: {0}")]
     InvalidPath(String),
+    /// Upstream `ScriptImportException`.
+    #[error("{0}")]
+    ScriptImport(String),
     #[error(transparent)]
     Disk(#[from] DiskError),
 }
@@ -153,7 +156,7 @@ pub struct EpisodeFileTransfer<'a> {
     pub date_added: DateTime<Utc>,
     pub mode: TransferMode,
     /// Air date of the first episode in the file.
-    pub air_date_utc: Option<DateTime<Utc>>,
+    pub air_date: AirDate,
     /// Configured `FileDate`.
     pub file_date: FileDateType,
     pub permissions: &'a PermissionSettings,
@@ -194,7 +197,39 @@ pub fn transfer_episode_file(
 
     let mode = transfer.transfer_file(source, destination, input.mode, false)?;
 
-    change_file_date(disk, destination, input.air_date_utc, input.file_date);
+    finish_transfer(disk, input, destination);
+
+    Ok(TransferredEpisodeFile {
+        relative_path,
+        mode,
+    })
+}
+
+/// Upstream `ValidatePath` plus the source checks of `TransferFile`, done
+/// before a script import too.
+pub fn check_transfer(
+    disk: &dyn DiskProvider,
+    input: &EpisodeFileTransfer<'_>,
+) -> Result<(), MoveEpisodeFileError> {
+    let (source, destination) = (input.source_path, input.destination_path);
+    if !is_path_valid(destination, PathValidation::CurrentOs) {
+        return Err(MoveEpisodeFileError::InvalidPath(destination.to_string()));
+    }
+    if !disk.file_exists(source) {
+        return Err(MoveEpisodeFileError::FileNotFound(source.to_string()));
+    }
+    if source == destination {
+        return Err(MoveEpisodeFileError::SameFilename(source.to_string()));
+    }
+    Ok(())
+}
+
+/// The end of upstream `TransferFile`, also after a script import: the
+/// file date of `media_file`, the folders' last-write times and the
+/// destination's permissions.
+pub fn finish_transfer(disk: &dyn DiskProvider, input: &EpisodeFileTransfer<'_>, media_file: &str) {
+    let destination = input.destination_path;
+    change_file_date(disk, media_file, input.air_date, input.file_date);
 
     attributes::set_folder_last_write_time(disk, input.series_path, input.date_added);
     if input.season_folder {
@@ -204,11 +239,6 @@ pub fn transfer_episode_file(
     }
 
     attributes::set_file_permissions(disk, input.permissions, destination);
-
-    Ok(TransferredEpisodeFile {
-        relative_path,
-        mode,
-    })
 }
 
 /// The absolute path of an episode file (upstream

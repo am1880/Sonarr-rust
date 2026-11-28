@@ -25,6 +25,8 @@ pub(crate) struct ListRequest {
     pub headers: Vec<(&'static str, String)>,
     /// Upstream `SuppressHttpError`: statuses >= 400 reach the parser.
     pub suppress_http_error: bool,
+    /// A request body with its content type (AniList's GraphQL POST).
+    pub body: Option<(&'static str, String)>,
 }
 
 impl ListRequest {
@@ -35,6 +37,16 @@ impl ListRequest {
             accept,
             headers: Vec::new(),
             suppress_http_error: false,
+            body: None,
+        }
+    }
+
+    /// A `POST` with a body of `content_type`.
+    pub fn post(url: Url, accept: &'static str, content_type: &'static str, body: String) -> Self {
+        Self {
+            method: Method::POST,
+            body: Some((content_type, body)),
+            ..Self::get(url, accept)
         }
     }
 
@@ -123,6 +135,11 @@ pub(crate) async fn execute(
         .header(ACCEPT, request.accept);
     for (name, value) in &request.headers {
         builder = builder.header(*name, value);
+    }
+    if let Some((content_type, body)) = &request.body {
+        builder = builder
+            .header(CONTENT_TYPE, *content_type)
+            .body(body.clone());
     }
     tracing::debug!(
         "Downloading Feed {} {}://{}{}",

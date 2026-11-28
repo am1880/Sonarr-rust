@@ -437,6 +437,56 @@ async fn delete_moves_to_recycle_bin_and_detaches_episodes() {
     assert!(!after.monitored, "manual delete unmonitors when configured");
 }
 
+/// Upstream's `MediaFileDeletionService.Handle(EpisodeFileDeletedEvent)`
+/// removes the folders a manual delete leaves empty when
+/// `DeleteEmptyFolders` is on (4.0.20 removed "Season 2" after its last
+/// file was deleted through `DELETE /episodefile/bulk`; we kept it).
+#[tokio::test]
+async fn manual_delete_removes_emptied_folders_when_configured() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("tv");
+    let series_path = root.join("Show");
+    std::fs::create_dir_all(series_path.join("Season 1")).unwrap();
+    std::fs::create_dir_all(series_path.join("Season 2")).unwrap();
+    std::fs::write(series_path.join("Season 1/a.mkv"), b"video").unwrap();
+    std::fs::write(series_path.join("Season 2/b.mkv"), b"video").unwrap();
+
+    let ctx = context().await;
+    let pool = ctx.main_db().pool();
+    RootFolderRepository::new(pool)
+        .insert(RootFolderRow {
+            id: 0,
+            path: root.to_string_lossy().into_owned(),
+        })
+        .await
+        .unwrap();
+    let series = add_series(&ctx, "Show", &series_path.to_string_lossy(), 1).await;
+    let files = EpisodeFileService::new(&ctx);
+    let a = files
+        .add(&file(series, "Season 1/a.mkv", Quality::HDTV_720P, "a"))
+        .await
+        .unwrap();
+    let b = files
+        .add(&file(series, "Season 2/b.mkv", Quality::HDTV_720P, "b"))
+        .await
+        .unwrap();
+    let show = files.series(series).await.unwrap();
+
+    // Off (the default): the folder stays.
+    files.delete(&show, &a).await.unwrap();
+    assert!(series_path.join("Season 1").is_dir());
+
+    ConfigRepository::new(pool)
+        .upsert_value("deleteemptyfolders", "True")
+        .await
+        .unwrap();
+    files.delete(&show, &b).await.unwrap();
+    assert!(!series_path.join("Season 2").exists());
+    // Season 1 was empty too, and then the series folder itself.
+    assert!(!series_path.exists());
+    assert!(root.is_dir());
+}
+
 #[tokio::test]
 async fn delete_refuses_when_root_folder_is_missing() {
     let ctx = context().await;

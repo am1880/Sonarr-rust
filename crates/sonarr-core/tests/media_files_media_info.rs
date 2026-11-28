@@ -232,7 +232,8 @@ fn parses_multi_stream_hdr_mkv() {
     assert_eq!(info.audio_streams.len(), 2);
     let first = &info.audio_streams[0];
     assert_eq!(first.format.as_deref(), Some("eac3"));
-    assert_eq!(first.language.as_deref(), Some("und"));
+    // Untagged: no language (upstream v4 drops it from AudioLanguages).
+    assert_eq!(first.language.as_deref(), None);
     assert_eq!(first.channels, 6);
     assert_eq!(first.channel_positions.as_deref(), Some("5.1(side)"));
     assert_eq!(first.bitrate, 640_000);

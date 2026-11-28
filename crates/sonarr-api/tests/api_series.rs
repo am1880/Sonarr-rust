@@ -96,7 +96,7 @@ fn json_body(body: &str) -> ResponseTemplate {
 
 async fn mount_show(e: &Env) {
     Mock::given(method("GET"))
-        .and(path("/skyhook/shows/eng/75978/official"))
+        .and(path("/skyhook/shows/en/75978"))
         .respond_with(json_body(SHOW_75978))
         .mount(&e.server)
         .await;
@@ -406,7 +406,7 @@ async fn lookup_returns_proxied_covers_folder_and_library_ids() {
     let e = env().await;
     add_family_guy(&e).await;
     Mock::given(method("GET"))
-        .and(path("/skyhook/search/"))
+        .and(path("/skyhook/search/en/"))
         .and(query_param("term", "the simpsons"))
         .respond_with(json_body(SEARCH_SIMPSONS))
         .mount(&e.server)

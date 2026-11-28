@@ -123,11 +123,12 @@ fn followed_by_contraction_suffix(rest: &[char]) -> bool {
     })
 }
 
-/// Upstream `CleanTitle`.
+/// Upstream `CleanTitle`. Diacritics are kept: v4 does not remove them
+/// (`CleanTitleFixture`: "Beyoncé X10" stays "Beyoncé X10"); only the
+/// develop branch does.
 pub fn clean_title(title: &str) -> String {
     let title = title.replace('&', "and").replace('/', " ");
-    let title = scenify_remove_chars(&title);
-    remove_diacritics(&title)
+    scenify_remove_chars(&title)
 }
 
 /// Upstream `TitleThe`: moves a leading article to the end

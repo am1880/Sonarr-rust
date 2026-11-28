@@ -11,10 +11,15 @@ use crate::error::{MetadataError, Result};
 
 /// Default `Services` base (`ISonarrCloudRequestBuilder.Services`).
 pub const DEFAULT_SERVICES_URL: &str = "https://services.sonarr.tv/v1/";
-/// Default SkyHook TVDB base. Upstream's template is
-/// `https://skyhook.sonarr.tv/v2/tvdb/{route}/`; the `{route}` segment
-/// (`shows` or `search`) is appended per request.
-pub const DEFAULT_SKYHOOK_TVDB_URL: &str = "https://skyhook.sonarr.tv/v2/tvdb/";
+/// Default SkyHook TVDB base. Upstream v4's template is
+/// `https://skyhook.sonarr.tv/v1/tvdb/{route}/{language}/` with the language
+/// segment fixed to `en`; the `{route}` segment (`shows` or `search`) and
+/// the language are appended per request.
+///
+/// Not `v2`: v2 (upstream's develop branch) returns different title slugs
+/// (`413033-berlin` instead of `berlin-2023`), and a refresh would rewrite
+/// the slugs of a library migrated from upstream v4.
+pub const DEFAULT_SKYHOOK_TVDB_URL: &str = "https://skyhook.sonarr.tv/v1/tvdb/";
 /// Default TheXEM map root (`XemProxy.ROOT_URL`).
 pub const DEFAULT_XEM_URL: &str = "https://thexem.info/map/";
 
@@ -106,7 +111,7 @@ mod tests {
         assert_eq!(urls.services.as_str(), "https://services.sonarr.tv/v1/");
         assert_eq!(
             urls.skyhook_tvdb.as_str(),
-            "https://skyhook.sonarr.tv/v2/tvdb/"
+            "https://skyhook.sonarr.tv/v1/tvdb/"
         );
         assert_eq!(urls.xem.as_str(), "https://thexem.info/map/");
     }

@@ -209,7 +209,7 @@ async fn series_finder_matches_clean_titles() {
 async fn add_fetches_metadata_builds_path_and_queues_refresh() {
     let e = env().await;
     Mock::given(method("GET"))
-        .and(path("/skyhook/shows/eng/75978/official"))
+        .and(path("/skyhook/shows/en/75978"))
         .respond_with(json(SHOW_75978))
         .mount(&e.server)
         .await;
@@ -424,7 +424,7 @@ async fn statistics_aggregate_episodes() {
 async fn lookup_maps_results_and_prefers_library_series() {
     let e = env().await;
     Mock::given(method("GET"))
-        .and(path("/skyhook/search/"))
+        .and(path("/skyhook/search/en/"))
         .and(query_param("term", "the simpsons"))
         .respond_with(json(SEARCH_SIMPSONS))
         .mount(&e.server)

@@ -27,6 +27,7 @@ pub mod error;
 pub mod events;
 pub mod import_approved;
 pub mod manual;
+pub mod script_import;
 pub mod specifications;
 pub mod types;
 

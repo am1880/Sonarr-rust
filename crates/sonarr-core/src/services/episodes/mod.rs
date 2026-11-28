@@ -5,7 +5,7 @@
 
 mod error;
 mod files;
-mod lookups;
+pub(crate) mod lookups;
 pub mod mapping;
 mod ports;
 mod service;

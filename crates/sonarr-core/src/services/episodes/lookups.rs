@@ -145,6 +145,14 @@ pub async fn auto_unmonitor_previously_downloaded(pool: &SqlitePool) -> EpisodeR
     )
 }
 
+/// `DeleteEmptyFolders` (default false).
+pub async fn delete_empty_folders(pool: &SqlitePool) -> EpisodeResult<bool> {
+    Ok(config_value(pool, "deleteemptyfolders")
+        .await?
+        .and_then(|v| parse_bool_text(&v))
+        .unwrap_or(false))
+}
+
 /// `RecycleBin` and `RecycleBinCleanupDays` (default 7).
 pub async fn recycle_bin_settings(pool: &SqlitePool) -> EpisodeResult<RecycleBinSettings> {
     let path = config_value(pool, "recyclebin")

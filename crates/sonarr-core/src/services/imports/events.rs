@@ -497,23 +497,7 @@ pub async fn delete_episode_file(
     if env.config.delete_empty_folders && reason != DeleteMediaFileReason::MissingFromDisk {
         let series_path = series.path.clone();
         let result = env
-            .disk(move |disk| {
-                let mut folder = get_parent_path(&path);
-                while let Some(f) = folder {
-                    if !is_parent_path(&series_path, &f) {
-                        break;
-                    }
-                    if disk.folder_exists(&f) {
-                        disk.remove_empty_subfolders(&f)?;
-                    }
-                    folder = get_parent_path(&f);
-                }
-                disk.remove_empty_subfolders(&series_path)?;
-                if disk.folder_empty(&series_path)? {
-                    disk.delete_folder(&series_path, true)?;
-                }
-                Ok(())
-            })
+            .disk(move |disk| remove_empty_folders_after_delete(disk, &series_path, &path))
             .await;
         if let Err(e) = result {
             tracing::warn!("Unable to remove empty folders: {e}");
@@ -548,4 +532,30 @@ pub async fn delete_episode_file(
 /// `IndexerFlags.ToString()` re-export for callers recording history.
 pub fn flags_string(flags: crate::models::IndexerFlags) -> String {
     indexer_flags_string(flags)
+}
+
+/// The folder clean-up of `MediaFileDeletionService.Handle(EpisodeFileDeletedEvent)`
+/// (when `DeleteEmptyFolders` is on and the file was not just missing):
+/// empty folders between the deleted file and the series folder go, and the
+/// series folder itself when nothing is left in it.
+pub(crate) fn remove_empty_folders_after_delete(
+    disk: &dyn crate::disk::DiskProvider,
+    series_path: &str,
+    file_path: &str,
+) -> crate::disk::DiskResult<()> {
+    let mut folder = get_parent_path(file_path);
+    while let Some(f) = folder {
+        if !is_parent_path(series_path, &f) {
+            break;
+        }
+        if disk.folder_exists(&f) {
+            disk.remove_empty_subfolders(&f)?;
+        }
+        folder = get_parent_path(&f);
+    }
+    disk.remove_empty_subfolders(series_path)?;
+    if disk.folder_empty(series_path)? {
+        disk.delete_folder(series_path, true)?;
+    }
+    Ok(())
 }

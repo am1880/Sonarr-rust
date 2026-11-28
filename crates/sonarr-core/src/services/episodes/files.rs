@@ -288,10 +288,24 @@ impl EpisodeFileService {
         let full_path = combine(&series.path, &file.relative_path);
         let root_folder = lookups::best_root_folder_path(self.pool(), &series.path).await?;
         let settings = lookups::recycle_bin_settings(self.pool()).await?;
+        let delete_empty_folders = lookups::delete_empty_folders(self.pool()).await?;
         let series_path = series.path.clone();
 
         tokio::task::spawn_blocking(move || {
-            delete_from_disk(&root_folder, &series_path, &full_path, &settings)
+            delete_from_disk(&root_folder, &series_path, &full_path, &settings)?;
+            // `MediaFileDeletionService.Handle(EpisodeFileDeletedEvent)`
+            // (reason Manual).
+            if delete_empty_folders {
+                let disk = LocalDiskProvider::new();
+                if let Err(e) = crate::services::imports::events::remove_empty_folders_after_delete(
+                    &disk,
+                    &series_path,
+                    &full_path,
+                ) {
+                    tracing::warn!("Unable to remove empty folders: {e}");
+                }
+            }
+            Ok::<(), EpisodeError>(())
         })
         .await
         .map_err(|e| EpisodeError::Disk(format!("Disk task failed: {e}")))??;

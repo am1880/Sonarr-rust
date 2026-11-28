@@ -448,9 +448,11 @@ async fn download_client_check() {
         HealthCheckResult::Error,
         "#unable-to-communicate-with-download-client",
     );
+    // Upstream fills {errorMessage} with ex.Message (real-client finding:
+    // ours showed "download client unavailable: ..." against qBittorrent).
     assert_eq!(
         c.message,
-        "Unable to communicate with Client2. download client unavailable: connection refused"
+        "Unable to communicate with Client2. connection refused"
     );
 }
 

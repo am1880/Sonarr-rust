@@ -90,7 +90,7 @@ impl HealthCheckProvider for DownloadClientCheck {
                         "DownloadClientCheckUnableToCommunicateWithHealthCheckMessage",
                         &[
                             ("downloadClientName", c.name.clone()),
-                            ("errorMessage", e.to_string()),
+                            ("errorMessage", e.message()),
                         ],
                     ),
                     Some("#unable-to-communicate-with-download-client"),

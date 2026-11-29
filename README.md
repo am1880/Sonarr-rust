@@ -12,7 +12,7 @@
 [![Last commit](https://img.shields.io/github/last-commit/am1880/Sonarr-rust)](https://github.com/am1880/Sonarr-rust/commits/main)
 
 <!-- downloads:start -->
-[![Image downloads](https://img.shields.io/badge/image_downloads-6-brightgreen)](https://github.com/am1880/Sonarr-rust/pkgs/container/sonarr-rust)
+[![Image downloads](https://img.shields.io/badge/image_downloads-9-brightgreen)](https://github.com/am1880/Sonarr-rust/pkgs/container/sonarr-rust)
 <!-- downloads:end -->
 [![Stars](https://img.shields.io/github/stars/am1880/Sonarr-rust?style=flat&color=yellow)](https://github.com/am1880/Sonarr-rust/stargazers)
 [![Issues](https://img.shields.io/github/issues/am1880/Sonarr-rust)](https://github.com/am1880/Sonarr-rust/issues)

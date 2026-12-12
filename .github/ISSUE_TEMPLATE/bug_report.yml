@@ -1,0 +1,70 @@
+name: Bug report
+description: Something does not work, or works differently from upstream Sonarr
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please remove API keys, passwords and indexer URLs that contain keys before posting logs or config.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you did, what you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Go to ...
+        2. Click ...
+        3. See ...
+    validations:
+      required: true
+  - type: textarea
+    id: upstream
+    attributes:
+      label: What does upstream Sonarr do?
+      description: If you know how Sonarr 4.0.x behaves in the same situation, say so. A difference from upstream is a bug here.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Image tag (and digest if you use `latest`), or the commit you built from.
+      placeholder: ghcr.io/am1880/sonarr-rust:latest
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How are you running it?
+      options:
+        - Docker image (amd64)
+        - Docker image (arm64)
+        - Built from source
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: data
+    attributes:
+      label: Where did /config come from?
+      options:
+        - Fresh install
+        - Existing upstream Sonarr v4 data
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The relevant lines from the container log or System > Log Files, with secrets removed.
+      render: text
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Download client, indexer type, connected apps (Prowlarr, Overseerr, Bazarr, ...), screenshots.

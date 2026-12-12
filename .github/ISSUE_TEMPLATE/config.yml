@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Upstream Sonarr
+    url: https://github.com/Sonarr/Sonarr/issues
+    about: Web UI design and ideas for new behaviour belong with upstream Sonarr.

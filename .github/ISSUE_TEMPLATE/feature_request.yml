@@ -1,0 +1,25 @@
+name: Missing feature
+description: Something upstream Sonarr v4 does that Sonarr-rust does not
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The goal of this project is to match upstream Sonarr v4. Ideas for behaviour that upstream does not have are better raised [upstream](https://github.com/Sonarr/Sonarr/issues).
+  - type: textarea
+    id: feature
+    attributes:
+      label: What is missing?
+      description: The feature, screen, API endpoint or integration, and how it works in upstream Sonarr.
+    validations:
+      required: true
+  - type: textarea
+    id: use
+    attributes:
+      label: How do you use it?
+      description: What you are trying to do, and with which other apps or tools.
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Links to upstream docs or code, screenshots, example requests.

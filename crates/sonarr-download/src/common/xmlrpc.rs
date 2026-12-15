@@ -3,7 +3,8 @@
 //! `Aria2Proxy`), built on quick-xml.
 
 use base64::Engine as _;
-use quick_xml::events::Event;
+use quick_xml::escape::resolve_predefined_entity;
+use quick_xml::events::{BytesRef, Event};
 use quick_xml::Reader;
 
 use crate::DownloadClientError;
@@ -240,6 +241,20 @@ fn parse_error(e: impl std::fmt::Display) -> DownloadClientError {
     DownloadClientError::Parse(format!("Invalid XML-RPC response: {e}"))
 }
 
+/// The text a `&name;` or `&#n;` reference stands for. Since quick-xml 0.38
+/// references arrive as their own events rather than inside the text. Only
+/// the five predefined entities are known; anything else is an error, as it
+/// was when the whole text was unescaped at once.
+fn resolve_reference(reference: &BytesRef<'_>) -> Result<String, DownloadClientError> {
+    if let Some(ch) = reference.resolve_char_ref().map_err(parse_error)? {
+        return Ok(ch.to_string());
+    }
+    let name: &str = reference;
+    resolve_predefined_entity(name)
+        .map(str::to_string)
+        .ok_or_else(|| parse_error(format!("undeclared entity '{name}'")))
+}
+
 /// Parses `xml` and returns its root element.
 fn parse_tree(xml: &str) -> Result<Element, DownloadClientError> {
     let mut reader = Reader::from_str(xml);
@@ -247,12 +262,12 @@ fn parse_tree(xml: &str) -> Result<Element, DownloadClientError> {
     loop {
         match reader.read_event().map_err(parse_error)? {
             Event::Start(e) => stack.push(Element {
-                name: String::from_utf8_lossy(e.local_name().as_ref()).into_owned(),
+                name: e.local_name().as_ref().to_string(),
                 ..Default::default()
             }),
             Event::Empty(e) => {
                 let el = Element {
-                    name: String::from_utf8_lossy(e.local_name().as_ref()).into_owned(),
+                    name: e.local_name().as_ref().to_string(),
                     ..Default::default()
                 };
                 if let Some(parent) = stack.last_mut() {
@@ -267,14 +282,19 @@ fn parse_tree(xml: &str) -> Result<Element, DownloadClientError> {
                 }
             }
             Event::Text(t) => {
-                let text = t.unescape().map_err(parse_error)?;
+                if let Some(cur) = stack.last_mut() {
+                    cur.text.push_str(&t);
+                }
+            }
+            Event::GeneralRef(r) => {
+                let text = resolve_reference(&r)?;
                 if let Some(cur) = stack.last_mut() {
                     cur.text.push_str(&text);
                 }
             }
             Event::CData(t) => {
                 if let Some(cur) = stack.last_mut() {
-                    cur.text.push_str(&String::from_utf8_lossy(&t));
+                    cur.text.push_str(&t);
                 }
             }
             Event::Eof => break,
@@ -372,6 +392,13 @@ pub fn decode_response(xml: &str) -> Result<Response, DownloadClientError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resolves_entity_and_character_references() {
+        let root = parse_tree("<v><string>a &amp; b &#60;c&#x3E;</string></v>").unwrap();
+        assert_eq!(root.child("string").unwrap().text, "a & b <c>");
+        assert!(parse_tree("<v>&nbsp;</v>").is_err());
+    }
 
     #[test]
     fn encodes_call() {

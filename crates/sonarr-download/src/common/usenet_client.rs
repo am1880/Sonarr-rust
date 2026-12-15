@@ -2,7 +2,7 @@
 //! `AddFromNzbFile`) and `NzbValidationService`.
 
 use quick_xml::events::Event;
-use quick_xml::Reader;
+use quick_xml::{Reader, XmlVersion};
 
 use super::clean_file_name;
 use super::torrent_client::{check_release_status, RetryPolicy};
@@ -93,7 +93,7 @@ pub fn validate_nzb(filename: &str, content: &[u8]) -> Result<(), DownloadClient
             Event::Start(ref e) | Event::Empty(ref e) => {
                 let is_empty = matches!(event, Event::Empty(_));
                 let local = e.local_name();
-                let name = String::from_utf8_lossy(local.as_ref()).into_owned();
+                let name = local.as_ref().to_string();
                 if !seen_root {
                     seen_root = true;
                     if name == "error" {
@@ -101,12 +101,12 @@ pub fn validate_nzb(filename: &str, content: &[u8]) -> Result<(), DownloadClient
                         let mut description = None;
                         for attr in e.attributes().flatten() {
                             let value = attr
-                                .unescape_value()
+                                .normalized_value(XmlVersion::Implicit1_0)
                                 .map(|v| v.into_owned())
                                 .unwrap_or_default();
                             match attr.key.local_name().as_ref() {
-                                b"code" => code = Some(value),
-                                b"description" => description = Some(value),
+                                "code" => code = Some(value),
+                                "description" => description = Some(value),
                                 _ => {}
                             }
                         }

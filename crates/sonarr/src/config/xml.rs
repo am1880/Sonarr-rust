@@ -91,41 +91,41 @@ impl ConfigDocument {
                 Event::Eof => break,
                 Event::Decl(_) | Event::DocType(_) | Event::PI(_) => {}
                 Event::Comment(c) if in_root => {
-                    let text = String::from_utf8_lossy(&c).into_owned();
-                    nodes.push(Node::Comment(text));
+                    nodes.push(Node::Comment(c.to_string()));
                 }
                 Event::Comment(_) => {}
                 Event::Start(start) if !in_root => {
-                    if seen_root || start.name().as_ref() != CONFIG_ELEMENT_NAME.as_bytes() {
+                    if seen_root || start.name().as_ref() != CONFIG_ELEMENT_NAME {
                         return Err(invalid("is invalid. Please delete the config file and Sonarr will recreate it."));
                     }
                     seen_root = true;
                     in_root = true;
                 }
                 Event::Empty(start) if !in_root => {
-                    if seen_root || start.name().as_ref() != CONFIG_ELEMENT_NAME.as_bytes() {
+                    if seen_root || start.name().as_ref() != CONFIG_ELEMENT_NAME {
                         return Err(invalid("is invalid. Please delete the config file and Sonarr will recreate it."));
                     }
                     seen_root = true;
                 }
                 Event::Start(start) => {
-                    let name = String::from_utf8_lossy(start.name().as_ref()).into_owned();
+                    let name = start.name().as_ref().to_string();
                     let end = start.to_end().into_owned();
                     let inner = reader.read_text(end.name()).map_err(|_| corrupt())?;
+                    let inner: &str = &inner;
                     if inner.contains('<') {
-                        let text = inner_text(&inner).ok_or_else(corrupt)?;
-                        let attrs = String::from_utf8_lossy(start.attributes_raw()).into_owned();
+                        let text = inner_text(inner).ok_or_else(corrupt)?;
+                        let attrs = start.attributes_raw().to_string();
                         let xml = format!("<{name}{attrs}>{inner}</{name}>");
                         nodes.push(Node::Raw { name, text, xml });
                     } else {
-                        let value = quick_xml::escape::unescape(&inner)
+                        let value = quick_xml::escape::unescape(inner)
                             .map_err(|_| corrupt())?
                             .into_owned();
                         nodes.push(Node::Element { name, value });
                     }
                 }
                 Event::Empty(start) => {
-                    let name = String::from_utf8_lossy(start.name().as_ref()).into_owned();
+                    let name = start.name().as_ref().to_string();
                     nodes.push(Node::Element {
                         name,
                         value: String::new(),
@@ -134,7 +134,7 @@ impl ConfigDocument {
                 Event::End(_) if in_root => in_root = false,
                 Event::End(_) => return Err(corrupt()),
                 // Stray text directly inside <Config> (or outside it) carries no setting.
-                Event::Text(_) | Event::CData(_) => {}
+                Event::Text(_) | Event::CData(_) | Event::GeneralRef(_) => {}
             }
         }
 
@@ -275,8 +275,12 @@ fn inner_text(fragment: &str) -> Option<String> {
     loop {
         match reader.read_event().ok()? {
             Event::Eof => break,
-            Event::Text(t) => text.push_str(&t.unescape().ok()?),
-            Event::CData(c) => text.push_str(&String::from_utf8_lossy(&c)),
+            Event::Text(t) => text.push_str(&t),
+            Event::GeneralRef(r) => match r.resolve_char_ref().ok()? {
+                Some(ch) => text.push(ch),
+                None => text.push_str(quick_xml::escape::resolve_predefined_entity(&r)?),
+            },
+            Event::CData(c) => text.push_str(&c),
             _ => {}
         }
     }

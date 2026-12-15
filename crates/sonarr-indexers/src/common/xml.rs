@@ -3,8 +3,9 @@
 
 use std::sync::LazyLock;
 
-use quick_xml::events::{BytesStart, Event};
-use quick_xml::Reader;
+use quick_xml::escape::resolve_predefined_entity;
+use quick_xml::events::{BytesRef, BytesStart, Event};
+use quick_xml::{Reader, XmlVersion};
 use regex::Regex;
 
 use super::entities::html_decode;
@@ -246,6 +247,20 @@ fn xml_err(e: impl std::fmt::Display) -> IndexerError {
     IndexerError::Parse(e.to_string())
 }
 
+/// The text a `&name;` or `&#n;` reference stands for. Since quick-xml 0.38
+/// references arrive as their own events rather than inside the text. Only
+/// the five predefined entities are known; anything else is an error, as it
+/// was when the whole text was unescaped at once.
+fn resolve_reference(reference: &BytesRef<'_>) -> Result<String, IndexerError> {
+    if let Some(ch) = reference.resolve_char_ref().map_err(xml_err)? {
+        return Ok(ch.to_string());
+    }
+    let name: &str = reference;
+    resolve_predefined_entity(name)
+        .map(str::to_string)
+        .ok_or_else(|| IndexerError::Parse(format!("Reference to undeclared entity '{name}'.")))
+}
+
 fn resolve_prefix(
     prefix: Option<&str>,
     own: &[(Option<String>, String)],
@@ -267,7 +282,7 @@ fn resolve_prefix(
 }
 
 fn build_element(start: &BytesStart<'_>, stack: &[XmlElement]) -> Result<XmlElement, IndexerError> {
-    let name = String::from_utf8_lossy(start.name().as_ref()).into_owned();
+    let name = start.name().as_ref().to_string();
     let (prefix, local_name) = match name.split_once(':') {
         Some((p, l)) => (Some(p.to_string()), l.to_string()),
         None => (None, name.clone()),
@@ -277,8 +292,11 @@ fn build_element(start: &BytesStart<'_>, stack: &[XmlElement]) -> Result<XmlElem
     let mut attributes = Vec::new();
     for attr in start.attributes() {
         let attr = attr.map_err(xml_err)?;
-        let key = String::from_utf8_lossy(attr.key.as_ref()).into_owned();
-        let value = attr.unescape_value().map_err(xml_err)?.into_owned();
+        let key = attr.key.as_ref().to_string();
+        let value = attr
+            .normalized_value(XmlVersion::Implicit1_0)
+            .map_err(xml_err)?
+            .into_owned();
         if key == "xmlns" {
             namespace_declarations.push((None, value));
         } else if let Some(p) = key.strip_prefix("xmlns:") {
@@ -392,19 +410,21 @@ pub fn parse_document(content: &str) -> Result<XmlDocument, IndexerError> {
             }
             Event::Text(t) => {
                 if !stack.is_empty() {
-                    let text = t.unescape().map_err(xml_err)?.into_owned();
-                    push_text(&mut stack, text);
+                    push_text(&mut stack, t.into_inner().into_owned());
+                }
+            }
+            Event::GeneralRef(r) => {
+                if !stack.is_empty() {
+                    push_text(&mut stack, resolve_reference(&r)?);
                 }
             }
             Event::CData(c) => {
                 if !stack.is_empty() {
-                    let text = String::from_utf8_lossy(&c.into_inner()).into_owned();
-                    push_text(&mut stack, text);
+                    push_text(&mut stack, c.into_inner().into_owned());
                 }
             }
             Event::DocType(d) => {
-                let body = String::from_utf8_lossy(&d).into_owned();
-                doctype = doctype_system_id(&body);
+                doctype = doctype_system_id(&d);
             }
             Event::Eof => break,
             _ => {}
@@ -427,6 +447,22 @@ pub fn parse_document(content: &str) -> Result<XmlDocument, IndexerError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resolves_entity_and_character_references() {
+        let doc = parse_document(
+            r#"<r a="x &amp; y&#33;">Tom &amp; Jerry &lt;1&gt; &#38; &#x41;&quot;&apos;</r>"#,
+        )
+        .unwrap();
+        let root = doc.root.as_ref().unwrap();
+        assert_eq!(root.value(), "Tom & Jerry <1> & A\"'");
+        assert_eq!(
+            root.attributes,
+            vec![("a".to_string(), "x & y!".to_string())]
+        );
+
+        assert!(parse_document("<r>&nbsp;</r>").is_err());
+    }
 
     #[test]
     fn parses_namespaces_and_values() {

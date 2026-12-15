@@ -197,13 +197,17 @@ pub fn server_config(
         path: path.trim().to_string(),
         reason: e.to_string(),
     };
-    let mut config =
-        ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-            .with_safe_default_protocol_versions()
-            .map_err(unusable)?
-            .with_no_client_auth()
-            .with_single_cert(certificate.chain, certificate.key)
-            .map_err(unusable)?;
+    // rustls deprecates the ring provider only because it has no post-quantum
+    // key exchange; it is still maintained, and it keeps the static musl build
+    // free of a C toolchain (the alternative, aws-lc-rs, needs one).
+    #[allow(deprecated)]
+    let provider = rustls::crypto::ring::default_provider();
+    let mut config = ServerConfig::builder_with_provider(Arc::new(provider))
+        .with_safe_default_protocol_versions()
+        .map_err(unusable)?
+        .with_no_client_auth()
+        .with_single_cert(certificate.chain, certificate.key)
+        .map_err(unusable)?;
     config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
     Ok(Arc::new(config))
 }

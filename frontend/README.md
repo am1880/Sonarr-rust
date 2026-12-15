@@ -29,6 +29,12 @@ Two upstream files are modified, and nothing else:
 - `frontend/src/login.html`: a redesigned sign-in page (same form fields).
 - `frontend/src/System/Status/MoreInfo/MoreInfo.tsx`: the *More Info* links on System → Status point at this project instead of upstream's support channels.
 
+`package.json` and `yarn.lock` also carry newer dependency versions than
+upstream's, for security advisories only (no source changes): `lodash`,
+`moment`, `qs`, `postcss`, `webpack`, `@babel/core` and `terser-webpack-plugin`
+are bumped in `package.json`, and the affected transitive packages are
+re-resolved in `yarn.lock` within the ranges upstream already allows.
+
 ## Building
 
 Node 20+ and yarn 1.x:

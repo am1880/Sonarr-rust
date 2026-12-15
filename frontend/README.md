@@ -31,9 +31,13 @@ Two upstream files are modified, and nothing else:
 
 `package.json` and `yarn.lock` also carry newer dependency versions than
 upstream's, for security advisories only (no source changes): `lodash`,
-`moment`, `qs`, `postcss`, `webpack`, `@babel/core` and `terser-webpack-plugin`
-are bumped in `package.json`, and the affected transitive packages are
-re-resolved in `yarn.lock` within the ranges upstream already allows.
+`moment`, `qs`, `postcss`, `webpack`, `@babel/core`, `rimraf` and
+`terser-webpack-plugin` are bumped in `package.json`, and the affected
+transitive packages are re-resolved in `yarn.lock` within the ranges upstream
+already allows. One `resolutions` entry moves `postcss-url`'s `minimatch` from
+3.0 to 3.1. Check with `yarn audit`; what it still lists (postcss 6, css-what,
+glob 7, minimatch 9, color-string) has no compatible fixed release and runs
+only while building or linting.
 
 ## Building
 

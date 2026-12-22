@@ -148,10 +148,13 @@
     "worker-loader": "3.0.8"
   },
   "resolutions": {
+    "**/@typescript-eslint/typescript-estree/minimatch": "11.0.13",
+    "**/css-select/css-what": "8.1.0",
+    "postcss-color-function/postcss": "8.5.35",
     "postcss-url/minimatch": "3.1.5"
   },
   "volta": {
-    "node": "20.11.1",
+    "node": "20.19.0",
     "yarn": "1.22.19"
   }
 }

@@ -34,14 +34,17 @@ upstream's, for security advisories only (no source changes): `lodash`,
 `moment`, `qs`, `postcss`, `webpack`, `@babel/core`, `rimraf` and
 `terser-webpack-plugin` are bumped in `package.json`, and the affected
 transitive packages are re-resolved in `yarn.lock` within the ranges upstream
-already allows. One `resolutions` entry moves `postcss-url`'s `minimatch` from
-3.0 to 3.1. Check with `yarn audit`; what it still lists (postcss 6, css-what,
-glob 7, minimatch 9, color-string) has no compatible fixed release and runs
-only while building or linting.
+already allows. The `resolutions` entries move packages past the range their
+parent asks for: `postcss-color-function` to postcss 8 (it was on 6),
+`css-select` to css-what 8, `@typescript-eslint/typescript-estree` to minimatch
+11 and `postcss-url` to minimatch 3.1. yarn prints an "incompatible with
+requested version" warning for each; the built bundle is unchanged by them.
+css-what 8 is an ES module, which is why Node 20.19 is the minimum. Check with
+`yarn audit`; everything it can still list runs only while building or linting.
 
 ## Building
 
-Node 20+ and yarn 1.x:
+Node 20.19+ (or 22.12+) and yarn 1.x:
 
 ```sh
 cd frontend

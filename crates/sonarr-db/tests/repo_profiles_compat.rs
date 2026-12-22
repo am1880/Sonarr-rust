@@ -16,12 +16,15 @@ async fn db() -> Database {
 }
 
 async fn exec(db: &Database, sql: &str) {
-    sqlx::raw_sql(sql).execute(db.pool()).await.unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+        .execute(db.pool())
+        .await
+        .unwrap();
 }
 
 async fn raw_text(db: &Database, table: &str, column: &str, id: i32) -> String {
     let sql = format!("SELECT \"{column}\" FROM \"{table}\" WHERE \"Id\" = ?");
-    sqlx::query_scalar(&sql)
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
         .bind(id)
         .fetch_one(db.pool())
         .await
@@ -30,7 +33,7 @@ async fn raw_text(db: &Database, table: &str, column: &str, id: i32) -> String {
 
 async fn raw_type(db: &Database, table: &str, column: &str, id: i32) -> String {
     let sql = format!("SELECT typeof(\"{column}\") FROM \"{table}\" WHERE \"Id\" = ?");
-    sqlx::query_scalar(&sql)
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
         .bind(id)
         .fetch_one(db.pool())
         .await

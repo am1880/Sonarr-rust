@@ -106,14 +106,20 @@ pub async fn write_db(path: &Path, sql: &str) {
         .execute(&mut conn)
         .await
         .unwrap();
-    sqlx::raw_sql(sql).execute(&mut conn).await.unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+        .execute(&mut conn)
+        .await
+        .unwrap();
     conn.close().await.unwrap();
 }
 
 /// Run SQL against an existing file.
 pub async fn exec(path: &Path, sql: &str) {
     let mut conn = raw(path).await;
-    sqlx::raw_sql(sql).execute(&mut conn).await.unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+        .execute(&mut conn)
+        .await
+        .unwrap();
     conn.close().await.unwrap();
 }
 
@@ -124,7 +130,10 @@ pub async fn memory(sql: &str) -> SqliteConnection {
         .connect()
         .await
         .unwrap();
-    sqlx::raw_sql(sql).execute(&mut conn).await.unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+        .execute(&mut conn)
+        .await
+        .unwrap();
     conn
 }
 

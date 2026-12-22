@@ -22,7 +22,7 @@ async fn per_row_episodes(pool: &SqlitePool) -> Vec<sonarr_db::repositories::med
         "SELECT {} FROM \"Episodes\" ORDER BY \"Id\"",
         cols.join(", ")
     );
-    sqlx::query(&sql)
+    sqlx::query(sqlx::AssertSqlSafe(sql))
         .fetch_all(pool)
         .await
         .unwrap()

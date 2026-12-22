@@ -352,7 +352,7 @@ impl EpisodeRepository {
             select_list::<EpisodeRow>(Some(EPISODE_PREFIX)),
             select_list::<EpisodeFileRow>(Some(FILE_PREFIX)),
         );
-        let rows = sqlx::query(&sql)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
             .bind(series_id)
             .fetch_all(&self.pool)
             .await?;
@@ -464,10 +464,10 @@ impl EpisodeRepository {
         );
         let count_sql = format!("SELECT COUNT(DISTINCT \"Episodes\".\"Id\") {from}");
         let (keys, total) = tokio::try_join!(
-            sqlx::query_as::<_, PageKey>(&keys_sql)
+            sqlx::query_as::<_, PageKey>(sqlx::AssertSqlSafe(keys_sql))
                 .bind(now_text.clone())
                 .fetch_all(&self.pool),
-            sqlx::query_scalar::<_, i64>(&count_sql)
+            sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(count_sql))
                 .bind(now_text.clone())
                 .fetch_one(&self.pool),
         )?;
@@ -565,8 +565,8 @@ impl EpisodeRepository {
         let count_sql =
             format!("SELECT COUNT(*) FROM (SELECT \"Episodes\".\"Id\" {from}) AS \"Inner\"");
         let (keys, total) = tokio::try_join!(
-            sqlx::query_as::<_, PageKey>(&keys_sql).fetch_all(&self.pool),
-            sqlx::query_scalar::<_, i64>(&count_sql).fetch_one(&self.pool),
+            sqlx::query_as::<_, PageKey>(sqlx::AssertSqlSafe(keys_sql)).fetch_all(&self.pool),
+            sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(count_sql)).fetch_one(&self.pool),
         )?;
         let (episodes, series, files) = self.page_rows(&keys, true).await?;
         let records = episodes
@@ -710,7 +710,9 @@ impl EpisodeRepository {
                 "UPDATE \"Episodes\" SET \"Monitored\" = ? WHERE \"SeriesId\" = ? AND \
                  {negate}({predicate}) AND \"Monitored\" <> ?"
             );
-            let mut q = sqlx::query(&sql).bind(monitored).bind(series_id);
+            let mut q = sqlx::query(sqlx::AssertSqlSafe(sql))
+                .bind(monitored)
+                .bind(series_id);
             q = match &arg {
                 Arg::None => q,
                 Arg::Int(i) => q.bind(*i),
@@ -755,7 +757,9 @@ impl EpisodeRepository {
         if series_ids.is_empty() {
             return Ok(Vec::new());
         }
-        let rows = sqlx::query(&sql).fetch_all(&self.pool).await?;
+        let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
+            .fetch_all(&self.pool)
+            .await?;
         rows.iter()
             .map(|r| r.try_get("Id").map_err(DbError::from))
             .collect()

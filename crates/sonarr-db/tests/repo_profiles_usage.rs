@@ -13,7 +13,10 @@ async fn db() -> Database {
 }
 
 async fn exec(db: &Database, sql: &str) {
-    sqlx::raw_sql(sql).execute(db.pool()).await.unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+        .execute(db.pool())
+        .await
+        .unwrap();
 }
 
 fn tag_set(ids: &[i32]) -> BTreeSet<i32> {

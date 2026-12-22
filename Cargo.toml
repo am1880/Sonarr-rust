@@ -32,7 +32,7 @@ tower-http = { version = "0.6", features = ["trace", "cors", "compression-gzip",
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "cookies", "multipart", "gzip"] }
 
 # Database
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "chrono", "migrate", "json", "macros"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "chrono", "migrate", "json", "macros"] }
 
 # Serialisation
 serde = { version = "1", features = ["derive"] }

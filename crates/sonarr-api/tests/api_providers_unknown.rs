@@ -75,7 +75,7 @@ async fn call(app: &Router, m: Method, uri: &str, body: Option<Value>) -> (Statu
 }
 
 async fn exec(ctx: &AppContext, sql: &str) {
-    sqlx::query(sql)
+    sqlx::query(sqlx::AssertSqlSafe(sql))
         .execute(ctx.main_db().pool())
         .await
         .unwrap();
@@ -126,9 +126,9 @@ async fn seed(ctx: &AppContext) {
 /// Every column of row 50 of `table`, exactly as SQLite stores it.
 async fn raw_row(ctx: &AppContext, table: &str) -> Option<String> {
     let pool = ctx.main_db().pool();
-    let columns: Vec<String> = sqlx::query_scalar(&format!(
+    let columns: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT \"name\" FROM pragma_table_info('{table}')"
-    ))
+    )))
     .fetch_all(pool)
     .await
     .unwrap();
@@ -137,10 +137,12 @@ async fn raw_row(ctx: &AppContext, table: &str) -> Option<String> {
         .map(|c| format!("quote(\"{c}\")"))
         .collect::<Vec<_>>()
         .join(" || char(31) || ");
-    sqlx::query_scalar(&format!("SELECT {expr} FROM \"{table}\" WHERE \"Id\" = 50"))
-        .fetch_optional(pool)
-        .await
-        .unwrap()
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT {expr} FROM \"{table}\" WHERE \"Id\" = 50"
+    )))
+    .fetch_optional(pool)
+    .await
+    .unwrap()
 }
 
 async fn snapshot(ctx: &AppContext) -> Vec<Option<String>> {

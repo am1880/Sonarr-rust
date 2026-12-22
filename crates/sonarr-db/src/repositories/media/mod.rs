@@ -99,7 +99,7 @@ pub async fn delete_series_cascade(pool: &SqlitePool, series_ids: &[i32]) -> DbR
         let sql = format!(
             "DELETE FROM \"{table}\" WHERE \"SeriesId\" IN (SELECT value FROM json_each(?))"
         );
-        sqlx::query(&sql)
+        sqlx::query(sqlx::AssertSqlSafe(sql))
             .bind(ids.clone())
             .execute(&mut *tx)
             .await?;

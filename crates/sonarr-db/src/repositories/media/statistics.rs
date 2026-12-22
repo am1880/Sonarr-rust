@@ -229,7 +229,8 @@ impl SeriesStatisticsRepository {
              NextAiringString, PreviousAiringString, LastAiredString)) FROM \
              ({EPISODES_SELECT} {ep_where} GROUP BY \"Episodes\".\"SeriesId\", \"Episodes\".\"SeasonNumber\") AS \"S\""
         );
-        let mut ep_query = sqlx::query_scalar::<_, Option<String>>(&ep_sql).bind(DbDateTime(now));
+        let mut ep_query = sqlx::query_scalar::<_, Option<String>>(sqlx::AssertSqlSafe(ep_sql))
+            .bind(DbDateTime(now));
         if let Some(id) = series_id {
             ep_query = ep_query.bind(id);
         }
@@ -239,7 +240,7 @@ impl SeriesStatisticsRepository {
              ReleaseGroupsString, ReleaseTypesString, EpisodeFileQualitiesString)) FROM \
              ({FILES_SELECT} {file_where} {GROUP_BY}) AS \"F\""
         );
-        let mut file_query = sqlx::query_scalar::<_, Option<String>>(&file_sql);
+        let mut file_query = sqlx::query_scalar::<_, Option<String>>(sqlx::AssertSqlSafe(file_sql));
         if let Some(id) = series_id {
             file_query = file_query.bind(id);
         }

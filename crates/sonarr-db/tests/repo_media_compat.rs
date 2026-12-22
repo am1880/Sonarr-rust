@@ -133,7 +133,7 @@ async fn reads_legacy_formats_and_nulls() {
 async fn reads_upstream_episode_file_history_and_blocklist() {
     let db = db().await;
     let pool = db.pool();
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         r#"INSERT INTO "EpisodeFiles" ("Id", "SeriesId", "Quality", "Size", "DateAdded", "SeasonNumber", "SceneName", "ReleaseGroup", "MediaInfo", "RelativePath", "OriginalFilePath", "Languages", "IndexerFlags", "ReleaseType", "ReleaseHash")
            VALUES (3, 7, '{QUALITY_HDTV720}', 1534523454, '2023-05-14 20:18:35.4568952Z', 1, 'Breaking.Bad.S01E01.720p.HDTV.x264-CTU', 'CTU', '{{
   "rawStreamData": "...",
@@ -145,7 +145,7 @@ async fn reads_upstream_episode_file_history_and_blocklist() {
 }}', 'Season 01/Breaking Bad - S01E01 - Pilot HDTV-720p.mkv', 'Breaking.Bad.S01E01.720p.HDTV.x264-CTU/b.mkv', '[
   1
 ]', 16, 1, NULL)"#
-    ))
+    )))
     .execute(pool)
     .await
     .unwrap();
@@ -156,7 +156,7 @@ async fn reads_upstream_episode_file_history_and_blocklist() {
     assert_eq!(f.indexer_flags, 16);
     assert_eq!(f.release_type, 1);
 
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         r#"INSERT INTO "History" ("EpisodeId", "SeriesId", "SourceTitle", "Date", "Quality", "Data", "EventType", "DownloadId", "Languages")
            VALUES (1, 7, 'Breaking.Bad.S01E01.720p.HDTV.x264-CTU', '2023-05-14 20:18:35.4568952Z', '{QUALITY_HDTV720}', '{{
   "indexer": "NZBgeek",
@@ -171,7 +171,7 @@ async fn reads_upstream_episode_file_history_and_blocklist() {
   1,
   2
 ]')"#
-    ))
+    )))
     .execute(pool)
     .await
     .unwrap();
@@ -224,7 +224,7 @@ async fn reads_upstream_episode_file_history_and_blocklist() {
         assert_eq!(page.total_records, expected);
     }
 
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         r#"INSERT INTO "Blocklist" ("SeriesId", "EpisodeIds", "SourceTitle", "Quality", "Date", "PublishedDate", "Size", "Protocol", "Indexer", "Message", "TorrentInfoHash", "Languages", "IndexerFlags", "ReleaseType", "Source")
            VALUES (7, '[
   1,
@@ -232,7 +232,7 @@ async fn reads_upstream_episode_file_history_and_blocklist() {
 ]', 'Breaking.Bad.S01E01.720p.HDTV.x264-CTU', '{QUALITY_HDTV720}', '2023-05-14 20:18:35.4568952Z', '2023-05-14 20:00:00Z', 1534523454, 1, 'NZBgeek (Prowlarr)', 'Unpack failed', NULL, '[
   1
 ]', 0, 1, 'DownloadClient')"#
-    ))
+    )))
     .execute(pool)
     .await
     .unwrap();
@@ -251,10 +251,10 @@ async fn cutoff_query_matches_upstream_quality_layout() {
     let db = db().await;
     let pool = db.pool();
     sqlx::query(UPSTREAM_SERIES).execute(pool).await.unwrap();
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         r#"INSERT INTO "EpisodeFiles" ("Id", "SeriesId", "Quality", "Size", "DateAdded", "SeasonNumber", "Languages", "IndexerFlags", "ReleaseType")
            VALUES (3, 7, '{QUALITY_HDTV720}', 1, '2023-05-14 20:18:35Z', 1, '[]', 0, 0)"#
-    ))
+    )))
     .execute(pool)
     .await
     .unwrap();

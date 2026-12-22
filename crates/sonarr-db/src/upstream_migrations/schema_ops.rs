@@ -60,7 +60,9 @@ struct Index {
 }
 
 pub(crate) async fn exec(conn: &mut SqliteConnection, sql: &str) -> DbResult<()> {
-    sqlx::raw_sql(sql).execute(&mut *conn).await?;
+    sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+        .execute(&mut *conn)
+        .await?;
     Ok(())
 }
 

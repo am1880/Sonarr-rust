@@ -3,7 +3,7 @@
 use chrono::TimeDelta;
 use sqlx::encode::IsNull;
 use sqlx::error::BoxDynError;
-use sqlx::sqlite::{Sqlite, SqliteArgumentValue, SqliteTypeInfo, SqliteValueRef};
+use sqlx::sqlite::{Sqlite, SqliteArgumentsBuffer, SqliteTypeInfo, SqliteValueRef};
 use sqlx::{Decode, Encode, Type, TypeInfo, ValueRef};
 
 /// A boolean column, decoded tolerantly.
@@ -50,7 +50,7 @@ impl Type<Sqlite> for DbBool {
 }
 
 impl<'q> Encode<'q, Sqlite> for DbBool {
-    fn encode_by_ref(&self, buf: &mut Vec<SqliteArgumentValue<'q>>) -> Result<IsNull, BoxDynError> {
+    fn encode_by_ref(&self, buf: &mut SqliteArgumentsBuffer) -> Result<IsNull, BoxDynError> {
         <i64 as Encode<'q, Sqlite>>::encode(i64::from(self.0), buf)
     }
 }
@@ -192,7 +192,7 @@ impl Type<Sqlite> for DbTimeSpan {
 }
 
 impl<'q> Encode<'q, Sqlite> for DbTimeSpan {
-    fn encode_by_ref(&self, buf: &mut Vec<SqliteArgumentValue<'q>>) -> Result<IsNull, BoxDynError> {
+    fn encode_by_ref(&self, buf: &mut SqliteArgumentsBuffer) -> Result<IsNull, BoxDynError> {
         <String as Encode<'q, Sqlite>>::encode(format_timespan(self.0), buf)
     }
 }

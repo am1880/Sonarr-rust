@@ -23,7 +23,7 @@ pub fn utc_nanos(y: i32, mo: u32, d: u32, h: u32, mi: u32, s: u32, nanos: i64) -
 /// The stored text (or NULL) of one column of one row.
 pub async fn raw_text(db: &Database, table: &str, column: &str, id: i32) -> Option<String> {
     let sql = format!("SELECT \"{column}\" FROM \"{table}\" WHERE \"Id\" = ?");
-    sqlx::query_scalar::<_, Option<String>>(&sql)
+    sqlx::query_scalar::<_, Option<String>>(sqlx::AssertSqlSafe(sql))
         .bind(id)
         .fetch_one(db.pool())
         .await
@@ -33,7 +33,7 @@ pub async fn raw_text(db: &Database, table: &str, column: &str, id: i32) -> Opti
 /// The stored integer of one column of one row.
 pub async fn raw_int(db: &Database, table: &str, column: &str, id: i32) -> Option<i64> {
     let sql = format!("SELECT \"{column}\" FROM \"{table}\" WHERE \"Id\" = ?");
-    sqlx::query_scalar::<_, Option<i64>>(&sql)
+    sqlx::query_scalar::<_, Option<i64>>(sqlx::AssertSqlSafe(sql))
         .bind(id)
         .fetch_one(db.pool())
         .await
@@ -43,7 +43,7 @@ pub async fn raw_int(db: &Database, table: &str, column: &str, id: i32) -> Optio
 /// SQLite's storage class of one column of one row (`integer`, `text`, `null`).
 pub async fn raw_type(db: &Database, table: &str, column: &str, id: i32) -> String {
     let sql = format!("SELECT typeof(\"{column}\") FROM \"{table}\" WHERE \"Id\" = ?");
-    sqlx::query_scalar::<_, String>(&sql)
+    sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(sql))
         .bind(id)
         .fetch_one(db.pool())
         .await
@@ -51,5 +51,8 @@ pub async fn raw_type(db: &Database, table: &str, column: &str, id: i32) -> Stri
 }
 
 pub async fn exec(db: &Database, sql: &str) {
-    sqlx::query(sql).execute(db.pool()).await.unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(sql))
+        .execute(db.pool())
+        .await
+        .unwrap();
 }

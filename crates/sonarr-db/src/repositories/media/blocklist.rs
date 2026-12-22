@@ -150,7 +150,7 @@ impl BlocklistRepository {
             (order.clause, order.key)
         };
         fn bind<'q>(sql: &'q str, filter: &BlocklistFilter) -> SqliteQuery<'q> {
-            let q = sqlx::query(sql);
+            let q = sqlx::query(sqlx::AssertSqlSafe(sql));
             if filter.series_ids.is_empty() {
                 q
             } else {

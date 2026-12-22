@@ -126,7 +126,7 @@ The image is built for `linux/amd64` and `linux/arm64` and published as `ghcr.io
 
 ## Building and running locally
 
-Requires a recent stable Rust toolchain, and Node 20+ with yarn 1.x for the UI.
+Requires a recent stable Rust toolchain, and Node 20.19+ with yarn 1.x for the UI.
 
 ```sh
 # The web UI (upstream's v4 frontend), once:

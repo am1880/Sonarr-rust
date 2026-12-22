@@ -23,11 +23,17 @@ async fn upgraded(seed: &str) -> (TempDir, Database) {
 }
 
 async fn text(pool: &SqlitePool, sql: &str) -> Option<String> {
-    sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        .fetch_one(pool)
+        .await
+        .unwrap()
 }
 
 async fn texts(pool: &SqlitePool, sql: &str) -> Vec<Option<String>> {
-    sqlx::query_scalar(sql).fetch_all(pool).await.unwrap()
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        .fetch_all(pool)
+        .await
+        .unwrap()
 }
 
 /// `IndexerIds`, `ExcludedTags`, `Tags`, `Required` and the three air-date columns.

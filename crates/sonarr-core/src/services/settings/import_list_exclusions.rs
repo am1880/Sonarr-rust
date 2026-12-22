@@ -109,7 +109,7 @@ impl ImportListExclusionService {
         );
         let page_size = i64::from(page_size.max(0));
         let offset = (i64::from(page.max(1)) - 1) * page_size;
-        let rows: Vec<(i32, i32, String)> = sqlx::query_as(&sql)
+        let rows: Vec<(i32, i32, String)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(page_size)
             .bind(offset)
             .fetch_all(self.ctx.main_db().pool())

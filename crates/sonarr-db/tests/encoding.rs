@@ -250,7 +250,7 @@ async fn tolerant_bool_and_string_list_and_timespan_columns() {
         ("'false'", false),
         ("'True'", true),
     ] {
-        let value: DbBool = sqlx::query_scalar(&format!("SELECT {stored}"))
+        let value: DbBool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {stored}")))
             .fetch_one(pool)
             .await
             .unwrap();
@@ -268,7 +268,7 @@ async fn tolerant_bool_and_string_list_and_timespan_columns() {
         ("'x264,HEVC'", vec!["x264", "HEVC"]),
         ("''", vec![]),
     ] {
-        let value: StringList = sqlx::query_scalar(&format!("SELECT {stored}"))
+        let value: StringList = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {stored}")))
             .fetch_one(pool)
             .await
             .unwrap();

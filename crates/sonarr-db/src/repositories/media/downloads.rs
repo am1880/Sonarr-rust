@@ -102,6 +102,7 @@ impl PendingReleaseRepository {
              \"PendingReleases\".\"Reason\" <> ?",
             select_list::<PendingReleaseRow>(None)
         );
-        self.fetch(sqlx::query(&sql).bind(REASON_FALLBACK)).await
+        self.fetch(sqlx::query(sqlx::AssertSqlSafe(sql)).bind(REASON_FALLBACK))
+            .await
     }
 }

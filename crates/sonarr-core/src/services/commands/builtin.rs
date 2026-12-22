@@ -238,7 +238,7 @@ pub async fn housekeeping(ctx: &AppContext) -> Result<(), CommandError> {
         tracing::debug!("Starting {}", housekeeper.name);
         let mut failed = false;
         for statement in housekeeper.statements {
-            if let Err(e) = sqlx::query(statement).execute(pool).await {
+            if let Err(e) = sqlx::query(*statement).execute(pool).await {
                 tracing::error!("Error running housekeeping task: {}: {e}", housekeeper.name);
                 failed = true;
                 break;
@@ -318,7 +318,9 @@ async fn cleanup_unused_tags(ctx: &AppContext) -> Result<(), CommandError> {
         let sql = format!(
             r#"SELECT DISTINCT "Tags" FROM "{table}" WHERE NOT "Tags" = '[]' AND NOT "Tags" IS NULL"#
         );
-        let rows: Vec<String> = sqlx::query_scalar(&sql).fetch_all(pool).await?;
+        let rows: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+            .fetch_all(pool)
+            .await?;
         for text in rows {
             if let Ok(ids) = serde_json::from_str::<Vec<i64>>(&text) {
                 used.extend(ids);
@@ -354,9 +356,11 @@ async fn cleanup_unused_tags(ctx: &AppContext) -> Result<(), CommandError> {
         .map(i64::to_string)
         .collect::<Vec<_>>()
         .join(",");
-    sqlx::query(&format!(r#"DELETE FROM "Tags" WHERE NOT "Id" IN ({list})"#))
-        .execute(pool)
-        .await?;
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        r#"DELETE FROM "Tags" WHERE NOT "Id" IN ({list})"#
+    )))
+    .execute(pool)
+    .await?;
     Ok(())
 }
 

@@ -26,7 +26,7 @@ use crate::encoding::{DbBool, DbDateTime, DbTimeSpan};
 use crate::error::{DbError, DbResult};
 
 /// A runtime-checked query with positional arguments.
-pub type SqliteQuery<'q> = Query<'q, Sqlite, SqliteArguments<'q>>;
+pub type SqliteQuery<'q> = Query<'q, Sqlite, SqliteArguments>;
 
 /// SQLite's default host-parameter limit is far higher, but stay well below
 /// the historic 999 so `IN (...)` lists always fit.
@@ -173,8 +173,8 @@ impl<R: Table> Repository<R> {
     ) -> DbResult<Vec<R>>
     where
         F: for<'q> FnOnce(
-            sqlx::query::QueryAs<'q, Sqlite, R, SqliteArguments<'q>>,
-        ) -> sqlx::query::QueryAs<'q, Sqlite, R, SqliteArguments<'q>>,
+            sqlx::query::QueryAs<'q, Sqlite, R, SqliteArguments>,
+        ) -> sqlx::query::QueryAs<'q, Sqlite, R, SqliteArguments>,
     {
         let mut sql = R::select_sql();
         if !where_sql.is_empty() {
@@ -185,7 +185,7 @@ impl<R: Table> Repository<R> {
             sql.push_str(" ORDER BY ");
             sql.push_str(order_sql);
         }
-        let query = bind(sqlx::query_as::<_, R>(&sql));
+        let query = bind(sqlx::query_as::<_, R>(sqlx::AssertSqlSafe(sql)));
         Ok(query.fetch_all(&self.pool).await?)
     }
 
@@ -197,7 +197,7 @@ impl<R: Table> Repository<R> {
     /// Number of rows (upstream `Count`).
     pub async fn count(&self) -> DbResult<i64> {
         let sql = format!("SELECT COUNT(*) FROM \"{}\"", R::TABLE);
-        Ok(sqlx::query_scalar::<_, i64>(&sql)
+        Ok(sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql))
             .fetch_one(&self.pool)
             .await?)
     }
@@ -343,7 +343,7 @@ impl<R: Table> Repository<R> {
             )));
         }
         let sql = Self::insert_sql();
-        let query = Self::bind_all(row, R::COLUMNS, sqlx::query(&sql));
+        let query = Self::bind_all(row, R::COLUMNS, sqlx::query(sqlx::AssertSqlSafe(sql)));
         let result = query.execute(&self.pool).await?;
         let id = i32::try_from(result.last_insert_rowid())
             .map_err(|_| id_error("row id out of range"))?;
@@ -360,7 +360,11 @@ impl<R: Table> Repository<R> {
         let mut tx = self.pool.begin().await?;
         let mut ids = Vec::with_capacity(rows.len());
         for row in rows.iter() {
-            let query = Self::bind_all(row, R::COLUMNS, sqlx::query(&sql));
+            let query = Self::bind_all(
+                row,
+                R::COLUMNS,
+                sqlx::query(sqlx::AssertSqlSafe(sql.as_str())),
+            );
             let result = query.execute(&mut *tx).await?;
             ids.push(
                 i32::try_from(result.last_insert_rowid())
@@ -422,7 +426,9 @@ impl<R: Table> Repository<R> {
         let sql = Self::update_sql(columns);
         let mut tx = self.pool.begin().await?;
         for row in rows {
-            let query = Self::bind_all(row, columns, sqlx::query(&sql)).bind(row.id());
+            let query =
+                Self::bind_all(row, columns, sqlx::query(sqlx::AssertSqlSafe(sql.as_str())))
+                    .bind(row.id());
             query.execute(&mut *tx).await?;
         }
         tx.commit().await?;
@@ -454,7 +460,7 @@ impl<R: Table> Repository<R> {
                 R::TABLE,
                 placeholders(chunk.len())
             );
-            let mut query = sqlx::query(&sql);
+            let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
             for value in chunk {
                 query = query.bind(*value);
             }
@@ -466,7 +472,9 @@ impl<R: Table> Repository<R> {
     /// Delete every row, optionally followed by `VACUUM` (upstream `Purge`).
     pub async fn purge(&self, vacuum: bool) -> DbResult<()> {
         let sql = format!("DELETE FROM \"{}\"", R::TABLE);
-        sqlx::query(&sql).execute(&self.pool).await?;
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .execute(&self.pool)
+            .await?;
         if vacuum {
             self.vacuum().await?;
         }
@@ -540,8 +548,8 @@ impl<R: Table> Repository<R> {
             R::TABLE
         ));
 
-        let mut query = sqlx::query_as::<_, R>(&sql);
-        let mut count = sqlx::query_scalar::<_, i64>(&count_sql);
+        let mut query = sqlx::query_as::<_, R>(sqlx::AssertSqlSafe(sql));
+        let mut count = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(count_sql));
         for arg in args {
             query = query.bind(arg.to_string());
             count = count.bind(arg.to_string());

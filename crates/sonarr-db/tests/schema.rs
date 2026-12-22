@@ -48,7 +48,10 @@ async fn exec_raw(path: &Path, sql: &str) {
         .connect()
         .await
         .unwrap();
-    sqlx::raw_sql(sql).execute(&mut conn).await.unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+        .execute(&mut conn)
+        .await
+        .unwrap();
     conn.close().await.unwrap();
 }
 
@@ -198,10 +201,12 @@ async fn fresh_main_has_migration_seed_rows() {
         "ScheduledTasks",
         "NamingConfig",
     ] {
-        let n: i64 = sqlx::query_scalar(&format!(r#"SELECT COUNT(*) FROM "{empty}""#))
-            .fetch_one(db.pool())
-            .await
-            .unwrap();
+        let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            r#"SELECT COUNT(*) FROM "{empty}""#
+        )))
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
         assert_eq!(n, 0, "{empty} is seeded at app start-up, not by migrations");
     }
 }

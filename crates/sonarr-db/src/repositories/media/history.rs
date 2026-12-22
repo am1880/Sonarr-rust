@@ -168,7 +168,7 @@ impl HistoryRepository {
             joined_select(),
             where_clause(&parts)
         );
-        let mut q = sqlx::query(&sql).bind(bind_id);
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(bind_id);
         if let Some(second) = bind_second {
             q = q.bind(second);
         }
@@ -275,7 +275,7 @@ impl HistoryRepository {
             joined_select(),
             where_clause(&parts)
         );
-        let mut q = sqlx::query(&sql).bind(DbDateTime(date));
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(DbDateTime(date));
         if let Some(e) = event_type {
             q = q.bind(e);
         }
@@ -358,7 +358,7 @@ impl HistoryRepository {
         };
 
         fn bind<'q>(sql: &'q str, filter: &HistoryFilter) -> SqliteQuery<'q> {
-            let mut q = sqlx::query(sql);
+            let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
             if let Some(id) = filter.episode_id {
                 q = q.bind(id);
             }

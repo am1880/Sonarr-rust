@@ -162,7 +162,9 @@ impl<E: Entity> Repository<E> {
     /// Number of rows.
     pub async fn count(&self) -> DbResult<i64> {
         let sql = format!("SELECT COUNT(*) FROM \"{}\"", E::TABLE);
-        Ok(sqlx::query_scalar(&sql).fetch_one(&self.pool).await?)
+        Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+            .fetch_one(&self.pool)
+            .await?)
     }
 
     /// Whether the table has any row.
@@ -249,7 +251,9 @@ impl<E: Entity> Repository<E> {
         }
         let mut tx = self.pool.begin().await?;
         let sql = format!("SELECT COUNT(*) FROM \"{}\"", E::TABLE);
-        let existing: i64 = sqlx::query_scalar(&sql).fetch_one(&mut *tx).await?;
+        let existing: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+            .fetch_one(&mut *tx)
+            .await?;
         if existing > 0 {
             return Ok(Vec::new());
         }
@@ -304,7 +308,10 @@ impl<E: Entity> Repository<E> {
     /// Delete the row with `id` (no error when it does not exist).
     pub async fn delete(&self, id: i32) -> DbResult<()> {
         let sql = format!("DELETE FROM \"{}\" WHERE \"Id\" = ?", E::TABLE);
-        sqlx::query(&sql).bind(id).execute(&self.pool).await?;
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
         Ok(())
     }
 
@@ -320,7 +327,7 @@ impl<E: Entity> Repository<E> {
                 E::TABLE,
                 placeholders(chunk.len())
             );
-            let mut query = sqlx::query(&sql);
+            let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
             for id in chunk {
                 query = query.bind(*id);
             }
@@ -333,7 +340,9 @@ impl<E: Entity> Repository<E> {
     /// Delete every row (upstream `Purge`, without the optional vacuum).
     pub async fn purge(&self) -> DbResult<()> {
         let sql = format!("DELETE FROM \"{}\"", E::TABLE);
-        sqlx::query(&sql).execute(&self.pool).await?;
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .execute(&self.pool)
+            .await?;
         Ok(())
     }
 
@@ -360,7 +369,7 @@ pub(super) async fn fetch_where_on<E: Entity>(
     binds: Vec<SqlValue>,
 ) -> DbResult<Vec<E>> {
     let sql = format!("{} WHERE {}", select_sql::<E>(), clause);
-    let mut query = sqlx::query(&sql);
+    let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
     for value in binds {
         query = bind_value(query, value);
     }
@@ -381,7 +390,7 @@ pub(super) async fn insert_on<E: Entity>(conn: &mut SqliteConnection, mut row: E
         columns.join(", "),
         placeholders(values.len())
     );
-    let mut query = sqlx::query(&sql);
+    let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
     for value in values {
         query = bind_value(query, value);
     }
@@ -433,7 +442,7 @@ pub(super) async fn update_on<E: Entity>(
         E::TABLE,
         assignments.join(", ")
     );
-    let mut query = sqlx::query(&sql);
+    let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
     for value in binds {
         query = bind_value(query, value);
     }
@@ -481,9 +490,9 @@ pub(super) fn placeholders(n: usize) -> String {
 }
 
 pub(super) fn bind_value<'q>(
-    query: Query<'q, Sqlite, SqliteArguments<'q>>,
+    query: Query<'q, Sqlite, SqliteArguments>,
     value: SqlValue,
-) -> Query<'q, Sqlite, SqliteArguments<'q>> {
+) -> Query<'q, Sqlite, SqliteArguments> {
     match value {
         SqlValue::Null => query.bind(None::<i64>),
         SqlValue::Integer(v) => query.bind(v),

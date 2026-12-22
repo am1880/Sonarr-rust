@@ -279,7 +279,7 @@ impl Repository<QualityProfileQualityRankRow> {
             "DELETE FROM \"QualityProfileQualityRanks\" WHERE \"ProfileId\" NOT IN ({})",
             placeholders(profile_ids.len())
         );
-        let mut query = sqlx::query(&sql);
+        let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
         for id in profile_ids {
             query = query.bind(*id);
         }

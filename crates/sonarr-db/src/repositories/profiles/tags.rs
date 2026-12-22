@@ -223,7 +223,7 @@ impl Repository<TagRow> {
              WHERE EXISTS (SELECT 1 FROM {} j WHERE j.value = ?) ORDER BY t.\"Id\"",
             json_each_of("t", column)
         );
-        Ok(sqlx::query_scalar(&sql)
+        Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
             .bind(tag_id)
             .fetch_all(self.pool())
             .await?)
@@ -288,7 +288,7 @@ impl Repository<TagRow> {
             "SELECT p.\"Id\" FROM ({}) p WHERE p.v = ?",
             auto_tag_spec_pairs_sql()
         );
-        let referencing: Vec<i32> = sqlx::query_scalar(&sql)
+        let referencing: Vec<i32> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
             .bind(tag_id)
             .fetch_all(self.pool())
             .await?;
@@ -308,7 +308,9 @@ impl Repository<TagRow> {
                  WHERE j.type = 'integer' ORDER BY t.\"Id\"",
                 json_each_of("t", column)
             );
-            let pairs: Vec<(i32, i64)> = sqlx::query_as(&sql).fetch_all(self.pool()).await?;
+            let pairs: Vec<(i32, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+                .fetch_all(self.pool())
+                .await?;
             add_pairs(&mut usage, *field, pairs);
         }
 
@@ -316,7 +318,9 @@ impl Repository<TagRow> {
             "SELECT p.\"Id\", p.v FROM ({}) p ORDER BY p.\"Id\"",
             auto_tag_spec_pairs_sql()
         );
-        let pairs: Vec<(i32, i64)> = sqlx::query_as(&spec_sql).fetch_all(self.pool()).await?;
+        let pairs: Vec<(i32, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(spec_sql))
+            .fetch_all(self.pool())
+            .await?;
         add_pairs(&mut usage, UsageField::AutoTags, pairs);
 
         Ok(tags

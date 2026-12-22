@@ -68,5 +68,8 @@ pub fn episode_file(series_id: i32, season: i32, quality: i32, path: &str) -> Ep
 }
 
 pub async fn raw_text(pool: &SqlitePool, sql: &str) -> String {
-    sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        .fetch_one(pool)
+        .await
+        .unwrap()
 }

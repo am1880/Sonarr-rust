@@ -17,7 +17,7 @@ use crate::encoding::{parse_bool_text, parse_datetime, DbBool, DbDateTime, Json,
 use crate::error::{DbError, DbResult};
 
 /// A runtime-checked SQLite query with positional binds.
-pub type SqliteQuery<'q> = Query<'q, Sqlite, SqliteArguments<'q>>;
+pub type SqliteQuery<'q> = Query<'q, Sqlite, SqliteArguments>;
 
 // ---------------------------------------------------------------------------
 // Column values
@@ -621,7 +621,7 @@ impl<T: MediaRow> Repository<T> {
             "SELECT json_group_array(json_array({values})) FROM ({}) AS \"Rows\"",
             Self::select_sql(rest)
         );
-        let text: Option<String> = bind(sqlx::query(&sql))
+        let text: Option<String> = bind(sqlx::query(sqlx::AssertSqlSafe(sql)))
             .fetch_one(&self.pool)
             .await?
             .try_get(0)?;
@@ -643,7 +643,7 @@ impl<T: MediaRow> Repository<T> {
         F: for<'q> FnOnce(SqliteQuery<'q>) -> SqliteQuery<'q>,
     {
         let sql = format!("DELETE FROM \"{}\" WHERE {clause}", T::TABLE);
-        Ok(bind(sqlx::query(&sql))
+        Ok(bind(sqlx::query(sqlx::AssertSqlSafe(sql)))
             .execute(&self.pool)
             .await?
             .rows_affected())
@@ -657,7 +657,9 @@ impl<T: MediaRow> Repository<T> {
     /// Number of rows (`Count`).
     pub async fn count(&self) -> DbResult<i64> {
         let sql = format!("SELECT COUNT(*) FROM \"{}\"", T::TABLE);
-        Ok(sqlx::query_scalar(&sql).fetch_one(&self.pool).await?)
+        Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+            .fetch_one(&self.pool)
+            .await?)
     }
 
     /// Whether the table has any row (`HasItems`).
@@ -764,7 +766,10 @@ impl<T: MediaRow> Repository<T> {
     }
 
     async fn insert_on(conn: &mut SqliteConnection, sql: &str, row: &T) -> DbResult<i32> {
-        let result = row.bind_all(sqlx::query(sql)).execute(conn).await?;
+        let result = row
+            .bind_all(sqlx::query(sqlx::AssertSqlSafe(sql)))
+            .execute(conn)
+            .await?;
         i32::try_from(result.last_insert_rowid()).map_err(|_| DbError::InvalidValue {
             column: T::TABLE,
             message: format!("row id {} out of range", result.last_insert_rowid()),
@@ -797,7 +802,7 @@ impl<T: MediaRow> Repository<T> {
         columns: &[&str],
         row: &T,
     ) -> DbResult<()> {
-        let mut query = sqlx::query(sql);
+        let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
         for column in columns {
             query = row
                 .bind_named(column, query)
@@ -872,7 +877,9 @@ impl<T: MediaRow> Repository<T> {
     /// Delete every row (`Purge`); `vacuum` also runs `VACUUM`.
     pub async fn purge(&self, vacuum: bool) -> DbResult<()> {
         let sql = format!("DELETE FROM \"{}\"", T::TABLE);
-        sqlx::query(&sql).execute(&self.pool).await?;
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .execute(&self.pool)
+            .await?;
         if vacuum {
             sqlx::query("VACUUM").execute(&self.pool).await?;
         }
@@ -900,7 +907,7 @@ impl<T: MediaRow> Repository<T> {
             order.clause,
             spec.limit_offset()
         ));
-        let records = self.fetch(sqlx::query(&sql)).await?;
+        let records = self.fetch(sqlx::query(sqlx::AssertSqlSafe(sql))).await?;
         let total_records = self.count().await?;
         Ok(spec.page_of(order.key, records, total_records))
     }
